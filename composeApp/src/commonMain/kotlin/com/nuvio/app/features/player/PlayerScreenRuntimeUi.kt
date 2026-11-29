@@ -415,7 +415,16 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             key(playbackKey) {
                 val active = remember { mutableStateOf(true) }
                 DisposableEffect(Unit) {
-                    onDispose { active.value = false }
+                    InAppLogger.info(
+                        "Player",
+                        "Surface attached runtime=${this@RenderPlayerRuntimeUi.hashCode()} " +
+                            "video=${playbackKey.videoId} s=${playbackKey.seasonNumber} e=${playbackKey.episodeNumber} " +
+                            "engine=${playbackKey.playbackEngine} source=${playbackKey.sourceIdentity.hashCode()}",
+                    )
+                    onDispose {
+                        active.value = false
+                        InAppLogger.info("Player", "Surface detached runtime=${this@RenderPlayerRuntimeUi.hashCode()}")
+                    }
                 }
                 val animeContentState = remember { mutableStateOf(false) }
                 if (isAnimePlayback && !animeContentState.value) animeContentState.value = true
@@ -685,8 +694,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 if (playerControlsLocked) unlockPlayerControls() else lockPlayerControls()
             },
             onBack = {
-                flushWatchProgress()
-                args.onBack()
+                exitPlayer()
             },
             onPartyClick = if (PartyRepository.available.collectAsStateWithLifecycle().value) {
                 { openPartyPanel() }
@@ -969,8 +977,7 @@ private fun BoxScope.RenderPlaybackOverlays(
         logo = if (isLiveTvPlayback) activeLogo else logo,
         title = if (isLiveTvPlayback) activeStreamTitle else title,
         onBackWithProgress = {
-            flushWatchProgress()
-            args.onBack()
+            exitPlayer()
         },
         openingLoadingMessage = if (playerSettingsUiState.showPlayerLoadingStatus) {
             p2pInitialLoadingMessage ?: playerLoadingStatusMessage(
@@ -1060,8 +1067,7 @@ private fun BoxScope.RenderPlaybackOverlays(
         },
         errorMessage = errorMessage,
             onDismissError = {
-                flushWatchProgress()
-                args.onBack()
+                exitPlayer()
             },
         )
     }
