@@ -224,7 +224,9 @@ internal fun TrackingProviderCards(
     ) {
         TraktProviderCard(
             uiState = traktUiState,
-            onConnectWithCodeRequested = onTraktConnectWithCode,
+            onConnectWithCodeRequested = onTraktConnectWithCode.takeIf {
+                TraktAuthRepository.hasDeviceCodeCredentials()
+            },
             modifier = Modifier.fillMaxWidth(),
         )
         SimklProviderCard(
@@ -280,7 +282,7 @@ internal fun TrackingProviderCards(
 @Composable
 private fun TraktProviderCard(
     uiState: TraktAuthUiState,
-    onConnectWithCodeRequested: () -> Unit,
+    onConnectWithCodeRequested: (() -> Unit)?,
     modifier: Modifier,
 ) {
     TrackingProviderCard(

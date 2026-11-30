@@ -80,6 +80,13 @@ jobs:
             printf 'CONTRIBUTIONS_URL=%s\n' "${CONTRIBUTIONS_URL}" >> local.properties
           fi
 
+      - name: Configure tracking OAuth clients
+        run: |
+          touch local.properties
+          printf '\nMDBLIST_CLIENT_ID=%s\n' 'hXccG8W1wnxkKa0YvXwyPg6kLl675jjM6r5ronQx' >> local.properties
+          printf 'TRAKT_CLIENT_ID=%s\n' 'pZx8lvd41jDBQQD19eunSIW780Yb2_JXMavWd2eIg7c' >> local.properties
+          printf 'SIMKL_CLIENT_ID=%s\n' 'f9026866ff676f5e8ec2ef02abbf8015e18006a904851fd0ca06e1d17697e631' >> local.properties
+
       - name: Constrain Gradle memory for the hosted runner
         run: |
           gradle_user_home="${GRADLE_USER_HOME:-${HOME}/.gradle}"
