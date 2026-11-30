@@ -128,8 +128,9 @@ object TraktRatingsProvider : TrackingRatingProvider {
             body = buildBody(target, rating).toString(),
         )
         val payload = json.parseToJsonElement(response.body.ifBlank { "{}" }).objectOrNull()
-        val added = payload?.get("added").countersTotal()
-        if (added <= 0 || payload?.get("not_found").notFoundTotal() > 0) {
+        val stored = payload?.get("added").countersTotal() +
+            payload?.get("updated").countersTotal()
+        if (stored <= 0 || payload?.get("not_found").notFoundTotal() > 0) {
             throw TrackingRatingException("Trakt did not find this item")
         }
     }
