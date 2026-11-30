@@ -80,10 +80,16 @@ jobs:
             printf 'CONTRIBUTIONS_URL=%s\n' "${CONTRIBUTIONS_URL}" >> local.properties
           fi
 
-      - name: Configure MDBList OAuth client
+      - name: Configure tracking OAuth clients
+        env:
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
         run: |
           touch local.properties
           printf '\nMDBLIST_CLIENT_ID=%s\n' 'hXccG8W1wnxkKa0YvXwyPg6kLl675jjM6r5ronQx' >> local.properties
+          printf 'TRAKT_CLIENT_ID=%s\n' 'pZx8lvd41jDBQQD19eunSIW780Yb2_JXMavWd2eIg7c' >> local.properties
+          if [[ -n "${SIMKL_CLIENT_ID}" ]]; then
+            printf 'SIMKL_CLIENT_ID=%s\n' "${SIMKL_CLIENT_ID}" >> local.properties
+          fi
 
       - name: Constrain Gradle memory for the hosted runner
         run: |
