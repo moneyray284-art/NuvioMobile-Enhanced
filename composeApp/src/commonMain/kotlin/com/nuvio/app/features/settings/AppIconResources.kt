@@ -17,6 +17,9 @@ internal val AppIconOption.labelResource: StringResource
         AppIconOption.CYBER_MINT -> Res.string.settings_appearance_app_icon_cyber_mint
         AppIconOption.AMETHYST -> Res.string.settings_appearance_app_icon_amethyst
         AppIconOption.SOLAR_FLARE -> Res.string.settings_appearance_app_icon_solar_flare
+        AppIconOption.UNIVERSE_2021_FLOW -> Res.string.settings_appearance_app_icon_universe_2021_flow
+        AppIconOption.DIAMOND -> Res.string.settings_appearance_app_icon_diamond
+        AppIconOption.AURORA -> Res.string.settings_appearance_app_icon_aurora
     }
 
 internal val AppIconOption.previewResource: DrawableResource
@@ -31,6 +34,9 @@ internal val AppIconOption.previewResource: DrawableResource
         AppIconOption.CYBER_MINT -> Res.drawable.app_icon_cyber_mint
         AppIconOption.AMETHYST -> Res.drawable.app_icon_amethyst
         AppIconOption.SOLAR_FLARE -> Res.drawable.app_icon_solar_flare
+        AppIconOption.UNIVERSE_2021_FLOW -> Res.drawable.app_icon_universe_2021_flow
+        AppIconOption.DIAMOND -> Res.drawable.app_icon_diamond
+        AppIconOption.AURORA -> Res.drawable.app_icon_aurora
     }
 
 internal val AppIconOption.wordmarkResource: DrawableResource
@@ -45,6 +51,9 @@ internal val AppIconOption.wordmarkResource: DrawableResource
         AppIconOption.CYBER_MINT -> Res.drawable.app_logo_wordmark_cyber_mint
         AppIconOption.AMETHYST -> Res.drawable.app_logo_wordmark_amethyst
         AppIconOption.SOLAR_FLARE -> Res.drawable.app_logo_wordmark_solar_flare
+        AppIconOption.UNIVERSE_2021_FLOW -> Res.drawable.app_logo_wordmark_universe_2021_flow
+        AppIconOption.DIAMOND -> Res.drawable.app_logo_wordmark_diamond
+        AppIconOption.AURORA -> Res.drawable.app_logo_wordmark_aurora
     }
 
 internal fun AppTheme.wordmarkResource(fallback: AppIconOption): DrawableResource =

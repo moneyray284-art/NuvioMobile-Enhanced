@@ -73,7 +73,11 @@ private fun rememberAppBrandWordmarkResource(icon: AppIconOption?): DrawableReso
         AppIconRepository.ensureLoaded()
         AppIconRepository.state
     }.collectAsStateWithLifecycle()
-    return icon?.wordmarkResource ?: MaterialTheme.appTheme.wordmarkResource(state.selected)
+    return icon?.wordmarkResource ?: if (state.selected.wordmarkFollowsSelection) {
+        state.selected.wordmarkResource
+    } else {
+        MaterialTheme.appTheme.wordmarkResource(state.selected)
+    }
 }
 
 private object AppBrandWordmarkCache {

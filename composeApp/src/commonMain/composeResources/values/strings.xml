@@ -776,6 +776,9 @@
     <string name="settings_appearance_app_icon_cyber_mint">Cyber Mint</string>
     <string name="settings_appearance_app_icon_amethyst">Cosmic Amethyst</string>
     <string name="settings_appearance_app_icon_solar_flare">Solar Flare</string>
+    <string name="settings_appearance_app_icon_universe_2021_flow">Universe 2021 Flow</string>
+    <string name="settings_appearance_app_icon_diamond">Diamond</string>
+    <string name="settings_appearance_app_icon_aurora">Aurora</string>
     <string name="settings_appearance_app_icon_original">Original</string>
     <string name="settings_appearance_app_icon_rose_gold">Rose Gold</string>
     <string name="settings_appearance_app_icon_sheet_title">Choose App Icon</string>

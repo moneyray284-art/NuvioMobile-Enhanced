@@ -6,6 +6,7 @@ internal enum class AppIconOption(
     val key: String,
     val platformName: String?,
     val iosOnly: Boolean = false,
+    val wordmarkFollowsSelection: Boolean = false,
 ) {
     ORIGINAL(
         key = "original",
@@ -50,6 +51,24 @@ internal enum class AppIconOption(
         key = "solar_flare",
         platformName = "AppIconSolarFlare",
         iosOnly = true,
+    ),
+    UNIVERSE_2021_FLOW(
+        key = "universe_2021_flow",
+        platformName = "AppIconUniverse2021Flow",
+        iosOnly = true,
+        wordmarkFollowsSelection = true,
+    ),
+    DIAMOND(
+        key = "diamond",
+        platformName = "AppIconDiamond",
+        iosOnly = true,
+        wordmarkFollowsSelection = true,
+    ),
+    AURORA(
+        key = "aurora",
+        platformName = "AppIconAurora",
+        iosOnly = true,
+        wordmarkFollowsSelection = true,
     ),
     ;
 
