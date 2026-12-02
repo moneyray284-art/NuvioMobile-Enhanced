@@ -136,6 +136,7 @@ internal fun PlayerTimeline(
     onTouchChange: (Boolean) -> Unit = {},
     /** Each chapter after the first gets a mark where it starts. */
     chapters: List<PlayerChapter> = emptyList(),
+    cinemaStyle: Boolean = false,
 ) {
     val durationMs = snapshot.durationMs.coerceAtLeast(0L)
     val rangeEnd = durationMs.coerceAtLeast(1L).toFloat()
@@ -152,7 +153,12 @@ internal fun PlayerTimeline(
     val isInteracting = enabled && durationMs > 0L && (isPressed || isDragged)
     ReportTimelineTouch(isInteracting, onTouchChange)
     val trackThickness by animateDpAsState(
-        targetValue = if (isInteracting) 10.dp else 6.dp,
+        targetValue = when {
+            cinemaStyle && isInteracting -> 6.dp
+            cinemaStyle -> 3.dp
+            isInteracting -> 10.dp
+            else -> 6.dp
+        },
         animationSpec = tween(durationMillis = if (isInteracting) 140 else 180),
         label = "playerTimelineThickness",
     )
@@ -197,12 +203,33 @@ internal fun PlayerTimeline(
                                     size = Size(size.width * bufferedFraction, trackHeight),
                                     cornerRadius = radius,
                                 )
-                                drawRoundRect(
-                                    brush = accentBrush,
-                                    topLeft = trackOrigin,
-                                    size = Size(size.width * (state.value / rangeEnd).coerceIn(0f, 1f), trackHeight),
-                                    cornerRadius = radius,
-                                )
+                                val progressFraction = (state.value / rangeEnd).coerceIn(0f, 1f)
+                                if (cinemaStyle) {
+                                    drawRoundRect(
+                                        color = Color.White,
+                                        topLeft = trackOrigin,
+                                        size = Size(size.width * progressFraction, trackHeight),
+                                        cornerRadius = radius,
+                                    )
+                                    val thumbCenter = Offset(size.width * progressFraction, trackOrigin.y + trackHeight / 2f)
+                                    drawCircle(
+                                        color = Color.White.copy(alpha = 0.24f),
+                                        radius = 9.dp.toPx(),
+                                        center = thumbCenter,
+                                    )
+                                    drawCircle(
+                                        color = Color.White,
+                                        radius = 4.dp.toPx(),
+                                        center = thumbCenter,
+                                    )
+                                } else {
+                                    drawRoundRect(
+                                        brush = accentBrush,
+                                        topLeft = trackOrigin,
+                                        size = Size(size.width * progressFraction, trackHeight),
+                                        cornerRadius = radius,
+                                    )
+                                }
                                 val markWidth = PlayerChapterMarkWidth.toPx()
                                 chapterMarks.forEach { fraction ->
                                     drawRect(

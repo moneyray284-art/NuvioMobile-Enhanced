@@ -562,6 +562,9 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         showParentalGuide,
         showSpeedPanel,
         showToolbarCustomizer,
+        playerSettingsUiState.playerLayoutMode,
+        isPanelOpen,
+        showCinemaInfoOverlay,
         errorMessage,
     ) {
         if (
@@ -573,6 +576,7 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
             showParentalGuide ||
             showSpeedPanel ||
             showToolbarCustomizer ||
+            (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA && (isPanelOpen || showCinemaInfoOverlay)) ||
             errorMessage != null
         ) {
             return@LaunchedEffect

@@ -22,6 +22,7 @@ internal fun PlayerScreenModalHosts(
     onNextEpisodeAutoPlayCountdownChanged: (Int?) -> Unit,
     onNextEpisodeAutoPlaySourceNameChanged: (String?) -> Unit,
     showAudioModal: Boolean,
+    floatingMenus: Boolean = false,
     audioTracks: List<AudioTrack>,
     selectedAudioIndex: Int,
     onAudioTrackSelected: (Int) -> Unit,
@@ -155,6 +156,7 @@ internal fun PlayerScreenModalHosts(
         onTrackSelected = onAudioTrackSelected,
         onDismiss = onAudioModalDismissed,
         showAudioDelay = showAudioDelay,
+        floating = floatingMenus,
         audioDelayMs = audioDelayMs,
         onAudioDelayChanged = onAudioDelayChanged,
         showAudioAmplification = showAudioAmplification,
@@ -172,6 +174,7 @@ internal fun PlayerScreenModalHosts(
 
     SubtitleModal(
         visible = showSubtitleModal,
+        floating = floatingMenus,
         subtitleTracks = subtitleTracks,
         selectedSubtitleIndex = selectedSubtitleIndex,
         addonSubtitles = addonSubtitles,
@@ -223,6 +226,7 @@ internal fun PlayerScreenModalHosts(
         onStreamSelected = onSourceStreamSelected,
         onReload = onReloadSources,
         onDismiss = onSourcesPanelDismissed,
+        floating = floatingMenus,
     )
 
     PlayerLiveChannelsPanel(
@@ -267,6 +271,7 @@ internal fun PlayerScreenModalHosts(
             onBackToEpisodes = onBackToEpisodes,
             onReloadEpisodeStreams = onReloadEpisodeStreams,
             onDismiss = onEpisodesPanelDismissed,
+            floating = floatingMenus,
         )
     }
 

@@ -498,7 +498,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
 
         if (!isMiniPresentation) {
         AnimatedVisibility(
-            visible = playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null,
+            visible = playerSettingsUiState.playerLayoutMode != PlayerLayoutMode.CINEMA &&
+                playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null,
             enter = fadeIn(animationSpec = tween(durationMillis = 220)),
             exit = fadeOut(animationSpec = tween(durationMillis = 180)),
         ) {
@@ -640,6 +641,35 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val partyState by PartyRepository.state.collectAsStateWithLifecycle()
     val partyActive = partyState.party != null
     val playerBadges = rememberPlayerBadges()
+    val activeEpisodeMeta = remember(playerMetaVideos, activeVideoId) {
+        playerMetaVideos.firstOrNull { it.id == activeVideoId }
+    }
+    val cinemaSynopsis = activeEpisodeMeta?.overview?.takeIf { it.isNotBlank() }
+        ?: metaUiState.meta?.description?.takeIf { it.isNotBlank() }
+    val cinemaDetailsLine = listOfNotNull(
+        metaUiState.meta?.releaseInfo?.takeIf { it.isNotBlank() },
+        activeEpisodeMeta?.runtime?.takeIf { it > 0 }?.let { "$it min" }
+            ?: metaUiState.meta?.runtime?.takeIf { it.isNotBlank() },
+    ).distinct().joinToString(" · ").takeIf { it.isNotBlank() }
+    val cinemaCastNames = remember(metaUiState.meta?.cast) { metaUiState.meta?.cast.orEmpty().map { it.name } }
+    val cinemaQualityPills = remember(
+        playbackSnapshot.videoWidth,
+        playbackSnapshot.videoHeight,
+        streamMediaInfo,
+        audioTracks,
+        selectedAudioIndex,
+        activeStreamTitle,
+        activeSourceFilename,
+        activeTorrentFilename,
+    ) {
+        cinemaPlaybackQualityPills(
+            videoWidth = playbackSnapshot.videoWidth,
+            videoHeight = playbackSnapshot.videoHeight,
+            mediaInfo = streamMediaInfo,
+            selectedAudioTrack = audioTracks.firstOrNull { it.index == selectedAudioIndex },
+            sourceMetadata = listOfNotNull(activeStreamTitle, activeSourceFilename, activeTorrentFilename),
+        )
+    }
     // Live TV channel artwork is not a title logo; retain the program title text instead.
     val playerTitleLogo = if (isLiveTvPlayback) null else logo
     val showPlayerTitleLogo = playerSettingsUiState.showPlayerTitleLogo && !isLiveTvPlayback
@@ -649,8 +679,16 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             showParentalGuide = false
         }
     }
+    LaunchedEffect(playerSettingsUiState.playerLayoutMode, playbackSnapshot.isPlaying, playbackSnapshot.isLoading) {
+        if (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
+            !playbackSnapshot.isPlaying && !playbackSnapshot.isLoading
+        ) {
+            controlsVisible = true
+            controlsActivityTick += 1
+        }
+    }
     AnimatedVisibility(
-        visible = (controlsVisible || folded || showParentalGuide) && !playerControlsLocked && !isInPip &&
+        visible = (controlsVisible || folded || showParentalGuide || showCinemaInfoOverlay) && !playerControlsLocked && !isInPip &&
             !(folded && isPanelOpen),
         enter = fadeIn(),
         exit = fadeOut(),
@@ -678,7 +716,23 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             metrics = metrics,
             resizeMode = resizeMode,
             isLocked = playerControlsLocked,
-            useLegacyLayout = playerSettingsUiState.useLegacyPlayerLayout,
+            layoutMode = playerSettingsUiState.playerLayoutMode,
+            cinemaSynopsis = cinemaSynopsis,
+            cinemaDetailsLine = cinemaDetailsLine,
+            cinemaCastNames = cinemaCastNames,
+            cinemaQualityPills = cinemaQualityPills,
+            cinemaInfoOverlayVisible = showCinemaInfoOverlay,
+            onCinemaInfoOverlayOpen = { showCinemaInfoOverlay = true },
+            onCinemaInfoOverlayDismiss = { showCinemaInfoOverlay = false },
+            cinemaPopoverDismissTick = cinemaPopoverDismissTick,
+            onMoreMenuOpenChange = { cinemaMoreMenuOpen = it },
+            onContentAdvisoryClick = if (parentalWarnings.isNotEmpty()) {
+                {
+                    showParentalGuide = true
+                    controlsVisible = true
+                    controlsActivityTick += 1
+                }
+            } else null,
             showRemainingTime = showRemainingTime,
             onRuntimeClick = { showRemainingTime = !showRemainingTime },
             releaseInfo = metaUiState.meta?.takeIf { it.id == parentMetaId }?.releaseInfo,
@@ -964,7 +1018,7 @@ private fun BoxScope.RenderPlaybackOverlays(
         }
         PlayerPlaybackOverlays(
             playerControlsLocked = playerControlsLocked,
-            useLegacyLayout = playerSettingsUiState.useLegacyPlayerLayout,
+            useLegacyLayout = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.LEGACY,
             lockedOverlayVisible = lockedOverlayVisible && !folded,
             showRemainingTime = showRemainingTime,
             playbackSnapshot = overlaySnapshot,
@@ -1154,6 +1208,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         onNextEpisodeAutoPlayCountdownChanged = { nextEpisodeAutoPlayCountdown = it },
         onNextEpisodeAutoPlaySourceNameChanged = { nextEpisodeAutoPlaySourceName = it },
         showAudioModal = showAudioModal,
+        floatingMenus = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
         audioTracks = serverAudioTracks.ifEmpty { audioTracks },
         selectedAudioIndex = serverAudioTracks.firstOrNull { it.isSelected }?.index ?: selectedAudioIndex,
         onAudioTrackSelected = { index ->
@@ -1447,7 +1502,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         controlsVisible = true
         controlsActivityTick += 1
     }
-    if (playerSettings.useLegacyPlayerLayout) {
+    if (playerSettings.playerLayoutMode == PlayerLayoutMode.LEGACY) {
         LegacyPlayerButtonsSidePanel(
             visible = showToolbarCustomizer,
             topLayout = playerSettings.legacyTopButtons,

@@ -34,6 +34,7 @@ fun PlayerSourcesPanel(
     onStreamSelected: (StreamItem) -> Unit,
     onReload: () -> Unit,
     onDismiss: () -> Unit,
+    floating: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -52,6 +53,7 @@ fun PlayerSourcesPanel(
     PlayerSidePanel(
         visible = visible,
         onDismiss = onDismiss,
+        floating = floating,
         modifier = modifier,
     ) {
         Column(

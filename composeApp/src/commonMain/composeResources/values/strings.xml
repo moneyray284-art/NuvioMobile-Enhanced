@@ -2913,6 +2913,15 @@
     <string name="layout_ratings_hide_unwatched">Hide Unwatched</string>
     <string name="settings_playback_legacy_layout">Legacy layout</string>
     <string name="settings_playback_legacy_layout_description">Use the original player controls.</string>
+    <string name="settings_playback_player_layout">Player layout</string>
+    <string name="settings_playback_player_layout_description">Choose the player control style.</string>
+    <string name="settings_playback_layout_legacy">Legacy</string>
+    <string name="settings_playback_layout_modern">Modern</string>
+    <string name="settings_playback_layout_cinema">Cinema</string>
+    <string name="player_content_advisory">Content Advisory</string>
+    <string name="player_cast_episode_info">Cast &amp; Episode Info</string>
+    <string name="player_resume_playback">Resume Playback</string>
+    <string name="player_show_controls">Show Controls</string>
     <string name="compose_player_episode_code">S%1$d E%2$d</string>
     <string name="compose_player_more_actions">More controls</string>
     <string name="compose_player_fewer_actions">Fewer controls</string>

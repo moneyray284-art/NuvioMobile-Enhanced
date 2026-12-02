@@ -89,6 +89,7 @@ fun SubtitleModal(
     onAutoSyncReload: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    floating: Boolean = false,
     supportsAssStyleCustomization: Boolean = false,
 ) {
     val effectiveSelectedAddonSubtitle = selectedAddonSubtitle
@@ -172,6 +173,7 @@ fun SubtitleModal(
         visible = visible,
         onDismiss = onDismiss,
         modifier = modifier,
+        floating = floating,
         contentPadding = PaddingValues(start = 52.dp, end = 52.dp, top = 36.dp, bottom = 76.dp),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

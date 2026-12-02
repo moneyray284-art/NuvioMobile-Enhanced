@@ -1,5 +1,16 @@
 package com.nuvio.app.features.player
 
+enum class PlayerLayoutMode(val storageId: String) {
+    LEGACY("legacy"),
+    MODERN("modern"),
+    CINEMA("cinema");
+
+    companion object {
+        fun fromStorageId(value: String?): PlayerLayoutMode =
+            entries.firstOrNull { it.storageId.equals(value?.trim(), ignoreCase = true) } ?: MODERN
+    }
+}
+
 enum class PlayerToolbarButton(val storageId: String) {
     NEXT_EPISODE("next_episode"),
     SPEED("speed"),

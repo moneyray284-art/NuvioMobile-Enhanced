@@ -9,15 +9,23 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.PlatformBackHandler
+import com.nuvio.app.core.ui.glass.ambientLiquidGlass
 
 @Composable
 internal fun PlayerOverlayScaffold(
@@ -26,6 +34,7 @@ internal fun PlayerOverlayScaffold(
     modifier: Modifier = Modifier,
     overlayTint: Color = Color.Black.copy(alpha = 0.34f),
     contentPadding: PaddingValues = PaddingValues(),
+    floating: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     PlatformBackHandler(enabled = visible, onBack = onDismiss)
@@ -37,40 +46,81 @@ internal fun PlayerOverlayScaffold(
         modifier = modifier,
     ) {
         val interactionSource = remember { MutableInteractionSource() }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-        ) {
+        if (floating) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = onDismiss,
+                        ),
+                )
+                val shape = RoundedCornerShape(22.dp)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 24.dp, bottom = 48.dp)
+                        .widthIn(max = 560.dp)
+                        .heightIn(max = 600.dp)
+                        .clip(shape)
+                        .ambientLiquidGlass(
+                            shape = shape,
+                            tint = Color(0xD9101116),
+                            fallback = Color(0xF2101116),
+                            blurRadius = 20.dp,
+                            refractionHeight = 8.dp,
+                            refractionAmount = 12.dp,
+                            withVibrancy = false,
+                            withHighlight = true,
+                        )
+                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), shape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        )
+                        .padding(16.dp),
+                ) {
+                    Box(Modifier.fillMaxSize(), content = content)
+                }
+            }
+        } else {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .drawWithCache {
-                        val horizontalGradient = Brush.horizontalGradient(
-                            listOf(Color.Black.copy(alpha = 0.88f), Color.Transparent),
-                        )
-                        val verticalGradient = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0f to Color.Black.copy(alpha = 0.6f),
-                                0.3f to Color.Black.copy(alpha = 0.4f),
-                                0.6f to Color.Black.copy(alpha = 0.2f),
-                                1f to Color.Transparent,
-                            ),
-                        )
-                        onDrawBehind {
-                            drawRect(horizontalGradient)
-                            if (overlayTint.alpha > 0f) drawRect(overlayTint)
-                            drawRect(verticalGradient)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val horizontalGradient = Brush.horizontalGradient(
+                                listOf(Color.Black.copy(alpha = 0.88f), Color.Transparent),
+                            )
+                            val verticalGradient = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.Black.copy(alpha = 0.6f),
+                                    0.3f to Color.Black.copy(alpha = 0.4f),
+                                    0.6f to Color.Black.copy(alpha = 0.2f),
+                                    1f to Color.Transparent,
+                                ),
+                            )
+                            onDrawBehind {
+                                drawRect(horizontalGradient)
+                                if (overlayTint.alpha > 0f) drawRect(overlayTint)
+                                drawRect(verticalGradient)
+                            }
                         }
-                    }
-                    .padding(contentPadding),
-                content = content,
-            )
+                        .padding(contentPadding),
+                    content = content,
+                )
+            }
         }
     }
 }

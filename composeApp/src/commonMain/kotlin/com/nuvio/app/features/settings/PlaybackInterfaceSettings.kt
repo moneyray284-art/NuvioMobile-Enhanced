@@ -3,6 +3,14 @@ package com.nuvio.app.features.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import com.nuvio.app.core.ui.DialogButton
 import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogOption
@@ -14,6 +22,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.player.LegacyPlayerButtonLayouts
 import com.nuvio.app.features.player.PlayerSkipSecondsOptions
@@ -22,6 +34,8 @@ import com.nuvio.app.features.player.formatPlaybackSpeedLabel
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.features.player.PlayerSettingsUiState
+import com.nuvio.app.features.player.PlayerLayoutMode
+import com.nuvio.app.core.ui.nuvio
 
 @Composable
 internal fun PlaybackInterfaceSettings(
@@ -39,13 +53,44 @@ internal fun PlaybackInterfaceSettings(
             isTablet = isTablet,
         ) {
             SettingsGroup(isTablet = isTablet) {
-                SettingsSwitchRow(
-                    title = stringResource(Res.string.settings_playback_legacy_layout),
-                    description = stringResource(Res.string.settings_playback_legacy_layout_description),
-                    checked = settings.useLegacyPlayerLayout,
+                SettingsChipRow(
+                    title = stringResource(Res.string.settings_playback_player_layout),
+                    description = stringResource(Res.string.settings_playback_player_layout_description),
                     isTablet = isTablet,
-                    onCheckedChange = PlayerSettingsRepository::setUseLegacyPlayerLayout,
-                )
+                ) {
+                    val tokens = MaterialTheme.nuvio
+                    val options = listOf(
+                        PlayerLayoutMode.LEGACY to stringResource(Res.string.settings_playback_layout_legacy),
+                        PlayerLayoutMode.MODERN to stringResource(Res.string.settings_playback_layout_modern),
+                        PlayerLayoutMode.CINEMA to stringResource(Res.string.settings_playback_layout_cinema),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(tokens.colors.surfaceCard.copy(alpha = 0.72f))
+                            .border(1.dp, tokens.colors.textPrimary.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                            .padding(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        options.forEach { (mode, label) ->
+                            val selected = settings.playerLayoutMode == mode
+                            Text(
+                                text = label,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                    .clickable { PlayerSettingsRepository.setPlayerLayoutMode(mode) }
+                                    .padding(horizontal = 8.dp, vertical = 9.dp),
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.colors.textSecondary,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_playback_show_title_logo),
@@ -78,7 +123,7 @@ internal fun PlaybackInterfaceSettings(
                     isTablet = isTablet,
                     onCheckedChange = PlayerSettingsRepository::setShowEndTime,
                 )
-                if (!settings.useLegacyPlayerLayout) {
+                if (settings.playerLayoutMode != PlayerLayoutMode.LEGACY) {
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsNavigationRow(
                         title = stringResource(Res.string.settings_playback_toolbar_layout),

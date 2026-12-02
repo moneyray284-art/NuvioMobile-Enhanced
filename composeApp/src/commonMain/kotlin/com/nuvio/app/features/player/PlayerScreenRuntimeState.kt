@@ -3,6 +3,7 @@ package com.nuvio.app.features.player
 import com.nuvio.app.features.home.MetaPreview
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.unit.Dp
@@ -286,6 +287,9 @@ internal class PlayerScreenRuntime(
     var showStreamInfoModal by mutableStateOf(false)
     var showUserRatingSheet by mutableStateOf(false)
     var showStreamInfo by mutableStateOf(false)
+    var showCinemaInfoOverlay by mutableStateOf(false)
+    var cinemaMoreMenuOpen by mutableStateOf(false)
+    var cinemaPopoverDismissTick by mutableIntStateOf(0)
     var showPartyPanel by mutableStateOf(false)
     var showPartyChat by mutableStateOf(false)
     val isPanelOpen: Boolean
@@ -293,7 +297,7 @@ internal class PlayerScreenRuntime(
             showStreamInfo || showPartyPanel || showSourcesPanel || showEpisodesPanel || showSubmitIntroModal ||
             // Fork panels
             showChaptersPanel || showQualityPanel || showSpeedPanel || showLiveChannelsPanel ||
-            showDiscTitlesPanel || showStreamInfoModal || showUserRatingSheet
+            showDiscTitlesPanel || showStreamInfoModal || showUserRatingSheet || cinemaMoreMenuOpen || showCinemaInfoOverlay
     var partyBehind by mutableStateOf(false)
     var partyBehindMs by mutableStateOf<Long?>(null)
     var partyRateNudge: Float? = null
@@ -359,6 +363,8 @@ internal class PlayerScreenRuntime(
             showLiveChannelsPanel ||
             showSubmitIntroModal ||
             showParentalGuide ||
+            showCinemaInfoOverlay ||
+            cinemaMoreMenuOpen ||
             episodeStreamsPanelState.showStreams
 
     var lastSyncedSettingsResizeMode: PlayerResizeMode? = null

@@ -89,11 +89,13 @@ fun PlayerEpisodesPanel(
     onBackToEpisodes: () -> Unit,
     onReloadEpisodeStreams: () -> Unit,
     onDismiss: () -> Unit,
+    floating: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     PlayerSidePanel(
         visible = visible,
         onDismiss = onDismiss,
+        floating = floating,
         modifier = modifier,
     ) {
         Column(

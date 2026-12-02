@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.SkipNext
@@ -43,6 +44,9 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -204,6 +208,20 @@ internal fun PlayerControlActions(
     onRateClick: (() -> Unit)? = null,
     userRating: Int? = null,
     onInteraction: () -> Unit,
+    modifier: Modifier = Modifier,
+    cinemaLayout: Boolean = false,
+    cinemaPopoverDismissTick: Int = 0,
+    onMoreMenuOpenChange: (Boolean) -> Unit = {},
+    onPictureInPictureClick: (() -> Unit)? = null,
+    onOrientationToggleClick: (() -> Unit)? = null,
+    isPortraitPlayback: Boolean = false,
+    onCastClick: (() -> Unit)? = null,
+    isCasting: Boolean = false,
+    onPartyClick: (() -> Unit)? = null,
+    partyActive: Boolean = false,
+    onDiscTitlesClick: (() -> Unit)? = null,
+    onContentAdvisoryClick: (() -> Unit)? = null,
+    onCinemaInfoClick: (() -> Unit)? = null,
 ) {
     val availableActions = buildMap<PlayerToolbarButton, PlayerControlAction> {
         onNextEpisodeClick?.let {
@@ -316,8 +334,114 @@ internal fun PlayerControlActions(
     val primaryActions = toolbarLayout.visibleButtons.mapNotNull(availableActions::get)
     val overflowActions = toolbarLayout.overflowButtons.mapNotNull(availableActions::get)
     val hasOverflow = overflowActions.isNotEmpty()
-    var expanded by remember(hasOverflow) { mutableStateOf(false) }
     val scrollState = rememberScrollState()
+    var expanded by remember(hasOverflow) { mutableStateOf(false) }
+    val cinemaMenuActions = buildList {
+        addAll(overflowActions)
+        onPictureInPictureClick?.let {
+            add(PlayerControlAction(stringResource(Res.string.compose_player_picture_in_picture), it, icon = Icons.Rounded.PictureInPictureAlt))
+        }
+        onOrientationToggleClick?.let {
+            add(PlayerControlAction(stringResource(playerOrientationToggleLabel(isPortraitPlayback)), it, icon = playerOrientationToggleIcon(isPortraitPlayback)))
+        }
+        onCastClick?.let {
+            add(PlayerControlAction(stringResource(Res.string.player_cast), it, icon = if (isCasting) Icons.Rounded.CastConnected else Icons.Rounded.Cast))
+        }
+        onDiscTitlesClick?.let {
+            add(PlayerControlAction(stringResource(Res.string.player_disc_titles), it, icon = Icons.Rounded.Album))
+        }
+        onPartyClick?.let {
+            add(PlayerControlAction(stringResource(Res.string.party_title), it, icon = Icons.Rounded.Groups, tint = if (partyActive) MaterialTheme.colorScheme.primary else Color.White))
+        }
+        onContentAdvisoryClick?.let {
+            add(PlayerControlAction(stringResource(Res.string.player_content_advisory), it, icon = Icons.Rounded.Info))
+        }
+        onCinemaInfoClick?.let {
+            add(PlayerControlAction(stringResource(Res.string.player_cast_episode_info), it, icon = Icons.Rounded.Info))
+        }
+    }
+    if (cinemaLayout) {
+        LaunchedEffect(cinemaPopoverDismissTick) {
+            expanded = false
+            onMoreMenuOpenChange(false)
+        }
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(scrollState),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                primaryActions.forEach { action ->
+                    Box {
+                        PlayerAction(
+                            description = action.description,
+                            onClick = {
+                                onInteraction()
+                                action.onClick()
+                            },
+                            icon = action.icon,
+                            painter = action.painter,
+                            iconSize = 20.dp,
+                            tint = action.tint,
+                            circularGlass = true,
+                        )
+                        action.popup?.invoke()
+                    }
+                }
+            }
+            Box {
+                PlayerAction(
+                    description = stringResource(Res.string.compose_player_more_actions),
+                    onClick = {
+                        expanded = !expanded
+                        onMoreMenuOpenChange(expanded)
+                        onInteraction()
+                    },
+                    icon = Icons.Rounded.MoreVert,
+                    circularGlass = true,
+                )
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = {
+                        expanded = false
+                        onMoreMenuOpenChange(false)
+                    },
+                    modifier = Modifier
+                        .widthIn(min = 220.dp, max = 320.dp)
+                        .playerLiquidGlass(RoundedCornerShape(18.dp), isControl = false),
+                    containerColor = Color(0xE8101116),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 16.dp,
+                ) {
+                    cinemaMenuActions.forEach { action ->
+                        Box {
+                            DropdownMenuItem(
+                                text = { Text(action.description, color = Color.White, maxLines = 1) },
+                                leadingIcon = {
+                                    when {
+                                        action.painter != null -> Icon(action.painter, contentDescription = null, tint = action.tint)
+                                        action.icon != null -> Icon(action.icon, contentDescription = null, tint = action.tint)
+                                    }
+                                },
+                                onClick = {
+                                    expanded = false
+                                    onMoreMenuOpenChange(false)
+                                    onInteraction()
+                                    action.onClick()
+                                },
+                                colors = MenuDefaults.itemColors(textColor = Color.White, leadingIconColor = Color.White),
+                            )
+                            action.popup?.invoke()
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     LaunchedEffect(expanded, scrollState.maxValue) {
         if (expanded) scrollState.animateScrollTo(scrollState.maxValue) else scrollState.scrollTo(0)
     }
@@ -419,8 +543,14 @@ private fun PlayerAction(
     painter: Painter? = null,
     iconSize: Dp = 24.dp,
     tint: Color = Color.White,
+    circularGlass: Boolean = false,
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+    val buttonModifier = if (circularGlass) {
+        Modifier.size(44.dp).playerLiquidGlass(CircleShape, refractionHeight = 6.dp, refractionAmount = 8.dp)
+    } else {
+        Modifier.size(48.dp)
+    }
+    IconButton(onClick = onClick, modifier = buttonModifier) {
         if (painter != null) {
             Icon(painter, description, tint = tint, modifier = Modifier.size(iconSize))
         } else if (icon != null) {

@@ -397,6 +397,12 @@ internal fun PlayerScreenRuntime.rememberSurfaceGestureCallbacks(): PlayerSurfac
             revealLockedOverlay()
             return@rememberUpdatedState
         }
+        if (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA && cinemaMoreMenuOpen) {
+            cinemaMoreMenuOpen = false
+            cinemaPopoverDismissTick += 1
+            controlsVisible = true
+            return@rememberUpdatedState
+        }
         val centerStart = layoutSize.width * PlayerLeftGestureBoundary
         val centerEnd = layoutSize.width * PlayerRightGestureBoundary
         if (controlsVisible && offset.x in centerStart..centerEnd) {

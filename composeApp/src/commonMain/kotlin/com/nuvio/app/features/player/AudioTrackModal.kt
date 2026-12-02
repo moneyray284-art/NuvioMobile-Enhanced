@@ -67,6 +67,7 @@ fun AudioTrackModal(
     onTrackSelected: (Int) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    floating: Boolean = false,
     showAudioDelay: Boolean = false,
     audioDelayMs: Int = 0,
     onAudioDelayChanged: (Int) -> Unit = {},
@@ -86,6 +87,7 @@ fun AudioTrackModal(
         visible = visible,
         onDismiss = onDismiss,
         modifier = modifier,
+        floating = floating,
         contentPadding = PaddingValues(start = 44.dp, end = 44.dp, top = 28.dp, bottom = 64.dp),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

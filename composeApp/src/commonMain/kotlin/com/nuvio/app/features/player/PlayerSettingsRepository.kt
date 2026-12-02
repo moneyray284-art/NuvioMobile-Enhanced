@@ -35,7 +35,7 @@ fun snapToAllowedTimeout(value: Int): Int {
 }
 
 data class PlayerSettingsUiState(
-    val useLegacyPlayerLayout: Boolean = false,
+    val playerLayoutMode: PlayerLayoutMode = PlayerLayoutMode.MODERN,
     val showPlayerTitleLogo: Boolean = false,
     val showLoadingOverlay: Boolean = true,
     val showPlayerLoadingStatus: Boolean = true,
@@ -177,7 +177,7 @@ object PlayerSettingsRepository {
     val uiState: StateFlow<PlayerSettingsUiState> = _uiState.asStateFlow()
 
     private var hasLoaded = false
-    private var useLegacyPlayerLayout = false
+    private var playerLayoutMode = PlayerLayoutMode.MODERN
     private var showPlayerTitleLogo = false
     private var showLoadingOverlay = true
     private var showPlayerLoadingStatus = true
@@ -304,7 +304,7 @@ object PlayerSettingsRepository {
 
     fun clearLocalState() {
         hasLoaded = false
-        useLegacyPlayerLayout = false
+        playerLayoutMode = PlayerLayoutMode.MODERN
         showPlayerTitleLogo = false
         showLoadingOverlay = true
         showPlayerLoadingStatus = true
@@ -424,7 +424,15 @@ object PlayerSettingsRepository {
 
     private fun loadFromDisk() {
         hasLoaded = true
-        useLegacyPlayerLayout = PlayerSettingsStorage.loadUseLegacyPlayerLayout() ?: false
+        val storedPlayerLayoutMode = PlayerSettingsStorage.loadPlayerLayoutMode()
+        playerLayoutMode = if (!storedPlayerLayoutMode.isNullOrBlank()) {
+            PlayerLayoutMode.fromStorageId(storedPlayerLayoutMode)
+        } else {
+            val legacyChoice = PlayerSettingsStorage.loadUseLegacyPlayerLayout()
+            PlayerLayoutMode.fromStorageId(if (legacyChoice == true) "legacy" else "modern").also { migrated ->
+                if (legacyChoice != null) PlayerSettingsStorage.savePlayerLayoutMode(migrated.storageId)
+            }
+        }
         showPlayerTitleLogo = PlayerSettingsStorage.loadShowPlayerTitleLogo() ?: false
         showLoadingOverlay = PlayerSettingsStorage.loadShowLoadingOverlay() ?: true
         showPlayerLoadingStatus = PlayerSettingsStorage.loadShowPlayerLoadingStatus() ?: true
@@ -627,12 +635,12 @@ object PlayerSettingsRepository {
         publish()
     }
 
-    fun setUseLegacyPlayerLayout(enabled: Boolean) {
+    fun setPlayerLayoutMode(mode: PlayerLayoutMode) {
         ensureLoaded()
-        if (useLegacyPlayerLayout == enabled) return
-        useLegacyPlayerLayout = enabled
+        if (playerLayoutMode == mode) return
+        playerLayoutMode = mode
         publish()
-        PlayerSettingsStorage.saveUseLegacyPlayerLayout(enabled)
+        PlayerSettingsStorage.savePlayerLayoutMode(mode.storageId)
     }
 
     fun setShowPlayerTitleLogo(enabled: Boolean) {
@@ -1637,7 +1645,7 @@ object PlayerSettingsRepository {
 
     private fun publish() {
         _uiState.value = PlayerSettingsUiState(
-            useLegacyPlayerLayout = useLegacyPlayerLayout,
+            playerLayoutMode = playerLayoutMode,
             showPlayerTitleLogo = showPlayerTitleLogo,
             showLoadingOverlay = showLoadingOverlay,
             showPlayerLoadingStatus = showPlayerLoadingStatus,

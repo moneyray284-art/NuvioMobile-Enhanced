@@ -59,6 +59,7 @@ import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.p2p.P2pSettingsStorage
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.PlayerSettingsStorage
+import com.nuvio.app.features.player.PlayerLayoutMode
 import com.nuvio.app.features.player.SubtitleDevicePreferencesRepository
 import com.nuvio.app.features.player.SubtitleStyleState
 import com.nuvio.app.features.player.decodeSubtitleAppearance
@@ -722,7 +723,12 @@ internal object SettingsConfigTransfer {
     }
 
     private fun exportPlayerSettings(includeCredentials: Boolean): JsonObject = buildJsonObject {
-        PlayerSettingsStorage.loadUseLegacyPlayerLayout()?.let { put("use_legacy_player_layout", encodeSyncBoolean(it)) }
+        PlayerSettingsStorage.loadPlayerLayoutMode()?.let { mode ->
+            put("player_layout_mode", encodeSyncString(PlayerLayoutMode.fromStorageId(mode).storageId))
+            put("use_legacy_player_layout", encodeSyncBoolean(mode.equals("legacy", ignoreCase = true)))
+        } ?: PlayerSettingsStorage.loadUseLegacyPlayerLayout()?.let {
+            put("use_legacy_player_layout", encodeSyncBoolean(it))
+        }
         PlayerSettingsStorage.loadShowLoadingOverlay()?.let { put("show_loading_overlay", encodeSyncBoolean(it)) }
         PlayerSettingsStorage.loadShowPlayerLoadingStatus()?.let { put("show_player_loading_status", encodeSyncBoolean(it)) }
         PlayerSettingsStorage.loadPauseOverlayEnabled()?.let { put("pause_overlay_enabled", encodeSyncBoolean(it)) }
@@ -861,7 +867,12 @@ internal object SettingsConfigTransfer {
     }
 
     private fun importPlayerSettings(payload: JsonObject) {
-        payload.decodeSyncBoolean("use_legacy_player_layout")?.let { PlayerSettingsStorage.saveUseLegacyPlayerLayout(it) }
+        val importedPlayerLayoutMode = payload.decodeSyncString("player_layout_mode")
+            ?.let(PlayerLayoutMode::fromStorageId)
+            ?: payload.decodeSyncBoolean("use_legacy_player_layout")?.let { legacy ->
+                if (legacy) PlayerLayoutMode.LEGACY else PlayerLayoutMode.MODERN
+            }
+        importedPlayerLayoutMode?.let { PlayerSettingsStorage.savePlayerLayoutMode(it.storageId) }
         payload.decodeSyncBoolean("show_loading_overlay")?.let { PlayerSettingsStorage.saveShowLoadingOverlay(it) }
         payload.decodeSyncBoolean("show_player_loading_status")?.let { PlayerSettingsStorage.saveShowPlayerLoadingStatus(it) }
         payload.decodeSyncBoolean("pause_overlay_enabled")?.let { PlayerSettingsStorage.savePauseOverlayEnabled(it) }

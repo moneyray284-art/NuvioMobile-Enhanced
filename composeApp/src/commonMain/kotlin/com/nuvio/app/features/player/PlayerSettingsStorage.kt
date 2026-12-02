@@ -7,8 +7,10 @@ internal expect object PlayerSettingsStorage {
     fun savePendingExternalPlayback(value: String?)
     fun loadPlaybackBrightness(): Float?
     fun savePlaybackBrightness(level: Float)
+    fun loadPlayerLayoutMode(): String?
+    fun savePlayerLayoutMode(mode: String)
+    /** Read only for migration from profiles created before player layout modes existed. */
     fun loadUseLegacyPlayerLayout(): Boolean?
-    fun saveUseLegacyPlayerLayout(enabled: Boolean)
     fun loadShowPlayerTitleLogo(): Boolean?
     fun saveShowPlayerTitleLogo(enabled: Boolean)
     fun loadShowLoadingOverlay(): Boolean?

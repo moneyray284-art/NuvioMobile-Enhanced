@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -70,6 +71,7 @@ internal fun PlayerSidePanel(
     onDismiss: () -> Unit,
     width: Dp = 520.dp,
     modal: Boolean = true,
+    floating: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -90,7 +92,7 @@ internal fun PlayerSidePanel(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (modal) {
+                    if (modal && !floating) {
                         Modifier
                             .background(Color.Black.copy(alpha = 0.34f))
                             .clickable(
@@ -98,23 +100,30 @@ internal fun PlayerSidePanel(
                                 indication = null,
                                 onClick = onDismiss,
                             )
+                    } else if (floating) {
+                        Modifier.clickable(
+                            interactionSource = backgroundInteraction,
+                            indication = null,
+                            onClick = onDismiss,
+                        )
                     } else {
                         Modifier
                     },
                 ),
         ) {
             val resolvedWidth = minOf(maxWidth, width)
-            val shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
+            val shape = if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
 
             Column(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
+                    .align(if (floating) Alignment.BottomEnd else Alignment.CenterEnd)
+                    .then(if (floating) Modifier.padding(end = 24.dp, bottom = 40.dp) else Modifier)
                     .animateEnterExit(
                         enter = slideInHorizontally(tween(250)) { it * slideDirection },
                         exit = slideOutHorizontally(tween(200)) { it * slideDirection },
                     )
-                    .width(resolvedWidth)
-                    .fillMaxHeight()
+                    .width(if (floating) minOf(resolvedWidth, 440.dp) else resolvedWidth)
+                    .then(if (floating) Modifier.heightIn(max = 560.dp).fillMaxHeight(0.78f) else Modifier.fillMaxHeight())
                     .clip(shape)
                     .ambientLiquidGlass(
                         shape = shape,

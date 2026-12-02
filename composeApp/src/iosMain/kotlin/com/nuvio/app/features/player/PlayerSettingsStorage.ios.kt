@@ -21,6 +21,7 @@ actual object PlayerSettingsStorage {
     private const val pendingExternalPlaybackKey = "pending_external_playback"
     private const val playbackBrightnessKey = "playback_brightness"
     private const val useLegacyPlayerLayoutKey = "use_legacy_player_layout"
+    private const val playerLayoutModeKey = "player_layout_mode"
     private const val showPlayerTitleLogoKey = "show_player_title_logo"
     private const val showLoadingOverlayKey = "show_loading_overlay"
     private const val showPlayerLoadingStatusKey = "show_player_loading_status"
@@ -311,8 +312,11 @@ actual object PlayerSettingsStorage {
         }
     }
 
-    actual fun saveUseLegacyPlayerLayout(enabled: Boolean) {
-        NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(useLegacyPlayerLayoutKey))
+    actual fun loadPlayerLayoutMode(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(playerLayoutModeKey))
+
+    actual fun savePlayerLayoutMode(mode: String) {
+        NSUserDefaults.standardUserDefaults.setObject(mode, forKey = ProfileScopedKey.of(playerLayoutModeKey))
     }
 
     actual fun loadShowPlayerTitleLogo(): Boolean? {
