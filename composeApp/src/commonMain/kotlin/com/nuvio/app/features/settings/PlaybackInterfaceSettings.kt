@@ -2,6 +2,7 @@ package com.nuvio.app.features.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.player.LegacyPlayerButtonLayouts
 import com.nuvio.app.features.player.PlayerSkipSecondsOptions
@@ -75,19 +77,24 @@ internal fun PlaybackInterfaceSettings(
                     ) {
                         options.forEach { (mode, label) ->
                             val selected = settings.playerLayoutMode == mode
-                            Text(
-                                text = label,
+                            Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
                                     .clickable { PlayerSettingsRepository.setPlayerLayoutMode(mode) }
                                     .padding(horizontal = 8.dp, vertical = 9.dp),
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.colors.textSecondary,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                            )
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.colors.textSecondary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }

@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -226,7 +227,6 @@ internal fun PlayerControlActions(
     onCinemaInfoClick: (() -> Unit)? = null,
     cinemaPopoverMaxWidth: Dp = 350.dp,
     cinemaPopoverMaxHeight: Dp = 600.dp,
-    cinemaPopoverRightInset: Dp = 16.dp,
 ) {
     val availableActions = buildMap<PlayerToolbarButton, PlayerControlAction> {
         onNextEpisodeClick?.let {
@@ -414,15 +414,30 @@ internal fun PlayerControlActions(
                         expanded = false
                         onMoreMenuOpenChange(false)
                     },
-                    offset = DpOffset(x = -cinemaPopoverRightInset, y = 0.dp),
+                    // DropdownMenu aligns to the button and automatically flips left near the
+                    // screen edge. A negative safe-area offset was shifting it a second time.
+                    offset = DpOffset(x = 0.dp, y = 0.dp),
                     modifier = Modifier
-                        .widthIn(max = cinemaPopoverMaxWidth)
+                        .widthIn(min = minOf(360.dp, cinemaPopoverMaxWidth), max = cinemaPopoverMaxWidth)
                         .heightIn(max = cinemaPopoverMaxHeight)
-                        .playerLiquidGlass(RoundedCornerShape(18.dp), isControl = false),
+                        .playerLiquidGlass(RoundedCornerShape(20.dp), isControl = false)
+                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)),
                     containerColor = Color(0xE8101116),
                     tonalElevation = 0.dp,
                     shadowElevation = 16.dp,
                 ) {
+                    PlayerPanelHeader(
+                        title = "More",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        PlayerDialogButton(
+                            label = stringResource(Res.string.action_close),
+                            onClick = {
+                                expanded = false
+                                onMoreMenuOpenChange(false)
+                            },
+                        )
+                    }
                     cinemaMenuActions.forEach { action ->
                         Box {
                             DropdownMenuItem(

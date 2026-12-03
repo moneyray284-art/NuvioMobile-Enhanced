@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,8 +23,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,7 +36,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
@@ -49,6 +56,7 @@ internal fun PlayerQualityPanel(
     currentResolutionLabel: String? = null,
     onQualitySelected: (String?) -> Unit,
     onDismiss: () -> Unit,
+    floating: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -58,7 +66,7 @@ internal fun PlayerQualityPanel(
         enter = fadeIn(tween(NuvioTokens.Motion.normalMillis)),
         exit = fadeOut(tween(NuvioTokens.Motion.normalMillis)),
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
                 .clickable(
@@ -66,10 +74,17 @@ internal fun PlayerQualityPanel(
                     interactionSource = remember { MutableInteractionSource() },
                     onClick = onDismiss,
                 )
-                .background(tokens.colors.overlayScrim.copy(alpha = tokens.opacity.medium)),
-            contentAlignment = Alignment.Center,
+                .then(if (floating) Modifier else Modifier.background(tokens.colors.overlayScrim.copy(alpha = tokens.opacity.medium))),
         ) {
+            val safePadding = WindowInsets.safeContent.asPaddingValues()
+            val safeTop = safePadding.calculateTopPadding()
+            val safeBottom = safePadding.calculateBottomPadding()
+            val safeLeft = safePadding.calculateLeftPadding(LocalLayoutDirection.current)
+            val safeRight = safePadding.calculateRightPadding(LocalLayoutDirection.current)
+            val popoverWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
+            val popoverHeight = (maxHeight - safeTop - safeBottom - 132.dp).coerceAtLeast(0.dp)
             AnimatedVisibility(
+                modifier = Modifier.align(if (floating) Alignment.BottomEnd else Alignment.Center),
                 visible = visible,
                 enter = slideInVertically(tween(NuvioTokens.Motion.sheetEnterMillis)) { it / 3 } +
                     fadeIn(tween(NuvioTokens.Motion.sheetEnterMillis)),
@@ -78,43 +93,60 @@ internal fun PlayerQualityPanel(
             ) {
                 Box(
                     modifier = Modifier
-                        .widthIn(max = tokens.components.playerPanelMaxWidth)
-                        .fillMaxWidth(0.92f)
-                        .heightIn(max = tokens.components.dialogMaxWidth)
-                        .clip(tokens.shapes.playerPanel)
-                        .ambientLiquidGlass(
-                            shape = tokens.shapes.playerPanel,
-                            tint = tokens.colors.surfaceSheet.copy(alpha = tokens.colors.surfaceSheet.alpha * 0.72f),
-                            fallback = tokens.colors.surfaceSheet,
-                            blurRadius = 28.dp,
-                            refractionHeight = 10.dp,
-                            refractionAmount = 18.dp,
+                        .then(
+                            if (floating) Modifier
+                                .padding(end = safeRight + 16.dp, top = safeTop + 56.dp, bottom = safeBottom + 76.dp)
+                                .width(popoverWidth)
+                                .heightIn(max = popoverHeight)
+                            else Modifier
+                                .widthIn(max = tokens.components.playerPanelMaxWidth)
+                                .fillMaxWidth(0.92f)
+                                .heightIn(max = tokens.components.dialogMaxWidth),
                         )
-                        .border(tokens.borders.thin, tokens.colors.borderDefault, tokens.shapes.playerPanel)
+                        .clip(if (floating) RoundedCornerShape(20.dp) else tokens.shapes.playerPanel)
+                        .ambientLiquidGlass(
+                            shape = if (floating) RoundedCornerShape(20.dp) else tokens.shapes.playerPanel,
+                            tint = if (floating) Color(0xD9101116) else tokens.colors.surfaceSheet.copy(alpha = tokens.colors.surfaceSheet.alpha * 0.72f),
+                            fallback = if (floating) Color(0xF2101116) else tokens.colors.surfaceSheet,
+                            blurRadius = if (floating) 20.dp else 28.dp,
+                            refractionHeight = if (floating) 8.dp else 10.dp,
+                            refractionAmount = if (floating) 12.dp else 18.dp,
+                        )
+                        .border(
+                            if (floating) 0.75.dp else tokens.borders.thin,
+                            if (floating) Color.White.copy(alpha = 0.14f) else tokens.colors.borderDefault,
+                            if (floating) RoundedCornerShape(20.dp) else tokens.shapes.playerPanel,
+                        )
                         .clickable(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
                             onClick = {},
                         ),
                 ) {
-                    Column {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = tokens.spacing.sheetPadding, vertical = tokens.spacing.cardPadding),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "Quality",
-                                color = tokens.colors.textPrimary,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            PlayerDialogButton(
-                                label = stringResource(Res.string.action_close),
-                                onClick = onDismiss,
-                            )
+                    Column(Modifier.then(if (floating) Modifier.fillMaxSize() else Modifier)) {
+                        if (floating) {
+                            PlayerPanelHeader(title = "Quality") {
+                                PlayerDialogButton(label = stringResource(Res.string.action_close), onClick = onDismiss)
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = tokens.spacing.sheetPadding, vertical = tokens.spacing.cardPadding),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Quality",
+                                    color = tokens.colors.textPrimary,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                PlayerDialogButton(
+                                    label = stringResource(Res.string.action_close),
+                                    onClick = onDismiss,
+                                )
+                            }
                         }
 
                         when {
@@ -163,7 +195,9 @@ internal fun PlayerQualityPanel(
 
                             else -> {
                                 LazyColumn(
-                                    modifier = Modifier.padding(horizontal = tokens.spacing.cardPadding),
+                                    modifier = Modifier
+                                        .then(if (floating) Modifier.weight(1f, fill = false) else Modifier)
+                                        .padding(horizontal = tokens.spacing.cardPadding),
                                     verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
                                         bottom = tokens.spacing.cardPadding,

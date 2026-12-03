@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +58,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.features.player.PlayerOverlayScaffold
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
@@ -70,6 +72,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.user_rating_last_failed
+import nuvio.composeapp.generated.resources.user_rating_action_rate
 import nuvio.composeapp.generated.resources.user_rating_loading
 import nuvio.composeapp.generated.resources.user_rating_no_provider
 import nuvio.composeapp.generated.resources.user_rating_not_rated
@@ -144,7 +147,25 @@ fun UserRatingPlayerOverlay(
     title: String,
     subtitle: String?,
     onDismiss: () -> Unit,
+    floating: Boolean = false,
 ) {
+    if (floating) {
+        PlayerOverlayScaffold(
+            visible = true,
+            onDismiss = onDismiss,
+            floating = true,
+            floatingTitle = stringResource(Res.string.user_rating_action_rate),
+        ) {
+            UserRatingContent(
+                target = target,
+                title = title,
+                subtitle = subtitle,
+                onDone = onDismiss,
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(4.dp),
+            )
+        }
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()

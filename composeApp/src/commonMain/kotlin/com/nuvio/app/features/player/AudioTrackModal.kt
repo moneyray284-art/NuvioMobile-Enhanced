@@ -88,6 +88,7 @@ fun AudioTrackModal(
         onDismiss = onDismiss,
         modifier = modifier,
         floating = floating,
+        floatingTitle = if (floating) stringResource(Res.string.compose_player_audio_tracks) else null,
         contentPadding = PaddingValues(start = 44.dp, end = 44.dp, top = 28.dp, bottom = 64.dp),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -136,7 +137,7 @@ fun AudioTrackModal(
                     modifier = columnModifier,
                     verticalArrangement = Arrangement.Bottom,
                 ) {
-                    AudioTracksHeader()
+                    if (!floating) AudioTracksHeader()
                     if (audioTracks.isEmpty()) {
                         NoAudioTracksText()
                     } else {
@@ -198,7 +199,7 @@ fun AudioTrackModal(
                         .align(Alignment.BottomStart)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    AudioTracksHeader()
+                    if (!floating) AudioTracksHeader()
                     if (audioTracks.isEmpty()) {
                         NoAudioTracksText()
                     } else {

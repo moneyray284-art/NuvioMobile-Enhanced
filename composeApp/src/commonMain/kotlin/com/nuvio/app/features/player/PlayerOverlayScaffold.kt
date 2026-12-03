@@ -9,14 +9,19 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContent
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -31,6 +36,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.action_close
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun PlayerOverlayScaffold(
@@ -40,6 +48,7 @@ internal fun PlayerOverlayScaffold(
     overlayTint: Color = Color.Black.copy(alpha = 0.34f),
     contentPadding: PaddingValues = PaddingValues(),
     floating: Boolean = false,
+    floatingTitle: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     PlatformBackHandler(enabled = visible, onBack = onDismiss)
@@ -56,9 +65,10 @@ internal fun PlayerOverlayScaffold(
                 val safePadding = WindowInsets.safeContent.asPaddingValues()
                 val safeTop = safePadding.calculateTopPadding()
                 val safeBottom = safePadding.calculateBottomPadding()
+                val safeLeft = safePadding.calculateLeftPadding(LocalLayoutDirection.current)
                 val safeRight = safePadding.calculateRightPadding(LocalLayoutDirection.current)
-                val maxPopoverWidth = minOf(350.dp, maxWidth * 0.46f)
-                val maxPopoverHeight = (maxHeight - safeTop - safeBottom - 128.dp).coerceAtLeast(0.dp)
+                val maxPopoverWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
+                val maxPopoverHeight = (maxHeight - safeTop - safeBottom - 132.dp).coerceAtLeast(0.dp)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -68,12 +78,12 @@ internal fun PlayerOverlayScaffold(
                             onClick = onDismiss,
                         ),
                 )
-                val shape = RoundedCornerShape(22.dp)
+                val shape = RoundedCornerShape(20.dp)
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = safeRight + 16.dp, top = safeTop + 56.dp, bottom = safeBottom + 72.dp)
-                        .widthIn(max = maxPopoverWidth)
+                        .padding(end = safeRight + 16.dp, top = safeTop + 56.dp, bottom = safeBottom + 76.dp)
+                        .width(maxPopoverWidth)
                         .heightIn(max = maxPopoverHeight)
                         .clip(shape)
                         .ambientLiquidGlass(
@@ -94,7 +104,21 @@ internal fun PlayerOverlayScaffold(
                         )
                         .padding(16.dp),
                 ) {
-                    Box(Modifier.fillMaxSize(), content = content)
+                    Column(Modifier.fillMaxSize()) {
+                        if (floatingTitle != null) {
+                            PlayerPanelHeader(title = floatingTitle) {
+                                PlayerDialogButton(
+                                    label = stringResource(Res.string.action_close),
+                                    onClick = onDismiss,
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        Box(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            content = content,
+                        )
+                    }
                 }
             }
         } else {

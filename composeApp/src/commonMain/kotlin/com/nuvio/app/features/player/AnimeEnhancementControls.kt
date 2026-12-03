@@ -80,11 +80,13 @@ internal fun AnimeEnhancementPanel(
     settings: PlayerSettingsUiState,
     status: AnimeEnhancementStatus?,
     onDismiss: () -> Unit,
+    floating: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     PlayerSidePanel(
         visible = visible,
         onDismiss = onDismiss,
+        floating = floating,
         modifier = modifier,
     ) {
         Column(

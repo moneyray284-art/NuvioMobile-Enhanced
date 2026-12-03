@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -50,6 +56,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_player_playback_info
+import nuvio.composeapp.generated.resources.action_close
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
 
@@ -60,6 +67,7 @@ internal fun PlaybackInfoModal(
     selectedQualityVariant: PlayerQualityVariant? = null,
     selectedQualityIsAuto: Boolean = false,
     onDismiss: () -> Unit,
+    floating: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val parsed = remember(mediaInfoJson) {
@@ -74,17 +82,24 @@ internal fun PlaybackInfoModal(
         enter = fadeIn(tween(200)),
         exit = fadeOut(tween(200)),
     ) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = onDismiss,
-                )
-                .background(Color.Black.copy(alpha = 0.65f)),
-            contentAlignment = Alignment.Center,
-        ) {
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            val safePadding = WindowInsets.safeContent.asPaddingValues()
+            val safeTop = safePadding.calculateTopPadding()
+            val safeBottom = safePadding.calculateBottomPadding()
+            val safeLeft = safePadding.calculateLeftPadding(LocalLayoutDirection.current)
+            val safeRight = safePadding.calculateRightPadding(LocalLayoutDirection.current)
+            val popoverWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
+            val popoverHeight = (maxHeight - safeTop - safeBottom - 132.dp).coerceAtLeast(0.dp)
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = onDismiss,
+                    )
+                    .then(if (floating) Modifier else Modifier.background(Color.Black.copy(alpha = 0.65f))),
+                contentAlignment = if (floating) Alignment.BottomEnd else Alignment.Center,
+            ) {
             AnimatedVisibility(
                 visible = visible,
                 enter = slideInVertically(tween(300)) { it / 3 } + fadeIn(tween(300)),
@@ -92,17 +107,21 @@ internal fun PlaybackInfoModal(
             ) {
                 Box(
                     modifier = Modifier
-                        .widthIn(max = 520.dp)
-                        .fillMaxWidth(0.9f)
-                        .heightIn(max = 560.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .then(
+                            if (floating) Modifier
+                                .padding(end = safeRight + 16.dp, top = safeTop + 56.dp, bottom = safeBottom + 76.dp)
+                                .width(popoverWidth)
+                                .heightIn(max = popoverHeight)
+                            else Modifier.widthIn(max = 520.dp).fillMaxWidth(0.9f).heightIn(max = 560.dp),
+                        )
+                        .clip(if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(24.dp))
                         .ambientLiquidGlass(
-                            shape = RoundedCornerShape(24.dp),
-                            tint = Color(0xFF16161B).copy(alpha = 0.74f),
-                            fallback = Color(0xFF1E1E24),
-                            blurRadius = 28.dp,
-                            refractionHeight = 10.dp,
-                            refractionAmount = 18.dp,
+                            shape = if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(24.dp),
+                            tint = if (floating) Color(0xD9101116) else Color(0xFF16161B).copy(alpha = 0.74f),
+                            fallback = if (floating) Color(0xF2101116) else Color(0xFF1E1E24),
+                            blurRadius = if (floating) 20.dp else 28.dp,
+                            refractionHeight = if (floating) 8.dp else 10.dp,
+                            refractionAmount = if (floating) 12.dp else 18.dp,
                             fallbackBrush = Brush.verticalGradient(
                                 colors = listOf(
                                     Color(0xFF1E1E24),
@@ -110,14 +129,23 @@ internal fun PlaybackInfoModal(
                                 ),
                             ),
                         )
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
+                        .border(
+                            if (floating) 0.75.dp else 1.dp,
+                            Color.White.copy(alpha = if (floating) 0.14f else 0.12f),
+                            if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(24.dp),
+                        )
                         .clickable(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
                             onClick = {},
                         ),
                 ) {
-                    Column(modifier = Modifier.padding(24.dp)) {
+                    Column(modifier = Modifier.then(if (floating) Modifier.fillMaxSize() else Modifier).padding(if (floating) 16.dp else 24.dp)) {
+                        if (floating) {
+                            PlayerPanelHeader(title = stringResource(Res.string.compose_player_playback_info)) {
+                                PlayerDialogButton(label = stringResource(Res.string.action_close), onClick = onDismiss)
+                            }
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -125,13 +153,13 @@ internal fun PlaybackInfoModal(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
+                            if (!floating) Text(
                                 text = stringResource(Res.string.compose_player_playback_info),
                                 color = Color.White,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                             )
-                            IconButton(
+                            if (!floating) IconButton(
                                 onClick = onDismiss,
                                 modifier = Modifier
                                     .size(36.dp)
@@ -146,7 +174,7 @@ internal fun PlaybackInfoModal(
                             }
                         }
 
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                        if (!floating) HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
 
                         if (parsed == null && !hasSelectedQuality) {
                             Box(
@@ -175,6 +203,7 @@ internal fun PlaybackInfoModal(
                     }
                 }
             }
+        }
         }
     }
 }

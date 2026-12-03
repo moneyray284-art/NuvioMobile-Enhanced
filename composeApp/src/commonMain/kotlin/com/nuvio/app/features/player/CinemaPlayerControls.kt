@@ -174,9 +174,10 @@ internal fun CinemaPlayerControls(
         val layoutDirection = LocalLayoutDirection.current
         val safeTop = safeInsets.calculateTopPadding()
         val safeBottom = safeInsets.calculateBottomPadding()
+        val safeLeft = safeInsets.calculateLeftPadding(layoutDirection)
         val safeRight = safeInsets.calculateRightPadding(layoutDirection)
-        val cinemaPopoverMaxWidth = minOf(350.dp, maxWidth * 0.46f)
-        val cinemaPopoverMaxHeight = (maxHeight - safeTop - safeBottom - 128.dp).coerceAtLeast(0.dp)
+        val cinemaPopoverMaxWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
+        val cinemaPopoverMaxHeight = (maxHeight - safeTop - safeBottom - 132.dp).coerceAtLeast(0.dp)
 
         if (showPlaybackControls && !infoOverlayVisible) {
             Box(
@@ -337,7 +338,6 @@ internal fun CinemaPlayerControls(
                         onCinemaInfoClick = onInfoOverlayOpen,
                         cinemaPopoverMaxWidth = cinemaPopoverMaxWidth,
                         cinemaPopoverMaxHeight = cinemaPopoverMaxHeight,
-                        cinemaPopoverRightInset = safeRight + 16.dp,
                     )
                 }
             }

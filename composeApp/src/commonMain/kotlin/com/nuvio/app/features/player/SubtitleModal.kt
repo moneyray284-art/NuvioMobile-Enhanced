@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,8 +60,8 @@ import nuvio.composeapp.generated.resources.compose_player_built_in
 import nuvio.composeapp.generated.resources.compose_player_fetch_subtitles
 import nuvio.composeapp.generated.resources.compose_player_languages
 import nuvio.composeapp.generated.resources.compose_player_none
-import nuvio.composeapp.generated.resources.compose_player_style
 import nuvio.composeapp.generated.resources.compose_player_subtitles
+import nuvio.composeapp.generated.resources.compose_player_style
 import nuvio.composeapp.generated.resources.settings_playback_option_forced
 import nuvio.composeapp.generated.resources.subtitle_language_unknown
 import org.jetbrains.compose.resources.stringResource
@@ -140,6 +143,7 @@ fun SubtitleModal(
     val optionsListState = rememberLazyListState()
     val styleVisible = activeLanguageKey != SubtitleOffLanguageKey &&
         selectedOptionId != null && options.any { it.id == selectedOptionId }
+    var cinemaStyleTab by remember(visible) { mutableStateOf(false) }
 
     LaunchedEffect(visible) {
         if (!visible) return@LaunchedEffect
@@ -174,15 +178,58 @@ fun SubtitleModal(
         onDismiss = onDismiss,
         modifier = modifier,
         floating = floating,
+        floatingTitle = if (floating) stringResource(Res.string.compose_player_subtitles) else null,
         contentPadding = PaddingValues(start = 52.dp, end = 52.dp, top = 36.dp, bottom = 76.dp),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val railMaxHeight = (maxHeight - 72.dp).coerceAtLeast(120.dp)
 
-            Column(
+            if (floating) {
+                CinemaSubtitlePopoverContent(
+                    styleTab = cinemaStyleTab,
+                    onStyleTabChanged = { cinemaStyleTab = it },
+                    railMaxHeight = railMaxHeight,
+                    languageItems = languageItems,
+                    activeLanguageKey = activeLanguageKey,
+                    onLanguageSelected = { item ->
+                        activeLanguageKey = item.key
+                        val availableOptions = buildSubtitleSelectionOptions(item.key, subtitleTracks, addonSubtitles)
+                        pendingOptionId = playbackOptionId?.takeIf { id -> availableOptions.any { it.id == id } }
+                        if (item.key == SubtitleOffLanguageKey) onBuiltInTrackSelected(-1)
+                    },
+                    options = options,
+                    selectedOptionId = selectedOptionId,
+                    onOptionSelected = { option ->
+                        pendingOptionId = option.id
+                        when (option) {
+                            is SubtitleSelectionOption.BuiltIn -> onBuiltInTrackSelected(option.track.index)
+                            is SubtitleSelectionOption.Addon -> onAddonSubtitleSelected(option.subtitle)
+                        }
+                    },
+                    emptyOptionsContent = subtitleOptionsRailEmptyContent(
+                        selectedLanguageKey = activeLanguageKey,
+                        hasAvailableLanguages = languageItems.size > 1,
+                        isLoadingAddonSubtitles = isLoadingAddonSubtitles,
+                    ),
+                    onFetchAddonSubtitles = onFetchAddonSubtitles,
+                    style = subtitleStyle,
+                    subtitleDelayMs = subtitleDelayMs,
+                    selectedAddonSubtitle = effectiveSelectedAddonSubtitle,
+                    subtitleAutoSyncState = subtitleAutoSyncState,
+                    supportsAssStyleCustomization = supportsAssStyleCustomization,
+                    onStyleChanged = onStyleChanged,
+                    onSubtitleDelayChanged = onSubtitleDelayChanged,
+                    onSubtitleDelayReset = onSubtitleDelayReset,
+                    onSyncByEarClick = onSyncByEarClick,
+                    onAutoSyncCapture = onAutoSyncCapture,
+                    onAutoSyncCueSelected = onAutoSyncCueSelected,
+                    onAutoSyncReload = onAutoSyncReload,
+                )
+            } else {
+              Column(
                 modifier = Modifier.align(Alignment.BottomStart),
                 verticalArrangement = Arrangement.Bottom,
-            ) {
+              ) {
                 Text(
                     text = stringResource(Res.string.compose_player_subtitles),
                     color = Color.White,
@@ -325,14 +372,131 @@ fun SubtitleModal(
                         }
                     }
                 }
+              }
             }
 
             AutoSyncStatusIndicator(
                 subtitleUrl = effectiveSelectedAddonSubtitle?.url,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .offset(y = 40.dp),
+                    .then(if (floating) Modifier else Modifier.offset(y = 40.dp)),
             )
+        }
+    }
+}
+
+@Composable
+private fun CinemaSubtitlePopoverContent(
+    styleTab: Boolean,
+    onStyleTabChanged: (Boolean) -> Unit,
+    railMaxHeight: Dp,
+    languageItems: List<SubtitleLanguageItem>,
+    activeLanguageKey: String,
+    onLanguageSelected: (SubtitleLanguageItem) -> Unit,
+    options: List<SubtitleSelectionOption>,
+    selectedOptionId: String?,
+    onOptionSelected: (SubtitleSelectionOption) -> Unit,
+    emptyOptionsContent: SubtitleOptionsRailEmptyContent,
+    onFetchAddonSubtitles: () -> Unit,
+    style: SubtitleStyleState,
+    subtitleDelayMs: Int,
+    selectedAddonSubtitle: AddonSubtitle?,
+    subtitleAutoSyncState: SubtitleAutoSyncUiState,
+    supportsAssStyleCustomization: Boolean,
+    onStyleChanged: (SubtitleStyleState) -> Unit,
+    onSubtitleDelayChanged: (Int) -> Unit,
+    onSubtitleDelayReset: () -> Unit,
+    onSyncByEarClick: () -> Unit,
+    onAutoSyncCapture: () -> Unit,
+    onAutoSyncCueSelected: (SubtitleSyncCue) -> Unit,
+    onAutoSyncReload: () -> Unit,
+) {
+    val tabs = listOf(
+        stringResource(Res.string.compose_player_subtitles) to false,
+        stringResource(Res.string.compose_player_style) to true,
+    )
+    Column(Modifier.fillMaxSize()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            tabs.forEach { (label, isStyle) ->
+                val selected = styleTab == isStyle
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) MaterialTheme.nuvio.colors.accent else Color.White.copy(alpha = 0.08f))
+                        .clickable { onStyleTabChanged(isStyle) }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) MaterialTheme.nuvio.colors.onAccent else Color.White,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (styleTab) {
+            Column(
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            ) {
+                SubtitleStylePanel(
+                    style = style,
+                    subtitleDelayMs = subtitleDelayMs,
+                    selectedAddonSubtitle = selectedAddonSubtitle,
+                    subtitleAutoSyncState = subtitleAutoSyncState,
+                    isCompact = railMaxHeight < 420.dp,
+                    showHeader = false,
+                    supportsAssStyleCustomization = supportsAssStyleCustomization,
+                    onStyleChanged = onStyleChanged,
+                    onSubtitleDelayChanged = onSubtitleDelayChanged,
+                    onSubtitleDelayReset = onSubtitleDelayReset,
+                    onSyncByEarClick = onSyncByEarClick,
+                    onAutoSyncCapture = onAutoSyncCapture,
+                    onAutoSyncCueSelected = onAutoSyncCueSelected,
+                    onAutoSyncReload = onAutoSyncReload,
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SubtitleRail(title = stringResource(Res.string.compose_player_languages), modifier = Modifier.weight(1f)) {
+                    LazyColumn(
+                        state = rememberLazyListState(),
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(languageItems, key = { it.key }) { item ->
+                            SubtitleLanguageRow(item, item.key == activeLanguageKey) { onLanguageSelected(item) }
+                        }
+                    }
+                }
+                SubtitleRail(title = stringResource(Res.string.compose_player_subtitles), modifier = Modifier.weight(1.6f)) {
+                    when (emptyOptionsContent) {
+                        SubtitleOptionsRailEmptyContent.NONE -> if (options.isEmpty()) {
+                            SubtitleRailEmptyState(stringResource(Res.string.compose_player_none))
+                        } else {
+                            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                itemsIndexed(options, key = { index, option -> "$index:${option.id}" }) { _, option ->
+                                    SubtitleOptionRow(
+                                        option = option,
+                                        selected = option.id == selectedOptionId,
+                                        onClick = { onOptionSelected(option) },
+                                    )
+                                }
+                            }
+                        }
+                        SubtitleOptionsRailEmptyContent.LOADING -> PlayerModalLoading(modifier = Modifier.padding(vertical = 16.dp))
+                        SubtitleOptionsRailEmptyContent.FETCH -> SubtitleRailEmptyState(
+                            text = stringResource(Res.string.compose_player_fetch_subtitles),
+                            onClick = onFetchAddonSubtitles,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -340,13 +504,14 @@ fun SubtitleModal(
 @Composable
 private fun SubtitleRail(
     title: String,
-    width: Dp,
+    width: Dp? = null,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
 
     Column(
-        modifier = Modifier.width(width),
+        modifier = modifier.then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(

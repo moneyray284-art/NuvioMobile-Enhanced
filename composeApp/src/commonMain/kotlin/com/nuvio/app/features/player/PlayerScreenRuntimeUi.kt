@@ -1481,6 +1481,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
                     showUserRatingSheet = false
                     controlsVisible = true
                 },
+                floating = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
             )
         }
     }

@@ -93,7 +93,7 @@ fun PlayerSourcesPanel(
             PlayerStreamList(
                 streamsUiState = streamsUiState,
                 onStreamSelected = onStreamSelected,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = !floating),
                 currentStream = currentStream,
                 currentLabel = stringResource(Res.string.compose_player_playing),
             )

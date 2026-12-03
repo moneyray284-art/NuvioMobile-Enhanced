@@ -202,6 +202,7 @@ internal fun PlayerScreenModalHosts(
 
     IosVideoSettingsModal(
         visible = showVideoSettingsModal && isIos,
+        floating = floatingMenus,
         settings = playerSettings,
         onSettingsChanged = onVideoSettingsChanged,
         onDismiss = onVideoSettingsModalDismissed,
@@ -209,6 +210,7 @@ internal fun PlayerScreenModalHosts(
 
     AnimeEnhancementPanel(
         visible = showVideoSettingsModal && !isIos,
+        floating = floatingMenus,
         settings = playerSettings,
         status = animeEnhancementStatus,
         onDismiss = onVideoSettingsModalDismissed,
@@ -244,6 +246,7 @@ internal fun PlayerScreenModalHosts(
         currentResolutionLabel = currentQualityLabel,
         onQualitySelected = onPlayerQualitySelected,
         onDismiss = onQualityPanelDismissed,
+        floating = floatingMenus,
     )
 
     if (isSeries) {
@@ -304,6 +307,7 @@ internal fun PlayerScreenModalHosts(
         selectedQualityVariant = selectedQualityVariant,
         selectedQualityIsAuto = selectedQualityIsAuto,
         onDismiss = onStreamInfoModalDismissed,
+        floating = floatingMenus,
     )
 }
 

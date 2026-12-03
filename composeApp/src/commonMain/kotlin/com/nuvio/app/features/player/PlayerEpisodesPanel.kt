@@ -127,7 +127,7 @@ fun PlayerEpisodesPanel(
                     onStreamSelected = onEpisodeStreamSelected,
                     onBack = onBackToEpisodes,
                     onReload = onReloadEpisodeStreams,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f, fill = !floating),
                 )
             } else {
                 EpisodesListPanelContent(
@@ -139,9 +139,10 @@ fun PlayerEpisodesPanel(
                     progressByVideoId = progressByVideoId,
                     watchedKeys = watchedKeys,
                     blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+                    floating = floating,
                     onSeasonSelected = onSeasonSelected,
                     onEpisodeSelected = onEpisodeSelected,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f, fill = !floating),
                 )
             }
         }
@@ -164,6 +165,7 @@ private fun EpisodesListPanelContent(
     progressByVideoId: Map<String, WatchProgressEntry>,
     watchedKeys: Set<String>,
     blurUnwatchedEpisodes: Boolean,
+    floating: Boolean,
     onSeasonSelected: (Int) -> Unit,
     onEpisodeSelected: (MetaVideo) -> Unit,
     modifier: Modifier = Modifier,
@@ -258,7 +260,7 @@ private fun EpisodesListPanelContent(
         } else {
             LazyColumn(
                 state = episodeListState,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = !floating),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp),
             ) {

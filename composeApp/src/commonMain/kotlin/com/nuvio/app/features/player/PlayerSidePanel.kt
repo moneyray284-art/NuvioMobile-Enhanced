@@ -116,9 +116,10 @@ internal fun PlayerSidePanel(
             val safePadding = WindowInsets.safeContent.asPaddingValues()
             val safeTop = safePadding.calculateTopPadding()
             val safeBottom = safePadding.calculateBottomPadding()
+            val safeLeft = safePadding.calculateLeftPadding(LocalLayoutDirection.current)
             val safeRight = safePadding.calculateRightPadding(LocalLayoutDirection.current)
-            val popoverMaxWidth = minOf(350.dp, maxWidth * 0.46f)
-            val popoverMaxHeight = (maxHeight - safeTop - safeBottom - 128.dp).coerceAtLeast(0.dp)
+            val popoverMaxWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
+            val popoverMaxHeight = (maxHeight - safeTop - safeBottom - 132.dp).coerceAtLeast(0.dp)
             val resolvedWidth = minOf(maxWidth, width)
             val shape = if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
 
@@ -130,7 +131,7 @@ internal fun PlayerSidePanel(
                             Modifier.padding(
                                 end = safeRight + 16.dp,
                                 top = safeTop + 56.dp,
-                                bottom = safeBottom + 72.dp,
+                                bottom = safeBottom + 76.dp,
                             )
                         } else Modifier,
                     )
@@ -138,20 +139,21 @@ internal fun PlayerSidePanel(
                         enter = slideInHorizontally(tween(250)) { it * slideDirection },
                         exit = slideOutHorizontally(tween(200)) { it * slideDirection },
                     )
-                    .width(if (floating) minOf(resolvedWidth, popoverMaxWidth) else resolvedWidth)
+                    .width(if (floating) minOf(380.dp, popoverMaxWidth) else resolvedWidth)
                     .then(
-                        if (floating) Modifier.heightIn(max = popoverMaxHeight).fillMaxHeight(0.78f)
+                        if (floating) Modifier.heightIn(max = popoverMaxHeight).fillMaxHeight()
                         else Modifier.fillMaxHeight(),
                     )
                     .clip(shape)
                     .ambientLiquidGlass(
                         shape = shape,
-                        tint = tokens.colors.surfaceElevated.copy(alpha = tokens.colors.surfaceElevated.alpha * 0.72f),
-                        fallback = tokens.colors.surfaceElevated,
-                        blurRadius = 28.dp,
-                        refractionHeight = 10.dp,
-                        refractionAmount = 18.dp,
+                        tint = if (floating) Color(0xD9101116) else tokens.colors.surfaceElevated.copy(alpha = tokens.colors.surfaceElevated.alpha * 0.72f),
+                        fallback = if (floating) Color(0xF2101116) else tokens.colors.surfaceElevated,
+                        blurRadius = if (floating) 20.dp else 28.dp,
+                        refractionHeight = if (floating) 8.dp else 10.dp,
+                        refractionAmount = if (floating) 12.dp else 18.dp,
                     )
+                    .then(if (floating) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), shape) else Modifier)
                     .clickable(
                         interactionSource = panelInteraction,
                         indication = null,
