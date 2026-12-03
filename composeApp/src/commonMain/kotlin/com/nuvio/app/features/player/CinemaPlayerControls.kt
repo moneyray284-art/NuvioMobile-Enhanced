@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -177,7 +178,15 @@ internal fun CinemaPlayerControls(
         val safeLeft = safeInsets.calculateLeftPadding(layoutDirection)
         val safeRight = safeInsets.calculateRightPadding(layoutDirection)
         val cinemaPopoverMaxWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
-        val cinemaPopoverMaxHeight = (maxHeight - safeTop - safeBottom - 100.dp).coerceAtLeast(0.dp)
+        val cinemaPopoverMaxHeight = (maxHeight - safeTop - safeBottom - 144.dp).coerceAtLeast(0.dp)
+        val parentalGuideTopOffset by animateDpAsState(
+            targetValue = if (showPlaybackControls) {
+                maxOf(56.dp, metrics.sliderBottomOffset / 2 + 52.dp)
+            } else {
+                12.dp
+            },
+            label = "cinemaParentalGuideTopOffset",
+        )
 
         if (showPlaybackControls && !infoOverlayVisible) {
             Box(
@@ -369,7 +378,7 @@ internal fun CinemaPlayerControls(
             )
         }
 
-        if (showPlaybackControls || infoOverlayVisible || showParentalGuide) {
+        if (showPlaybackControls) {
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -416,7 +425,7 @@ internal fun CinemaPlayerControls(
             onAnimationComplete = onParentalGuideAnimationComplete,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 16.dp,
-                top = maxOf(56.dp, metrics.sliderBottomOffset / 2 + 52.dp),
+                top = parentalGuideTopOffset,
             ),
             modifier = Modifier
                 .align(Alignment.TopStart)

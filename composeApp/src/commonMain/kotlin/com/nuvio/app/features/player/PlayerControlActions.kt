@@ -339,7 +339,7 @@ internal fun PlayerControlActions(
             )
         }
     }
-    val cinemaMoreMenuLift = 80.dp - metrics.sliderBottomOffset / 2
+    val cinemaMoreMenuLift = 84.dp - metrics.sliderBottomOffset / 2
     val playerSettings by PlayerSettingsRepository.uiState.collectAsState()
     val toolbarLayout = playerSettings.toolbarLayout
     val primaryActions = toolbarLayout.visibleButtons.mapNotNull(availableActions::get)
@@ -439,7 +439,13 @@ internal fun PlayerControlActions(
                                 .width(cinemaPopoverMaxWidth)
                                 .heightIn(max = cinemaPopoverMaxHeight)
                                 .clip(shape)
-                                .playerLiquidGlass(shape, isControl = false)
+                                .playerLiquidGlass(
+                                    shape = shape,
+                                    tint = Color(0xE6141923),
+                                    fallback = Color(0xEB141923),
+                                    backdropOpacity = 0.18f,
+                                    isControl = false,
+                                )
                                 .border(0.75.dp, Color.White.copy(alpha = 0.14f), shape)
                                 .padding(16.dp),
                         ) {
