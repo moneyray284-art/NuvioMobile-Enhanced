@@ -7,11 +7,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
@@ -47,7 +52,13 @@ internal fun PlayerOverlayScaffold(
     ) {
         val interactionSource = remember { MutableInteractionSource() }
         if (floating) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val safePadding = WindowInsets.safeContent.asPaddingValues()
+                val safeTop = safePadding.calculateTopPadding()
+                val safeBottom = safePadding.calculateBottomPadding()
+                val safeRight = safePadding.calculateRightPadding(LocalLayoutDirection.current)
+                val maxPopoverWidth = minOf(350.dp, maxWidth * 0.46f)
+                val maxPopoverHeight = (maxHeight - safeTop - safeBottom - 128.dp).coerceAtLeast(0.dp)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -61,9 +72,9 @@ internal fun PlayerOverlayScaffold(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 24.dp, bottom = 48.dp)
-                        .widthIn(max = 560.dp)
-                        .heightIn(max = 600.dp)
+                        .padding(end = safeRight + 16.dp, top = safeTop + 56.dp, bottom = safeBottom + 72.dp)
+                        .widthIn(max = maxPopoverWidth)
+                        .heightIn(max = maxPopoverHeight)
                         .clip(shape)
                         .ambientLiquidGlass(
                             shape = shape,

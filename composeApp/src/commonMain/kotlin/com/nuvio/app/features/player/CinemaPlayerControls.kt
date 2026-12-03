@@ -1,13 +1,16 @@
 package com.nuvio.app.features.player
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeContent
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,20 +29,27 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -48,8 +60,11 @@ import com.nuvio.app.core.ui.glass.ambientLiquidGlass
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioTypeScale
 import com.nuvio.app.features.livetv.formatLiveTvEpgTime
+import com.nuvio.app.features.details.MetaPerson
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.compose_player_close
 import nuvio.composeapp.generated.resources.compose_player_ends_at
 import nuvio.composeapp.generated.resources.compose_player_episode_code_full
@@ -77,7 +92,8 @@ internal fun CinemaPlayerControls(
     episodeTitle: String?,
     synopsis: String?,
     detailsLine: String?,
-    castNames: List<String>,
+    castPeople: List<MetaPerson>,
+    metadataKey: String,
     qualityPills: List<String>,
     playbackSnapshot: PlayerPlaybackSnapshot,
     displayedPositionMs: Long,
@@ -95,6 +111,7 @@ internal fun CinemaPlayerControls(
     onPartyClick: (() -> Unit)?,
     partyActive: Boolean,
     onTogglePlayback: () -> Unit,
+    onResumePlayback: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
     skipBackwardSeconds: Int,
@@ -153,7 +170,15 @@ internal fun CinemaPlayerControls(
     val safeHorizontal = horizontalSafePadding + metrics.horizontalPadding
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        if (showPlaybackControls) {
+        val safeInsets = WindowInsets.safeContent.asPaddingValues()
+        val layoutDirection = LocalLayoutDirection.current
+        val safeTop = safeInsets.calculateTopPadding()
+        val safeBottom = safeInsets.calculateBottomPadding()
+        val safeRight = safeInsets.calculateRightPadding(layoutDirection)
+        val cinemaPopoverMaxWidth = minOf(350.dp, maxWidth * 0.46f)
+        val cinemaPopoverMaxHeight = (maxHeight - safeTop - safeBottom - 128.dp).coerceAtLeast(0.dp)
+
+        if (showPlaybackControls && !infoOverlayVisible) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -167,55 +192,6 @@ internal fun CinemaPlayerControls(
                     .height(260.dp)
                     .align(Alignment.BottomCenter)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))),
-            )
-
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .windowInsetsPadding(playerToolbarTopInsets(metrics))
-                    .padding(horizontal = safeHorizontal),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PlayerHeaderIconButton(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(Res.string.compose_player_close),
-                    buttonSize = 44.dp,
-                    iconSize = 22.dp,
-                    onClick = onBack,
-                )
-                PlayerHeaderIconButton(
-                    icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                    contentDescription = stringResource(
-                        if (isLocked) Res.string.compose_player_unlock_controls else Res.string.compose_player_lock_controls,
-                    ),
-                    buttonSize = 44.dp,
-                    iconSize = 21.dp,
-                    onClick = onLockToggle,
-                )
-            }
-
-            CinemaEndTimePill(
-                positionMs = displayedPositionMs,
-                durationMs = playbackSnapshot.durationMs,
-                playbackSpeed = playbackSnapshot.playbackSpeed,
-                enabled = settings.showEndTime,
-                glassEnabled = glassEnabled,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .windowInsetsPadding(playerToolbarTopInsets(metrics))
-                    .padding(horizontal = safeHorizontal),
-            )
-
-            ParentalGuideOverlay(
-                warnings = parentalWarnings,
-                isVisible = showParentalGuide,
-                onAnimationComplete = onParentalGuideAnimationComplete,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = safeHorizontal,
-                    vertical = metrics.verticalPadding,
-                ),
-                modifier = Modifier.align(Alignment.TopStart),
             )
 
             Column(
@@ -234,17 +210,15 @@ internal fun CinemaPlayerControls(
                     seasonNumber = seasonNumber,
                     episodeNumber = episodeNumber,
                     episodeTitle = episodeTitle,
-                    detailsLine = detailsLine,
                     qualityPills = qualityPills,
                     badges = badges,
                     glassEnabled = glassEnabled,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = {
-                            onInteraction()
-                            onInfoOverlayOpen()
-                        })
-                        .padding(bottom = 8.dp),
+                    titleTapEnabled = showPlaybackControls && !infoOverlayVisible,
+                    onTitleClick = {
+                        onInteraction()
+                        onInfoOverlayOpen()
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 )
 
                 Row(
@@ -361,15 +335,15 @@ internal fun CinemaPlayerControls(
                         onDiscTitlesClick = onDiscTitlesClick,
                         onContentAdvisoryClick = onContentAdvisoryClick,
                         onCinemaInfoClick = onInfoOverlayOpen,
+                        cinemaPopoverMaxWidth = cinemaPopoverMaxWidth,
+                        cinemaPopoverMaxHeight = cinemaPopoverMaxHeight,
+                        cinemaPopoverRightInset = safeRight + 16.dp,
                     )
                 }
             }
         }
 
-        AnimatedVisibility(
-            visible = infoOverlayVisible,
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        if (infoOverlayVisible) {
             CinemaSynopsisOverlay(
                 title = title,
                 titleLogo = titleLogo,
@@ -379,15 +353,11 @@ internal fun CinemaPlayerControls(
                 episodeTitle = episodeTitle,
                 detailsLine = detailsLine,
                 synopsis = synopsis,
-                castNames = castNames,
-                positionMs = displayedPositionMs,
-                durationMs = playbackSnapshot.durationMs,
-                playbackSpeed = playbackSnapshot.playbackSpeed,
-                showEndTime = settings.showEndTime,
-                isPlaying = playbackSnapshot.isPlaying,
+                castPeople = castPeople,
+                metadataKey = metadataKey,
                 onResume = {
                     onInfoOverlayDismiss()
-                    if (!playbackSnapshot.isPlaying) onTogglePlayback()
+                    onResumePlayback()
                     onWake()
                 },
                 onShowControls = {
@@ -396,9 +366,63 @@ internal fun CinemaPlayerControls(
                 },
                 onDismiss = onInfoOverlayDismiss,
                 safeHorizontalPadding = safeHorizontal,
-                metrics = metrics,
             )
         }
+
+        if (showPlaybackControls || infoOverlayVisible || showParentalGuide) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(playerToolbarTopInsets(metrics))
+                    .padding(horizontal = safeHorizontal),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlayerHeaderIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(Res.string.compose_player_close),
+                    buttonSize = 44.dp,
+                    iconSize = 22.dp,
+                    onClick = onBack,
+                )
+                PlayerHeaderIconButton(
+                    icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                    contentDescription = stringResource(
+                        if (isLocked) Res.string.compose_player_unlock_controls else Res.string.compose_player_lock_controls,
+                    ),
+                    buttonSize = 44.dp,
+                    iconSize = 21.dp,
+                    onClick = onLockToggle,
+                )
+            }
+
+            CinemaEndTimePill(
+                positionMs = displayedPositionMs,
+                durationMs = playbackSnapshot.durationMs,
+                playbackSpeed = playbackSnapshot.playbackSpeed,
+                enabled = settings.showEndTime,
+                glassEnabled = glassEnabled,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .windowInsetsPadding(playerToolbarTopInsets(metrics))
+                    .padding(horizontal = safeHorizontal),
+            )
+        }
+
+        // Kept mounted while HUD visibility changes so the one-shot advisory animation does not restart.
+        ParentalGuideOverlay(
+            warnings = parentalWarnings,
+            isVisible = showParentalGuide,
+            onAnimationComplete = onParentalGuideAnimationComplete,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = 16.dp,
+                top = maxOf(56.dp, metrics.sliderBottomOffset / 2 + 52.dp),
+            ),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top))
+                .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Horizontal)),
+        )
     }
 }
 
@@ -411,23 +435,31 @@ private fun CinemaTitleAndMetadata(
     seasonNumber: Int?,
     episodeNumber: Int?,
     episodeTitle: String?,
-    detailsLine: String?,
     qualityPills: List<String>,
     badges: List<com.nuvio.app.features.streams.StreamBadge>,
     glassEnabled: Boolean,
+    titleTapEnabled: Boolean,
+    onTitleClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        PlayerTitleArtwork(
-            title = title,
-            logoUrl = titleLogo,
-            showLogo = showTitleLogo,
-            textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            textColor = Color.White,
-            maxLines = 1,
-            maxLogoHeight = 42.dp,
-            maxLogoWidth = 320.dp,
-        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.Start)
+                .then(if (titleTapEnabled) Modifier.clickable(onClick = onTitleClick) else Modifier),
+        ) {
+            PlayerTitleArtwork(
+                title = title,
+                logoUrl = titleLogo,
+                showLogo = showTitleLogo,
+                textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                textColor = Color.White,
+                maxLines = 1,
+                maxLogoHeight = 42.dp,
+                maxLogoWidth = 320.dp,
+                expandToMaxWidth = false,
+            )
+        }
         val episodeLine = if (seasonNumber != null && episodeNumber != null) {
             val code = stringResource(Res.string.compose_player_episode_code_full, seasonNumber, episodeNumber)
             val localizedTitle = localizedEpisodeTitle(episodeTitle, episodeNumber)
@@ -440,15 +472,6 @@ private fun CinemaTitleAndMetadata(
                 text = episodeLine,
                 style = MaterialTheme.nuvioTypeScale.bodyMd.copy(fontWeight = FontWeight.Medium),
                 color = Color.White.copy(alpha = 0.88f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (detailsLine != null) {
-            Text(
-                text = detailsLine,
-                style = MaterialTheme.nuvioTypeScale.labelSm,
-                color = Color.White.copy(alpha = 0.68f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -587,18 +610,15 @@ private fun CinemaSynopsisOverlay(
     episodeTitle: String?,
     detailsLine: String?,
     synopsis: String?,
-    castNames: List<String>,
-    positionMs: Long,
-    durationMs: Long,
-    playbackSpeed: Float,
-    showEndTime: Boolean,
-    isPlaying: Boolean,
+    castPeople: List<MetaPerson>,
+    metadataKey: String,
     onResume: () -> Unit,
     onShowControls: () -> Unit,
     onDismiss: () -> Unit,
     safeHorizontalPadding: Dp,
-    metrics: PlayerLayoutMetrics,
 ) {
+    var selectedCastPerson by remember(metadataKey) { mutableStateOf<MetaPerson?>(null) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -609,19 +629,6 @@ private fun CinemaSynopsisOverlay(
             )
             .clickable(onClick = onDismiss),
     ) {
-        if (showEndTime) {
-            CinemaEndTimePill(
-                positionMs = positionMs,
-                durationMs = durationMs,
-                playbackSpeed = playbackSpeed,
-                enabled = true,
-                glassEnabled = LocalPlayerControlGlassEnabled.current,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .windowInsetsPadding(playerToolbarTopInsets(metrics))
-                    .padding(horizontal = safeHorizontalPadding),
-            )
-        }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -659,7 +666,13 @@ private fun CinemaSynopsisOverlay(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (castNames.isNotEmpty()) {
+            if (castPeople.isNotEmpty()) {
+                selectedCastPerson?.let { person ->
+                    CinemaCastPersonCard(
+                        person = person,
+                        onDismiss = { selectedCastPerson = null },
+                    )
+                }
                 Text(
                     text = stringResource(Res.string.player_cast),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -669,14 +682,24 @@ private fun CinemaSynopsisOverlay(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    castNames.take(12).forEach { name ->
+                    castPeople.take(12).forEach { person ->
+                        val selected = selectedCastPerson == person
+                        val pillShape = RoundedCornerShape(18.dp)
                         Text(
-                            text = name,
+                            text = person.name,
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(Color.White.copy(alpha = 0.14f))
+                                .clip(pillShape)
+                                .background(Color.White.copy(alpha = if (selected) 0.3f else 0.14f))
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) Color.White.copy(alpha = 0.8f) else Color.Transparent,
+                                    shape = pillShape,
+                                )
+                                .clickable {
+                                    selectedCastPerson = if (selected) null else person
+                                }
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
                             maxLines = 1,
                         )
@@ -690,6 +713,89 @@ private fun CinemaSynopsisOverlay(
         }
     }
 }
+
+@Composable
+private fun CinemaCastPersonCard(
+    person: MetaPerson,
+    onDismiss: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    var portraitFailed by remember(person) { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .ambientLiquidGlass(
+                shape = shape,
+                tint = Color(0xD91A1B20),
+                fallback = Color(0xF21A1B20),
+                blurRadius = 18.dp,
+                refractionHeight = 8.dp,
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            .clickable(onClick = {})
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = person.name.cinemaCastInitials(),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = Color.White,
+            )
+            val photo = person.photo?.takeIf(String::isNotBlank)
+            if (photo != null && !portraitFailed) {
+                AsyncImage(
+                    model = photo,
+                    contentDescription = person.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    onError = { portraitFailed = true },
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = person.name,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = person.role?.takeIf(String::isNotBlank)
+                    ?: stringResource(Res.string.player_cast),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.76f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onDismiss) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(Res.string.action_close),
+                tint = Color.White.copy(alpha = 0.86f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+private fun String.cinemaCastInitials(): String = trim()
+    .split(Regex("\\s+"))
+    .mapNotNull { it.firstOrNull()?.uppercase() }
+    .take(2)
+    .joinToString("")
+    .ifBlank { "?" }
 
 @Composable
 private fun CinemaSynopsisAction(

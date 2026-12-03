@@ -641,17 +641,27 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val partyState by PartyRepository.state.collectAsStateWithLifecycle()
     val partyActive = partyState.party != null
     val playerBadges = rememberPlayerBadges()
-    val activeEpisodeMeta = remember(playerMetaVideos, activeVideoId) {
-        playerMetaVideos.firstOrNull { it.id == activeVideoId }
+    val currentPlayerMeta = currentPlaybackMeta
+    val currentPlayerMetaVideos = currentPlaybackMetaVideos
+    val activeEpisodeMeta = remember(currentPlayerMetaVideos, activeVideoId) {
+        currentPlayerMetaVideos.firstOrNull { it.id == activeVideoId }
     }
     val cinemaSynopsis = activeEpisodeMeta?.overview?.takeIf { it.isNotBlank() }
-        ?: metaUiState.meta?.description?.takeIf { it.isNotBlank() }
+        ?: currentPlayerMeta?.description?.takeIf { it.isNotBlank() }
     val cinemaDetailsLine = listOfNotNull(
-        metaUiState.meta?.releaseInfo?.takeIf { it.isNotBlank() },
+        currentPlayerMeta?.releaseInfo?.takeIf { it.isNotBlank() },
         activeEpisodeMeta?.runtime?.takeIf { it > 0 }?.let { "$it min" }
-            ?: metaUiState.meta?.runtime?.takeIf { it.isNotBlank() },
+            ?: currentPlayerMeta?.runtime?.takeIf { it.isNotBlank() },
     ).distinct().joinToString(" · ").takeIf { it.isNotBlank() }
-    val cinemaCastNames = remember(metaUiState.meta?.cast) { metaUiState.meta?.cast.orEmpty().map { it.name } }
+    val castMetadata = currentPlayerMeta?.cast.orEmpty()
+    val cinemaCastPeople = remember(castMetadata) { castMetadata.filter { it.name.isNotBlank() } }
+    val cinemaMetadataKey = remember(parentMetaType, parentMetaId, activeVideoId, currentPlayerMeta?.imdbId, activeEpisodeMeta?.imdbId) {
+        listOf(
+            playbackMetadataRequestKey(parentMetaType, parentMetaId, activeVideoId),
+            currentPlayerMeta?.imdbId.orEmpty(),
+            activeEpisodeMeta?.imdbId.orEmpty(),
+        ).joinToString("\u001E")
+    }
     val cinemaQualityPills = remember(
         playbackSnapshot.videoWidth,
         playbackSnapshot.videoHeight,
@@ -719,10 +729,16 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             layoutMode = playerSettingsUiState.playerLayoutMode,
             cinemaSynopsis = cinemaSynopsis,
             cinemaDetailsLine = cinemaDetailsLine,
-            cinemaCastNames = cinemaCastNames,
+            cinemaCastPeople = cinemaCastPeople,
+            cinemaMetadataKey = cinemaMetadataKey,
             cinemaQualityPills = cinemaQualityPills,
             cinemaInfoOverlayVisible = showCinemaInfoOverlay,
-            onCinemaInfoOverlayOpen = { showCinemaInfoOverlay = true },
+            onCinemaInfoOverlayOpen = {
+                showCinemaInfoOverlay = true
+                if (shouldPlay) setPlaybackPlaying(false) else playerController?.pause()
+                controlsVisible = true
+                controlsActivityTick += 1
+            },
             onCinemaInfoOverlayDismiss = { showCinemaInfoOverlay = false },
             cinemaPopoverDismissTick = cinemaPopoverDismissTick,
             onMoreMenuOpenChange = { cinemaMoreMenuOpen = it },
@@ -735,7 +751,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             } else null,
             showRemainingTime = showRemainingTime,
             onRuntimeClick = { showRemainingTime = !showRemainingTime },
-            releaseInfo = metaUiState.meta?.takeIf { it.id == parentMetaId }?.releaseInfo,
+            releaseInfo = metaUiState.meta?.takeIf { it.matchesPlaybackMetadata(parentMetaType, parentMetaId) }?.releaseInfo,
             badges = playerBadges,
             onNextEpisodeClick = if (nextEpisodeInfo?.hasAired == true && !nextEpisodeAutoPlaySearching && nextEpisodeAutoPlayCountdown == null) {
                 {
@@ -757,6 +773,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             },
             partyActive = partyActive,
             onTogglePlayback = { togglePlayback() },
+            onCinemaResumePlayback = { setPlaybackPlaying(true) },
             onSeekBack = { seekBy(-skipStepMs(PlayerSeekDirection.Backward)) },
             onSeekForward = { seekBy(skipStepMs(PlayerSeekDirection.Forward)) },
             skipBackwardSeconds = playerSettingsUiState.skipBackwardSeconds,

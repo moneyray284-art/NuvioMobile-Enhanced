@@ -771,8 +771,19 @@ internal fun PlayerScreenRuntime.openEpisodesPanel() {
         "open episodes panel parentType=$parentMetaType parentId=$parentMetaId cachedVideos=${playerMetaVideos.size}",
     )
     if (playerMetaVideos.isEmpty()) {
+        val requestedType = canonicalPlaybackMetadataType(parentMetaType)
+        val requestedId = parentMetaId.trim()
+        val requestedVideoId = activeVideoId
+        val requestKey = playbackMetadataRequestKey(requestedType, requestedId, requestedVideoId)
         scope.launch {
-            playerMetaVideos = MetaDetailsRepository.fetch(parentMetaType, parentMetaId)?.videos ?: emptyList()
+            val fetched = MetaDetailsRepository.fetch(requestedType, requestedId)
+                ?.takeIf { it.matchesPlaybackMetadata(requestedType, requestedId) }
+            if (fetched != null &&
+                requestKey == playbackMetadataRequestKey(parentMetaType, parentMetaId, activeVideoId)
+            ) {
+                playerMeta = fetched
+                playerMetaVideos = fetched.videos
+            }
             InAppLogger.info(
                 "Player/Episodes",
                 "episodes loaded parentType=$parentMetaType parentId=$parentMetaId count=${playerMetaVideos.size}",

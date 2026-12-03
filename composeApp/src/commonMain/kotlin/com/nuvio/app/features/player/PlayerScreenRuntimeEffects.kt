@@ -91,20 +91,39 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         }
     }
 
-    LaunchedEffect(parentMetaType, parentMetaId) {
-        playerMeta = MetaDetailsRepository.peek(parentMetaType, parentMetaId)
-        playerMetaVideos = playerMeta?.videos.orEmpty()
-        if (playerMetaVideos.isEmpty()) {
-            MetaDetailsRepository.fetch(parentMetaType, parentMetaId)?.let { meta ->
-                playerMeta = meta
-                playerMetaVideos = meta.videos
+    LaunchedEffect(parentMetaType, parentMetaId, activeVideoId) {
+        val requestedType = canonicalPlaybackMetadataType(parentMetaType)
+        val requestedId = parentMetaId.trim()
+        val requestedVideoId = activeVideoId
+        val requestKey = playbackMetadataRequestKey(requestedType, requestedId, requestedVideoId)
+        playerMetaRequestKey = requestKey
+        playerMeta = null
+        playerMetaVideos = emptyList()
+        playerMoreLikeThis = null
+
+        val cachedMeta = MetaDetailsRepository.peek(requestedType, requestedId)
+            ?.takeIf { it.matchesPlaybackMetadata(requestedType, requestedId) }
+        if (requestKey != playbackMetadataRequestKey(parentMetaType, parentMetaId, activeVideoId)) return@LaunchedEffect
+        playerMeta = cachedMeta
+        playerMetaVideos = cachedMeta?.videos.orEmpty()
+
+        if (cachedMeta?.videos.isNullOrEmpty()) {
+            val fetchedMeta = MetaDetailsRepository.fetch(requestedType, requestedId)
+                ?.takeIf { it.matchesPlaybackMetadata(requestedType, requestedId) }
+            if (fetchedMeta != null &&
+                requestKey == playbackMetadataRequestKey(parentMetaType, parentMetaId, activeVideoId)
+            ) {
+                playerMeta = fetchedMeta
+                playerMetaVideos = fetchedMeta.videos
             }
         }
     }
 
-    LaunchedEffect(metaUiState.meta, parentMetaType, parentMetaId) {
+    LaunchedEffect(metaUiState.meta, parentMetaType, parentMetaId, activeVideoId, playerMetaRequestKey) {
+        val requestKey = playbackMetadataRequestKey(parentMetaType, parentMetaId, activeVideoId)
+        if (playerMetaRequestKey != requestKey) return@LaunchedEffect
         val currentMeta = metaUiState.meta ?: return@LaunchedEffect
-        if (currentMeta.type == parentMetaType && currentMeta.id == parentMetaId) {
+        if (currentMeta.matchesPlaybackMetadata(parentMetaType, parentMetaId)) {
             playerMeta = currentMeta
             playerMetaVideos = currentMeta.videos
         }
@@ -672,6 +691,13 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         profile.settings(parentMetaId, parentMetaType)
     }
 
+    LaunchedEffect(activeVideoId, activeSeasonNumber, activeEpisodeNumber, parentMetaId, parentMetaType) {
+        parentalWarnings = emptyList()
+        showParentalGuide = false
+        hasShownInitialAdvisory = false
+        playbackStartedForParentalGuide = false
+    }
+
     LaunchedEffect(
         activeVideoId,
         activeSeasonNumber,
@@ -681,15 +707,13 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         playerSettingsUiState.showParentalGuide,
         networkCondition,
     ) {
-        parentalWarnings = emptyList()
-        showParentalGuide = false
-        parentalGuideHasShown = false
-        playbackStartedForParentalGuide = false
+        if (!playerSettingsUiState.showParentalGuide || networkCondition != NetworkCondition.Online) {
+            parentalWarnings = emptyList()
+            showParentalGuide = false
+            return@LaunchedEffect
+        }
 
         // The guide is only shown when the setting is enabled, and it needs the network.
-        if (!playerSettingsUiState.showParentalGuide) return@LaunchedEffect
-        if (networkCondition != NetworkCondition.Online) return@LaunchedEffect
-
         val imdbId = resolveParentalGuideImdbId() ?: return@LaunchedEffect
         val guide = ParentalGuideRepository.getParentalGuide(imdbId) ?: return@LaunchedEffect
         parentalWarnings = buildParentalWarnings(guide, parentalGuideLabels)
@@ -738,8 +762,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
             // Bounded so a slow provider never stalls the player.
             val intervals = withTimeoutOrNull(SKIP_INTERVAL_RESOLVE_TIMEOUT_MS) {
                 val imdbFromContent = parentMetaId.takeIf { it.startsWith("tt") }
-                    ?: (metaUiState.meta ?: playerMeta)
-                        ?.takeIf { it.id == parentMetaId }
+                    ?: currentPlaybackMeta
                         ?.imdbId
                         ?.takeIf { it.startsWith("tt") }
                 when {

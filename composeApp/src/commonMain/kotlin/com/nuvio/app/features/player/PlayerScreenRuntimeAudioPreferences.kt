@@ -2,9 +2,7 @@ package com.nuvio.app.features.player
 
 internal val PlayerScreenRuntime.contentLanguage: String?
     get() {
-        val metadata = listOfNotNull(metaUiState.meta, playerMeta).filter {
-            it.id == parentMetaId && it.type == parentMetaType
-        }
+        val metadata = listOfNotNull(currentPlaybackMeta)
         return metadata.firstNotNullOfOrNull { normalizeLanguageCode(it.language) }
             ?: normalizeLanguageCode(args.contentLanguage)
             ?: metadata.firstNotNullOfOrNull { countryToLanguageCode(it.country) }

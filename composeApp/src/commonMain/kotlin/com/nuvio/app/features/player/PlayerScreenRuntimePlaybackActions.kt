@@ -145,6 +145,15 @@ internal fun PlayerScreenRuntime.currentLaunch(launch: PlayerLaunch): PlayerLaun
 }
 
 internal fun PlayerScreenRuntime.resetIdentityStateIfNeeded() {
+    val metadataKey = playbackMetadataRequestKey(parentMetaType, parentMetaId, activeVideoId)
+    if (lastResetPlayerMetadataKey != metadataKey) {
+        lastResetPlayerMetadataKey = metadataKey
+        playerMetaRequestKey = null
+        playerMeta = null
+        playerMetaVideos = emptyList()
+        playerMoreLikeThis = null
+    }
+
     val sourceIdentity = sourcePlaybackKey
     if (lastResetSourcePlaybackIdentity != sourceIdentity) {
         lastResetSourcePlaybackIdentity = sourceIdentity
@@ -366,10 +375,10 @@ internal fun PlayerScreenRuntime.emitTrackingSeekScrobbleStart() {
 
 internal fun PlayerScreenRuntime.tryShowParentalGuide() {
     if (!playerSettingsUiState.showParentalGuide) return
-    if (!parentalGuideHasShown && parentalWarnings.isNotEmpty() && !playbackStartedForParentalGuide) {
+    if (!hasShownInitialAdvisory && parentalWarnings.isNotEmpty() && !playbackStartedForParentalGuide) {
         playbackStartedForParentalGuide = true
         showParentalGuide = true
-        parentalGuideHasShown = true
+        hasShownInitialAdvisory = true
     }
 }
 

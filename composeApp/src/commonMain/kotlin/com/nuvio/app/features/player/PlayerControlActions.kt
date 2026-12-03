@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,6 +66,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -222,6 +224,9 @@ internal fun PlayerControlActions(
     onDiscTitlesClick: (() -> Unit)? = null,
     onContentAdvisoryClick: (() -> Unit)? = null,
     onCinemaInfoClick: (() -> Unit)? = null,
+    cinemaPopoverMaxWidth: Dp = 350.dp,
+    cinemaPopoverMaxHeight: Dp = 600.dp,
+    cinemaPopoverRightInset: Dp = 16.dp,
 ) {
     val availableActions = buildMap<PlayerToolbarButton, PlayerControlAction> {
         onNextEpisodeClick?.let {
@@ -409,8 +414,10 @@ internal fun PlayerControlActions(
                         expanded = false
                         onMoreMenuOpenChange(false)
                     },
+                    offset = DpOffset(x = -cinemaPopoverRightInset, y = 0.dp),
                     modifier = Modifier
-                        .widthIn(min = 220.dp, max = 320.dp)
+                        .widthIn(max = cinemaPopoverMaxWidth)
+                        .heightIn(max = cinemaPopoverMaxHeight)
                         .playerLiquidGlass(RoundedCornerShape(18.dp), isControl = false),
                     containerColor = Color(0xE8101116),
                     tonalElevation = 0.dp,
@@ -422,8 +429,18 @@ internal fun PlayerControlActions(
                                 text = { Text(action.description, color = Color.White, maxLines = 1) },
                                 leadingIcon = {
                                     when {
-                                        action.painter != null -> Icon(action.painter, contentDescription = null, tint = action.tint)
-                                        action.icon != null -> Icon(action.icon, contentDescription = null, tint = action.tint)
+                                        action.painter != null -> Icon(
+                                            action.painter,
+                                            contentDescription = null,
+                                            tint = action.tint,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        action.icon != null -> Icon(
+                                            action.icon,
+                                            contentDescription = null,
+                                            tint = action.tint,
+                                            modifier = Modifier.size(18.dp),
+                                        )
                                     }
                                 },
                                 onClick = {

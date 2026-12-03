@@ -44,6 +44,7 @@ internal fun PlayerTitleArtwork(
     maxLines: Int,
     maxLogoHeight: Dp,
     maxLogoWidth: Dp,
+    expandToMaxWidth: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val url = logoUrl?.takeIf { it.isNotBlank() }
@@ -82,7 +83,9 @@ internal fun PlayerTitleArtwork(
             } ?: false
         }
         Box(
-            modifier = modifier.fillMaxWidth().animateContentSize(),
+            modifier = modifier
+                .then(if (expandToMaxWidth) Modifier.fillMaxWidth() else Modifier)
+                .animateContentSize(),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (showArtwork) {

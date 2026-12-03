@@ -107,6 +107,7 @@ import com.nuvio.app.core.ui.nuvioTypeScale
 import com.nuvio.app.features.player.seekpreview.SeekPreviewController
 import com.nuvio.app.features.player.seekpreview.SeekPreviewOverlay
 import com.nuvio.app.features.streams.StreamBadge
+import com.nuvio.app.features.details.MetaPerson
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
@@ -130,7 +131,8 @@ internal fun PlayerControlsShell(
     layoutMode: PlayerLayoutMode = PlayerLayoutMode.MODERN,
     cinemaSynopsis: String? = null,
     cinemaDetailsLine: String? = null,
-    cinemaCastNames: List<String> = emptyList(),
+    cinemaCastPeople: List<MetaPerson> = emptyList(),
+    cinemaMetadataKey: String = "",
     cinemaQualityPills: List<String> = emptyList(),
     cinemaInfoOverlayVisible: Boolean = false,
     onCinemaInfoOverlayOpen: () -> Unit = {},
@@ -151,6 +153,7 @@ internal fun PlayerControlsShell(
     onPartyClick: (() -> Unit)? = null,
     partyActive: Boolean = false,
     onTogglePlayback: () -> Unit,
+    onCinemaResumePlayback: (() -> Unit)? = null,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
     skipBackwardSeconds: Int = PLAYER_SKIP_SECONDS_DEFAULT,
@@ -259,8 +262,9 @@ internal fun PlayerControlsShell(
             episodeNumber = episodeNumber,
             episodeTitle = episodeTitle,
             synopsis = cinemaSynopsis,
-            detailsLine = cinemaDetailsLine ?: releaseInfo,
-            castNames = cinemaCastNames,
+            detailsLine = cinemaDetailsLine,
+            castPeople = cinemaCastPeople,
+            metadataKey = cinemaMetadataKey,
             qualityPills = cinemaQualityPills,
             playbackSnapshot = playbackSnapshot,
             displayedPositionMs = displayedPositionMs,
@@ -278,6 +282,7 @@ internal fun PlayerControlsShell(
             onPartyClick = onPartyClick,
             partyActive = partyActive,
             onTogglePlayback = onTogglePlayback,
+            onResumePlayback = onCinemaResumePlayback ?: onTogglePlayback,
             onSeekBack = onSeekBack,
             onSeekForward = onSeekForward,
             skipBackwardSeconds = skipBackwardSeconds,

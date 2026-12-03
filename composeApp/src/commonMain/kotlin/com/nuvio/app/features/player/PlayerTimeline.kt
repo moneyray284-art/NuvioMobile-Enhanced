@@ -206,20 +206,21 @@ internal fun PlayerTimeline(
                                 val progressFraction = (state.value / rangeEnd).coerceIn(0f, 1f)
                                 if (cinemaStyle) {
                                     drawRoundRect(
-                                        color = Color.White,
+                                        brush = accentBrush,
                                         topLeft = trackOrigin,
                                         size = Size(size.width * progressFraction, trackHeight),
                                         cornerRadius = radius,
                                     )
                                     val thumbCenter = Offset(size.width * progressFraction, trackOrigin.y + trackHeight / 2f)
                                     drawCircle(
-                                        color = Color.White.copy(alpha = 0.24f),
+                                        brush = accentBrush,
+                                        alpha = 0.24f,
                                         radius = 9.dp.toPx(),
                                         center = thumbCenter,
                                     )
                                     drawCircle(
-                                        color = Color.White,
-                                        radius = 4.dp.toPx(),
+                                        brush = accentBrush,
+                                        radius = 4.5.dp.toPx(),
                                         center = thumbCenter,
                                     )
                                 } else {

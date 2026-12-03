@@ -30,6 +30,18 @@ import com.nuvio.app.features.usenet.UsenetFallbackSession
 import kotlinx.coroutines.Job
 import kotlin.time.TimeMark
 
+internal fun canonicalPlaybackMetadataType(type: String): String = when (type.trim().lowercase()) {
+    "tv", "series" -> "series"
+    "movie" -> "movie"
+    else -> type.trim().lowercase()
+}
+
+internal fun playbackMetadataRequestKey(type: String, id: String, videoId: String?): String =
+    listOf(canonicalPlaybackMetadataType(type), id.trim(), videoId?.trim().orEmpty()).joinToString("\u001F")
+
+internal fun MetaDetails.matchesPlaybackMetadata(type: String, id: String): Boolean =
+    this.id.trim() == id.trim() && canonicalPlaybackMetadataType(this.type) == canonicalPlaybackMetadataType(type)
+
 /**
  * Audio/subtitle selection captured right before the playback engine changes, together with the
  * engine expected to take over. Re-applied as soon as the new engine exposes its track list.
@@ -232,6 +244,7 @@ internal class PlayerScreenRuntime(
     var episodeStreamsPanelState by mutableStateOf(EpisodeStreamsPanelState())
     var playerMetaVideos by mutableStateOf<List<MetaVideo>>(emptyList())
     var playerMeta by mutableStateOf<MetaDetails?>(null)
+    var playerMetaRequestKey by mutableStateOf<String?>(null)
     var playerMoreLikeThis by mutableStateOf<List<MetaPreview>?>(null)
     val isAnimePlayback: Boolean
         get() {
@@ -250,7 +263,7 @@ internal class PlayerScreenRuntime(
     var skipIntervalDismissed by mutableStateOf(false)
     var parentalWarnings by mutableStateOf<List<ParentalWarning>>(emptyList())
     var showParentalGuide by mutableStateOf(false)
-    var parentalGuideHasShown by mutableStateOf(false)
+    var hasShownInitialAdvisory by mutableStateOf(false)
     var playbackStartedForParentalGuide by mutableStateOf(false)
     var nextEpisodeInfo by mutableStateOf<NextEpisodeInfo?>(null)
     var showNextEpisodeCard by mutableStateOf(false)
@@ -372,4 +385,20 @@ internal class PlayerScreenRuntime(
     var lastResetSourcePlaybackIdentity: PlaybackKey? = null
     var lastAddonSubtitleSourceIdentity: PlaybackKey? = null
     var lastResetVideoIdentity: String? = null
+    var lastResetPlayerMetadataKey: String? = null
 }
+
+internal val PlayerScreenRuntime.currentPlaybackMeta: MetaDetails?
+    get() {
+        val requestKey = playbackMetadataRequestKey(parentMetaType, parentMetaId, activeVideoId)
+        if (playerMetaRequestKey != requestKey) return null
+        return playerMeta?.takeIf { it.matchesPlaybackMetadata(parentMetaType, parentMetaId) }
+            ?: metaUiState.meta?.takeIf { it.matchesPlaybackMetadata(parentMetaType, parentMetaId) }
+    }
+
+internal val PlayerScreenRuntime.currentPlaybackMetaVideos: List<MetaVideo>
+    get() = if (playerMetaRequestKey == playbackMetadataRequestKey(parentMetaType, parentMetaId, activeVideoId)) {
+        playerMetaVideos
+    } else {
+        emptyList()
+    }

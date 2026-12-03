@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
@@ -111,19 +113,36 @@ internal fun PlayerSidePanel(
                     },
                 ),
         ) {
+            val safePadding = WindowInsets.safeContent.asPaddingValues()
+            val safeTop = safePadding.calculateTopPadding()
+            val safeBottom = safePadding.calculateBottomPadding()
+            val safeRight = safePadding.calculateRightPadding(LocalLayoutDirection.current)
+            val popoverMaxWidth = minOf(350.dp, maxWidth * 0.46f)
+            val popoverMaxHeight = (maxHeight - safeTop - safeBottom - 128.dp).coerceAtLeast(0.dp)
             val resolvedWidth = minOf(maxWidth, width)
             val shape = if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
 
             Column(
                 modifier = Modifier
                     .align(if (floating) Alignment.BottomEnd else Alignment.CenterEnd)
-                    .then(if (floating) Modifier.padding(end = 24.dp, bottom = 40.dp) else Modifier)
+                    .then(
+                        if (floating) {
+                            Modifier.padding(
+                                end = safeRight + 16.dp,
+                                top = safeTop + 56.dp,
+                                bottom = safeBottom + 72.dp,
+                            )
+                        } else Modifier,
+                    )
                     .animateEnterExit(
                         enter = slideInHorizontally(tween(250)) { it * slideDirection },
                         exit = slideOutHorizontally(tween(200)) { it * slideDirection },
                     )
-                    .width(if (floating) minOf(resolvedWidth, 440.dp) else resolvedWidth)
-                    .then(if (floating) Modifier.heightIn(max = 560.dp).fillMaxHeight(0.78f) else Modifier.fillMaxHeight())
+                    .width(if (floating) minOf(resolvedWidth, popoverMaxWidth) else resolvedWidth)
+                    .then(
+                        if (floating) Modifier.heightIn(max = popoverMaxHeight).fillMaxHeight(0.78f)
+                        else Modifier.fillMaxHeight(),
+                    )
                     .clip(shape)
                     .ambientLiquidGlass(
                         shape = shape,
@@ -138,7 +157,7 @@ internal fun PlayerSidePanel(
                         indication = null,
                         onClick = {},
                     )
-                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.End)),
+                    .then(if (floating) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.End))),
                 content = content,
             )
         }
