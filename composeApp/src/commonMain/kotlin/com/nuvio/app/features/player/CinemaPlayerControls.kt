@@ -186,6 +186,14 @@ internal fun CinemaPlayerControls(
         val cinemaPopoverMaxHeight = (
             maxHeight - cinemaPopoverTopClearance - safeBottom - 92.dp
         ).coerceAtLeast(0.dp)
+        val remainingPlaybackMs = (
+            playbackSnapshot.durationMs.coerceAtLeast(0L) - displayedPositionMs.coerceAtLeast(0L)
+        ).coerceAtLeast(0L)
+        val rightTimestamp = if (showRemainingTime) {
+            "-${formatPlaybackTime(remainingPlaybackMs)}"
+        } else {
+            formatPlaybackTime(playbackSnapshot.durationMs)
+        }
 
         if (showPlaybackControls && !infoOverlayVisible) {
             Box(
@@ -240,15 +248,23 @@ internal fun CinemaPlayerControls(
                         style = MaterialTheme.nuvioTypeScale.labelSm,
                         color = Color.White.copy(alpha = 0.76f),
                     )
-                    Text(
-                        text = formatPlaybackRuntime(displayedPositionMs, playbackSnapshot.durationMs, showRemainingTime),
-                        style = MaterialTheme.nuvioTypeScale.labelSm,
-                        color = Color.White.copy(alpha = 0.76f),
-                        modifier = Modifier.clickable(onClick = {
-                            onInteraction()
-                            onRuntimeClick()
-                        }),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 8.dp, bottom = 8.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                onInteraction()
+                                onRuntimeClick()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Text(
+                            text = rightTimestamp,
+                            style = MaterialTheme.nuvioTypeScale.labelSm,
+                            color = Color.White.copy(alpha = 0.76f),
+                        )
+                    }
                 }
                 PlayerTimeline(
                     snapshot = playbackSnapshot,
