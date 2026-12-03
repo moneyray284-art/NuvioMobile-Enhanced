@@ -651,7 +651,11 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val cinemaSynopsis = activeEpisodeMeta?.overview?.takeIf { it.isNotBlank() }
         ?: currentPlayerMeta?.description?.takeIf { it.isNotBlank() }
     val cinemaDetailsLine = listOfNotNull(
-        currentPlayerMeta?.releaseInfo?.takeIf { it.isNotBlank() },
+        currentPlayerMeta?.releaseInfo
+            ?.trim()
+            ?.trimEnd('-', '–', '—')
+            ?.trim()
+            ?.takeIf { it.isNotBlank() },
         activeEpisodeMeta?.runtime?.takeIf { it > 0 }?.let { "$it min" }
             ?: currentPlayerMeta?.runtime?.takeIf { it.isNotBlank() },
     ).distinct().joinToString(" · ").takeIf { it.isNotBlank() }

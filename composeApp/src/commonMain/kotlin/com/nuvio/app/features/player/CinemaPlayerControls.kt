@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -174,12 +175,17 @@ internal fun CinemaPauseIdleOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.58f)),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
+                    Brush.horizontalGradient(
                         colors = listOf(
-                            Color.Black.copy(alpha = 0.05f),
-                            Color.Black.copy(alpha = 0.18f),
-                            Color.Black.copy(alpha = 0.72f),
+                            Color.Black.copy(alpha = 0.78f),
+                            Color.Black.copy(alpha = 0.36f),
+                            Color.Transparent,
                         ),
                     ),
                 ),
@@ -209,7 +215,7 @@ internal fun CinemaPauseIdleOverlay(
                 .padding(
                     start = safeLeft + 28.dp,
                     end = safeRight + 28.dp,
-                    bottom = safeBottom + if (compactHeight) 96.dp else 116.dp,
+                    bottom = safeBottom + if (compactHeight) 72.dp else 88.dp,
                 )
                 .widthIn(max = contentWidth),
             verticalArrangement = Arrangement.spacedBy(if (compactHeight) 4.dp else 6.dp),
@@ -217,12 +223,13 @@ internal fun CinemaPauseIdleOverlay(
             Text(
                 text = stringResource(Res.string.compose_player_youre_watching),
                 style = MaterialTheme.nuvioTypeScale.labelSm.copy(
-                    fontSize = 11.5.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.Medium,
                 ),
-                color = Color.White.copy(alpha = 0.72f),
+                color = Color.White.copy(alpha = 0.85f),
                 maxLines = 1,
             )
+            Spacer(modifier = Modifier.height(if (compactHeight) 4.dp else 2.dp))
             val logoUrl = titleLogo?.takeIf { showTitleLogo && it.isNotBlank() }
             if (logoUrl != null && !logoLoadError) {
                 AsyncImage(
