@@ -90,10 +90,15 @@ import nuvio.composeapp.generated.resources.compose_player_show_elapsed_time
 import nuvio.composeapp.generated.resources.compose_player_show_remaining_time
 import nuvio.composeapp.generated.resources.compose_player_tap_to_unlock
 import nuvio.composeapp.generated.resources.compose_player_unlock_controls
+import nuvio.composeapp.generated.resources.compose_player_youre_watching
 import nuvio.composeapp.generated.resources.player_cast
 import nuvio.composeapp.generated.resources.player_resume_playback
 import nuvio.composeapp.generated.resources.player_show_controls
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.time.Clock
 
 @Composable
@@ -142,6 +147,127 @@ internal fun CinemaBufferingIndicator() {
                 size = arcSize,
                 style = arcStyle,
             )
+        }
+    }
+}
+
+@Composable
+internal fun CinemaPauseIdleOverlay(
+    title: String,
+    titleLogo: String?,
+    showTitleLogo: Boolean,
+    isEpisode: Boolean,
+    seasonNumber: Int?,
+    episodeNumber: Int?,
+    episodeTitle: String?,
+    detailsLine: String?,
+    synopsis: String?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var logoLoadError by remember(titleLogo) { mutableStateOf(false) }
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .clickable(onClick = onDismiss),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.05f),
+                            Color.Black.copy(alpha = 0.18f),
+                            Color.Black.copy(alpha = 0.72f),
+                        ),
+                    ),
+                ),
+        )
+
+        val compactHeight = maxHeight < 420.dp
+        val safeInsets = WindowInsets.safeContent.asPaddingValues()
+        val layoutDirection = LocalLayoutDirection.current
+        val safeLeft = safeInsets.calculateLeftPadding(layoutDirection)
+        val safeRight = safeInsets.calculateRightPadding(layoutDirection)
+        val safeBottom = safeInsets.calculateBottomPadding()
+        val contentWidth = minOf(500.dp, (maxWidth - safeLeft - safeRight - 56.dp).coerceAtLeast(0.dp) * 0.56f)
+        val metadataLine = buildList {
+            if (isEpisode && seasonNumber != null && episodeNumber != null) {
+                add("S$seasonNumber E$episodeNumber")
+            }
+            localizedEpisodeTitle(episodeTitle, episodeNumber)
+                ?.takeIf { isEpisode }
+                ?.let(::add)
+                ?: episodeTitle?.takeIf { isEpisode && it.isNotBlank() }?.let(::add)
+            detailsLine?.takeIf(String::isNotBlank)?.let(::add)
+        }.joinToString(" · ")
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(
+                    start = safeLeft + 28.dp,
+                    end = safeRight + 28.dp,
+                    bottom = safeBottom + if (compactHeight) 96.dp else 116.dp,
+                )
+                .widthIn(max = contentWidth),
+            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 4.dp else 6.dp),
+        ) {
+            Text(
+                text = stringResource(Res.string.compose_player_youre_watching),
+                style = MaterialTheme.nuvioTypeScale.labelSm.copy(
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = Color.White.copy(alpha = 0.72f),
+                maxLines = 1,
+            )
+            val logoUrl = titleLogo?.takeIf { showTitleLogo && it.isNotBlank() }
+            if (logoUrl != null && !logoLoadError) {
+                AsyncImage(
+                    model = logoUrl,
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.BottomStart,
+                    modifier = Modifier
+                        .height(if (compactHeight) 42.dp else 50.dp)
+                        .widthIn(max = contentWidth),
+                    onError = { logoLoadError = true },
+                )
+            } else {
+                Text(
+                    text = title,
+                    style = MaterialTheme.nuvioTypeScale.titleLg.copy(
+                        fontSize = if (compactHeight) 25.sp else 29.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (metadataLine.isNotBlank()) {
+                Text(
+                    text = metadataLine,
+                    style = MaterialTheme.nuvioTypeScale.bodySm.copy(fontSize = 13.sp),
+                    color = Color.White.copy(alpha = 0.84f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            synopsis?.takeIf(String::isNotBlank)?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.nuvioTypeScale.bodyMd.copy(
+                        fontSize = 13.5.sp,
+                        lineHeight = 18.sp,
+                    ),
+                    color = Color.White.copy(alpha = 0.88f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -912,56 +1038,86 @@ internal fun cinemaPlaybackQualityPills(
     mediaInfo: PlayerMediaInfo,
     selectedAudioTrack: AudioTrack?,
     sourceMetadata: List<String>,
+    playbackInfoJson: String = "{}",
 ): List<String> {
-    val metadata = (sourceMetadata + listOfNotNull(selectedAudioTrack?.label, selectedAudioTrack?.language))
-        .filter { it.isNotBlank() }
-        .joinToString(" ")
-    val combined = "$metadata ${playbackMatchText(mediaInfo, listOfNotNull(selectedAudioTrack?.label, selectedAudioTrack?.language))}"
-    val upper = combined.uppercase()
-    val result = mutableListOf<String>()
+    val playbackInfo = runCatching { Json.parseToJsonElement(playbackInfoJson).jsonObject }.getOrNull()
+    fun liveValue(key: String): String = playbackInfo?.get(key)?.jsonPrimitive?.contentOrNull.orEmpty()
+    fun liveInt(key: String): Int? = liveValue(key).toIntOrNull()
 
-    val width = videoWidth.takeIf { it > 0 } ?: mediaInfo.videoWidth
-    val height = videoHeight.takeIf { it > 0 } ?: mediaInfo.videoHeight
+    val selectedTrackMetadata = listOfNotNull(selectedAudioTrack?.label, selectedAudioTrack?.language)
+    val metadata = (sourceMetadata + selectedTrackMetadata + listOfNotNull(
+        mediaInfo.audioCodec,
+        mediaInfo.audioProfiles.joinToString(" ").takeIf { it.isNotBlank() },
+        liveValue("audioCodec").takeIf { it.isNotBlank() },
+        liveValue("audioChannels").takeIf { it.isNotBlank() },
+    )).filter(String::isNotBlank).joinToString(" ")
+    val combined = listOf(
+        metadata,
+        playbackMatchText(mediaInfo, selectedTrackMetadata),
+    ).filter(String::isNotBlank).joinToString(" ")
+    val upper = combined.uppercase()
+    val hdr = mediaInfo.hdr.map(String::uppercase).toSet()
+
+    val width = videoWidth.takeIf { it > 0 } ?: mediaInfo.videoWidth ?: liveInt("videoWidth")
+    val height = videoHeight.takeIf { it > 0 } ?: mediaInfo.videoHeight ?: liveInt("videoHeight")
     val resolution = when {
         width != null && height != null && (width >= 3800 || height >= 2100) -> "4K"
-        width != null && height != null && (width >= 2500 || height >= 1400) -> "1440p"
         width != null && height != null && (width >= 1900 || height >= 1000) -> "1080p"
         width != null && height != null && (width >= 1260 || height >= 700) -> "720p"
-        else -> Regex("(?i)(2160p|4k|1440p|2k|1080p|720p|480p)").find(combined)?.value
-            ?.uppercase()?.let { if (it == "2160P" || it == "4K") "4K" else it.lowercase() }
-    }
-    resolution?.let(result::add)
-
-    val hdr = mediaInfo.hdr.map(String::uppercase).toSet()
-    when {
-        "DV" in hdr || "DOLBY VISION" in upper || "DOVI" in upper -> result += "Dolby Vision"
-        "HDR10+" in upper -> result += "HDR10+"
-        "HDR10" in hdr || "HDR10" in upper -> result += "HDR10"
-        "HLG" in hdr || Regex("\\bHLG\\b").containsMatchIn(upper) -> result += "HLG"
-        Regex("\\bHDR\\b").containsMatchIn(upper) -> result += "HDR"
+        width != null && height != null -> "SD"
+        Regex("\\b(2160P|4K)\\b").containsMatchIn(upper) -> "4K"
+        Regex("\\b(1440P|2K|1080P)\\b").containsMatchIn(upper) -> "1080p"
+        Regex("\\b720P\\b").containsMatchIn(upper) -> "720p"
+        Regex("\\b(480P|360P|SD)\\b").containsMatchIn(upper) -> "SD"
+        else -> null
     }
 
-    val videoCodec = mediaInfo.videoCodec?.uppercase()
-    when {
-        videoCodec?.contains("HEVC") == true || videoCodec?.contains("H.265") == true -> result += "HEVC"
-        videoCodec?.contains("AVC") == true || videoCodec?.contains("H.264") == true -> result += "AVC"
+    val hdrFormat = liveValue("hdrFormat")
+    val dvProfile = liveValue("dvProfile")
+    val hasDolbyVision = hdrFormat.equals("dolby_vision", ignoreCase = true) ||
+        dvProfile.isMeaningfulDolbyVisionProfile() ||
+        hdr.any { it == "DV" || it.contains("DOLBY VISION") || it == "DOVI" } ||
+        Regex("DOLBY[\\s._-]*VISION|\\bDOVI\\b|\\bDV\\b").containsMatchIn(upper)
+    val dynamicRange = when {
+        hasDolbyVision -> "Dolby Vision"
+        Regex("HDR10\\s*\\+").containsMatchIn(upper) -> "HDR10+"
+        "HDR10" in hdr || Regex("\\bHDR10\\b").containsMatchIn(upper) -> "HDR10"
+        "HLG" in hdr || Regex("\\bHLG\\b").containsMatchIn(upper) -> "HLG"
+        Regex("\\bHDR\\b").containsMatchIn(upper) -> "HDR"
+        else -> null
     }
 
-    when {
-        "ATMOS" in upper || "JOC" in upper -> result += "Dolby Atmos"
-        "DTS-HD MA" in upper || "DTS HD MA" in upper -> result += "DTS-HD MA"
-        "DTS:X" in upper || "DTS X" in upper -> result += "DTS:X"
-        "DTS-HD" in upper || "DTS HD" in upper -> result += "DTS-HD"
-        "TRUEHD" in upper -> result += "TrueHD"
-        "E-AC-3" in upper || "EAC3" in upper || "DD+" in upper || "DDP" in upper -> result += "DD+"
-        Regex("\\bAC-3\\b|\\bAC3\\b|\\bDD\\b").containsMatchIn(upper) -> result += "DD"
-    }
-    when {
-        mediaInfo.audioChannels == 8 || Regex("\\b7[.]1\\b").containsMatchIn(upper) -> result += "7.1"
-        mediaInfo.audioChannels == 6 || Regex("\\b5[.]1\\b").containsMatchIn(upper) -> result += "5.1"
-        mediaInfo.audioChannels == 2 || Regex("\\b2[.]0\\b").containsMatchIn(upper) -> result += "2.0"
+    val audioCodec = when {
+        Regex("\\bATMOS\\b|\\bJOC\\b").containsMatchIn(upper) -> "Dolby Atmos"
+        Regex("\\bTRUEHD\\b").containsMatchIn(upper) -> "TrueHD"
+        Regex("\\bDTS[ ._:-]?X\\b").containsMatchIn(upper) -> "DTS:X"
+        Regex("DTS[ ._-]*HD[ ._-]*MA|DTS[ ._-]*HD[ ._-]*MASTER[ ._-]*AUDIO").containsMatchIn(upper) -> "DTS-HD MA"
+        Regex("\\b(E-?AC-?3|DDP)\\b|\\bDD\\+").containsMatchIn(upper) -> "DD+"
+        Regex("\\bDTS\\b").containsMatchIn(upper) -> "DTS"
+        Regex("\\b(AC-?3|DD)\\b").containsMatchIn(upper) -> "DD"
+        Regex("\\bAAC\\b").containsMatchIn(upper) -> "AAC"
+        else -> null
     }
 
-    Regex("(?i)\\b(WEB-DL|WEBRIP|BLURAY|REMUX)\\b").find(metadata)?.value?.uppercase()?.let(result::add)
-    return result.distinct()
+    val channels = liveInt("audioChannels") ?: mediaInfo.audioChannels
+    val channelBadge = when {
+        channels == 8 || Regex("\\b7[.]1\\b").containsMatchIn(upper) -> "7.1"
+        channels == 6 || Regex("\\b5[.]1\\b").containsMatchIn(upper) -> "5.1"
+        channels == 2 || Regex("\\b2[.]0\\b").containsMatchIn(upper) -> "2.0"
+        else -> null
+    }
+
+    val source = when {
+        Regex("\\bREMUX\\b").containsMatchIn(upper) -> "REMUX"
+        Regex("\\bBLU[ ._-]?RAY\\b").containsMatchIn(upper) -> "BLURAY"
+        Regex("\\bWEB[ ._-]?DL\\b").containsMatchIn(upper) -> "WEB-DL"
+        Regex("\\bWEB[ ._-]?RIP\\b").containsMatchIn(upper) -> "WEBRip"
+        Regex("\\bHDTV\\b").containsMatchIn(upper) -> "HDTV"
+        else -> null
+    }
+
+    return listOfNotNull(resolution, dynamicRange, audioCodec, channelBadge, source).take(5)
 }
+
+private fun String.isMeaningfulDolbyVisionProfile(): Boolean =
+    isNotBlank() && lowercase() !in setOf("none", "unknown", "0", "false")

@@ -31,6 +31,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ import com.nuvio.app.core.logging.InAppLogger
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.features.details.MetaDetailsRepository
@@ -665,6 +667,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val cinemaQualityPills = remember(
         playbackSnapshot.videoWidth,
         playbackSnapshot.videoHeight,
+        playbackSnapshot.mediaInfoJson,
         streamMediaInfo,
         audioTracks,
         selectedAudioIndex,
@@ -672,12 +675,15 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         activeSourceFilename,
         activeTorrentFilename,
     ) {
+        val selectedAudioTrack = audioTracks.firstOrNull { it.index == selectedAudioIndex }
+            ?: audioTracks.firstOrNull { it.isSelected }
         cinemaPlaybackQualityPills(
             videoWidth = playbackSnapshot.videoWidth,
             videoHeight = playbackSnapshot.videoHeight,
             mediaInfo = streamMediaInfo,
-            selectedAudioTrack = audioTracks.firstOrNull { it.index == selectedAudioIndex },
+            selectedAudioTrack = selectedAudioTrack,
             sourceMetadata = listOfNotNull(activeStreamTitle, activeSourceFilename, activeTorrentFilename),
+            playbackInfoJson = playbackSnapshot.mediaInfoJson,
         )
     }
     // Live TV channel artwork is not a title logo; retain the program title text instead.
@@ -687,6 +693,20 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         showSubtitleModal || showAudioModal || showVideoSettingsModal || showSourcesPanel ||
             showEpisodesPanel || showQualityPanel || showStreamInfoModal || showUserRatingSheet
         )
+    val cinemaPauseIdleEligible = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
+        playerSettingsUiState.pauseOverlayEnabled &&
+        !playbackSnapshot.isPlaying &&
+        !shouldPlay &&
+        !playbackSnapshot.isLoading &&
+        playbackSnapshot.durationMs > 0L &&
+        errorMessage == null &&
+        !playerControlsLocked &&
+        !folded &&
+        !isInPip &&
+        !isAnyOverlayVisible &&
+        !cinemaPickerOpen &&
+        !showSubtitleSyncByEar
+    var cinemaPauseIdleVisible by remember(cinemaMetadataKey) { mutableStateOf(false) }
     LaunchedEffect(folded) {
         if (folded) {
             controlsVisible = true
@@ -699,6 +719,16 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         ) {
             controlsVisible = true
             controlsActivityTick += 1
+        }
+    }
+    LaunchedEffect(cinemaPauseIdleEligible, controlsActivityTick, controlsVisible, cinemaPauseIdleVisible) {
+        if (cinemaPauseIdleVisible && !controlsVisible && cinemaPauseIdleEligible) return@LaunchedEffect
+        cinemaPauseIdleVisible = false
+        if (!cinemaPauseIdleEligible) return@LaunchedEffect
+        delay(4_800L)
+        if (cinemaPauseIdleEligible) {
+            controlsVisible = false
+            cinemaPauseIdleVisible = true
         }
     }
     AnimatedVisibility(
@@ -998,6 +1028,29 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         FoldLockedControls(
             onUnlock = { unlockPlayerControls() },
             modifier = modifier,
+        )
+    }
+    AnimatedVisibility(
+        visible = cinemaPauseIdleVisible && cinemaPauseIdleEligible,
+        modifier = Modifier.fillMaxSize().zIndex(1f),
+        enter = fadeIn(animationSpec = tween(durationMillis = 300)),
+        exit = fadeOut(animationSpec = tween(durationMillis = 200)),
+    ) {
+        CinemaPauseIdleOverlay(
+            title = title,
+            titleLogo = playerTitleLogo,
+            showTitleLogo = showPlayerTitleLogo,
+            isEpisode = isEpisode,
+            seasonNumber = activeSeasonNumber,
+            episodeNumber = activeEpisodeNumber,
+            episodeTitle = activeEpisodeTitle,
+            detailsLine = cinemaDetailsLine,
+            synopsis = cinemaSynopsis ?: activePauseDescription,
+            onDismiss = {
+                cinemaPauseIdleVisible = false
+                controlsVisible = true
+                controlsActivityTick += 1
+            },
         )
     }
     if (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA && playbackSnapshot.isLoading) {
