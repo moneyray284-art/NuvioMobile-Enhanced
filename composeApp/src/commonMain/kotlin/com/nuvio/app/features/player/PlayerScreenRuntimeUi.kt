@@ -1229,7 +1229,6 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         onNextEpisodeAutoPlayCountdownChanged = { nextEpisodeAutoPlayCountdown = it },
         onNextEpisodeAutoPlaySourceNameChanged = { nextEpisodeAutoPlaySourceName = it },
         showAudioModal = showAudioModal,
-        floatingMenus = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
         audioTracks = serverAudioTracks.ifEmpty { audioTracks },
         selectedAudioIndex = serverAudioTracks.firstOrNull { it.isSelected }?.index ?: selectedAudioIndex,
         onAudioTrackSelected = { index ->
@@ -1485,7 +1484,6 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
                     showUserRatingSheet = false
                     controlsVisible = true
                 },
-                floating = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
             )
         }
     }
