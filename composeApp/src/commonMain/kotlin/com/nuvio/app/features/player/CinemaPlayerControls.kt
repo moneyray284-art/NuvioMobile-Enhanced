@@ -1,6 +1,5 @@
 package com.nuvio.app.features.player
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -181,16 +180,12 @@ internal fun CinemaPlayerControls(
         val safeBottom = safeInsets.calculateBottomPadding()
         val safeLeft = safeInsets.calculateLeftPadding(layoutDirection)
         val safeRight = safeInsets.calculateRightPadding(layoutDirection)
+        val toolbarTopInset = playerToolbarTopInsets(metrics).asPaddingValues().calculateTopPadding()
         val cinemaPopoverMaxWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
-        val cinemaPopoverMaxHeight = (maxHeight - safeTop - safeBottom - 144.dp).coerceAtLeast(0.dp)
-        val parentalGuideTopOffset by animateDpAsState(
-            targetValue = if (showPlaybackControls) {
-                maxOf(56.dp, metrics.sliderBottomOffset / 2 + 52.dp)
-            } else {
-                12.dp
-            },
-            label = "cinemaParentalGuideTopOffset",
-        )
+        val cinemaPopoverTopClearance = maxOf(safeTop, toolbarTopInset) + 52.dp
+        val cinemaPopoverMaxHeight = (
+            maxHeight - cinemaPopoverTopClearance - safeBottom - 92.dp
+        ).coerceAtLeast(0.dp)
 
         if (showPlaybackControls && !infoOverlayVisible) {
             Box(
@@ -385,18 +380,18 @@ internal fun CinemaPlayerControls(
         if (showPlaybackControls) {
             Row(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
+                    .align(Alignment.TopEnd)
                     .windowInsetsPadding(playerToolbarTopInsets(metrics))
                     .padding(horizontal = safeHorizontal),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PlayerHeaderIconButton(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(Res.string.compose_player_close),
-                    buttonSize = 44.dp,
-                    iconSize = 22.dp,
-                    onClick = onBack,
+                CinemaEndTimePill(
+                    positionMs = displayedPositionMs,
+                    durationMs = playbackSnapshot.durationMs,
+                    playbackSpeed = playbackSnapshot.playbackSpeed,
+                    enabled = settings.showEndTime,
+                    glassEnabled = glassEnabled,
                 )
                 PlayerHeaderIconButton(
                     icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
@@ -407,19 +402,14 @@ internal fun CinemaPlayerControls(
                     iconSize = 21.dp,
                     onClick = onLockToggle,
                 )
+                PlayerHeaderIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(Res.string.compose_player_close),
+                    buttonSize = 44.dp,
+                    iconSize = 22.dp,
+                    onClick = onBack,
+                )
             }
-
-            CinemaEndTimePill(
-                positionMs = displayedPositionMs,
-                durationMs = playbackSnapshot.durationMs,
-                playbackSpeed = playbackSnapshot.playbackSpeed,
-                enabled = settings.showEndTime,
-                glassEnabled = glassEnabled,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .windowInsetsPadding(playerToolbarTopInsets(metrics))
-                    .padding(horizontal = safeHorizontal),
-            )
         }
 
         // Kept mounted while HUD visibility changes so the one-shot advisory animation does not restart.
@@ -428,8 +418,8 @@ internal fun CinemaPlayerControls(
             isVisible = showParentalGuide,
             onAnimationComplete = onParentalGuideAnimationComplete,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp,
-                top = parentalGuideTopOffset,
+                start = 20.dp,
+                top = 16.dp,
             ),
             modifier = Modifier
                 .align(Alignment.TopStart)
