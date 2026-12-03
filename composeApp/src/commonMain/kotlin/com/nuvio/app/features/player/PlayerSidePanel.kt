@@ -119,7 +119,7 @@ internal fun PlayerSidePanel(
             val safeLeft = safePadding.calculateLeftPadding(LocalLayoutDirection.current)
             val safeRight = safePadding.calculateRightPadding(LocalLayoutDirection.current)
             val popoverMaxWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
-            val popoverMaxHeight = (maxHeight - safeTop - safeBottom - 132.dp).coerceAtLeast(0.dp)
+            val popoverMaxHeight = (maxHeight - safeTop - safeBottom - 28.dp).coerceAtLeast(0.dp)
             val resolvedWidth = minOf(maxWidth, width)
             val shape = if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
 
@@ -130,8 +130,8 @@ internal fun PlayerSidePanel(
                         if (floating) {
                             Modifier.padding(
                                 end = safeRight + 16.dp,
-                                top = safeTop + 56.dp,
-                                bottom = safeBottom + 76.dp,
+                                top = safeTop + 12.dp,
+                                bottom = safeBottom + 16.dp,
                             )
                         } else Modifier,
                     )

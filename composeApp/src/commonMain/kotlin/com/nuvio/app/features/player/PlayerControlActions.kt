@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -46,7 +49,6 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +69,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,6 +80,9 @@ import com.nuvio.app.core.ui.nuvioTypeScale
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 
 internal fun playerOrientationToggleIcon(isPortraitPlayback: Boolean): ImageVector =
     if (isPortraitPlayback) Icons.Rounded.StayCurrentLandscape else Icons.Rounded.StayCurrentPortrait
@@ -334,6 +339,7 @@ internal fun PlayerControlActions(
             )
         }
     }
+    val cinemaMoreMenuLift = 80.dp - metrics.sliderBottomOffset / 2
     val playerSettings by PlayerSettingsRepository.uiState.collectAsState()
     val toolbarLayout = playerSettings.toolbarLayout
     val primaryActions = toolbarLayout.visibleButtons.mapNotNull(availableActions::get)
@@ -408,65 +414,79 @@ internal fun PlayerControlActions(
                     icon = Icons.Rounded.MoreVert,
                     circularGlass = true,
                 )
-                DropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = {
-                        expanded = false
-                        onMoreMenuOpenChange(false)
-                    },
-                    // DropdownMenu aligns to the button and automatically flips left near the
-                    // screen edge. A negative safe-area offset was shifting it a second time.
-                    offset = DpOffset(x = 0.dp, y = 0.dp),
-                    modifier = Modifier
-                        .widthIn(min = minOf(360.dp, cinemaPopoverMaxWidth), max = cinemaPopoverMaxWidth)
-                        .heightIn(max = cinemaPopoverMaxHeight)
-                        .playerLiquidGlass(RoundedCornerShape(20.dp), isControl = false)
-                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)),
-                    containerColor = Color(0xE8101116),
-                    tonalElevation = 0.dp,
-                    shadowElevation = 16.dp,
-                ) {
-                    PlayerPanelHeader(
-                        title = "More",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        PlayerDialogButton(
-                            label = stringResource(Res.string.action_close),
-                            onClick = {
-                                expanded = false
-                                onMoreMenuOpenChange(false)
+                if (expanded) {
+                    Popup(
+                        alignment = Alignment.BottomEnd,
+                        offset = IntOffset(
+                            x = 0,
+                            y = with(androidx.compose.ui.platform.LocalDensity.current) {
+                                (-cinemaMoreMenuLift).roundToPx()
                             },
-                        )
-                    }
-                    cinemaMenuActions.forEach { action ->
-                        Box {
-                            DropdownMenuItem(
-                                text = { Text(action.description, color = Color.White, maxLines = 1) },
-                                leadingIcon = {
-                                    when {
-                                        action.painter != null -> Icon(
-                                            action.painter,
-                                            contentDescription = null,
-                                            tint = action.tint,
-                                            modifier = Modifier.size(18.dp),
+                        ),
+                        onDismissRequest = {
+                            expanded = false
+                            onMoreMenuOpenChange(false)
+                        },
+                        properties = PopupProperties(
+                            focusable = true,
+                            dismissOnBackPress = true,
+                            dismissOnClickOutside = true,
+                        ),
+                    ) {
+                        val shape = RoundedCornerShape(20.dp)
+                        Column(
+                            modifier = Modifier
+                                .width(cinemaPopoverMaxWidth)
+                                .heightIn(max = cinemaPopoverMaxHeight)
+                                .clip(shape)
+                                .playerLiquidGlass(shape, isControl = false)
+                                .border(0.75.dp, Color.White.copy(alpha = 0.14f), shape)
+                                .padding(16.dp),
+                        ) {
+                            PlayerPanelHeader(title = "More") {
+                                PlayerDialogButton(
+                                    label = stringResource(Res.string.action_close),
+                                    onClick = {
+                                        expanded = false
+                                        onMoreMenuOpenChange(false)
+                                    },
+                                )
+                            }
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                            ) {
+                                items(cinemaMenuActions) { action ->
+                                    Box {
+                                        DropdownMenuItem(
+                                            text = { Text(action.description, color = Color.White, maxLines = 1) },
+                                            leadingIcon = {
+                                                when {
+                                                    action.painter != null -> Icon(
+                                                        action.painter,
+                                                        contentDescription = null,
+                                                        tint = action.tint,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                    action.icon != null -> Icon(
+                                                        action.icon,
+                                                        contentDescription = null,
+                                                        tint = action.tint,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
+                                            },
+                                            onClick = {
+                                                expanded = false
+                                                onMoreMenuOpenChange(false)
+                                                onInteraction()
+                                                action.onClick()
+                                            },
+                                            colors = MenuDefaults.itemColors(textColor = Color.White, leadingIconColor = Color.White),
                                         )
-                                        action.icon != null -> Icon(
-                                            action.icon,
-                                            contentDescription = null,
-                                            tint = action.tint,
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                        action.popup?.invoke()
                                     }
-                                },
-                                onClick = {
-                                    expanded = false
-                                    onMoreMenuOpenChange(false)
-                                    onInteraction()
-                                    action.onClick()
-                                },
-                                colors = MenuDefaults.itemColors(textColor = Color.White, leadingIconColor = Color.White),
-                            )
-                            action.popup?.invoke()
+                                }
+                            }
                         }
                     }
                 }

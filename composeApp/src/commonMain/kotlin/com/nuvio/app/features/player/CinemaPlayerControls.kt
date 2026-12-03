@@ -177,7 +177,7 @@ internal fun CinemaPlayerControls(
         val safeLeft = safeInsets.calculateLeftPadding(layoutDirection)
         val safeRight = safeInsets.calculateRightPadding(layoutDirection)
         val cinemaPopoverMaxWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
-        val cinemaPopoverMaxHeight = (maxHeight - safeTop - safeBottom - 132.dp).coerceAtLeast(0.dp)
+        val cinemaPopoverMaxHeight = (maxHeight - safeTop - safeBottom - 100.dp).coerceAtLeast(0.dp)
 
         if (showPlaybackControls && !infoOverlayVisible) {
             Box(

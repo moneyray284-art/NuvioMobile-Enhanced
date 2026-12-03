@@ -683,6 +683,10 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     // Live TV channel artwork is not a title logo; retain the program title text instead.
     val playerTitleLogo = if (isLiveTvPlayback) null else logo
     val showPlayerTitleLogo = playerSettingsUiState.showPlayerTitleLogo && !isLiveTvPlayback
+    val cinemaPickerOpen = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA && (
+        showSubtitleModal || showAudioModal || showVideoSettingsModal || showSourcesPanel ||
+            showEpisodesPanel || showQualityPanel || showStreamInfoModal || showUserRatingSheet
+        )
     LaunchedEffect(folded) {
         if (folded) {
             controlsVisible = true
@@ -699,7 +703,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     }
     AnimatedVisibility(
         visible = (controlsVisible || folded || showParentalGuide || showCinemaInfoOverlay) && !playerControlsLocked && !isInPip &&
-            !(folded && isPanelOpen),
+            !(folded && isPanelOpen && !cinemaMoreMenuOpen) && !cinemaPickerOpen,
         enter = fadeIn(),
         exit = fadeOut(),
     ) {

@@ -68,7 +68,7 @@ internal fun PlayerOverlayScaffold(
                 val safeLeft = safePadding.calculateLeftPadding(LocalLayoutDirection.current)
                 val safeRight = safePadding.calculateRightPadding(LocalLayoutDirection.current)
                 val maxPopoverWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
-                val maxPopoverHeight = (maxHeight - safeTop - safeBottom - 132.dp).coerceAtLeast(0.dp)
+                val maxPopoverHeight = (maxHeight - safeTop - safeBottom - 28.dp).coerceAtLeast(0.dp)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -82,7 +82,7 @@ internal fun PlayerOverlayScaffold(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = safeRight + 16.dp, top = safeTop + 56.dp, bottom = safeBottom + 76.dp)
+                        .padding(end = safeRight + 16.dp, top = safeTop + 12.dp, bottom = safeBottom + 16.dp)
                         .width(maxPopoverWidth)
                         .heightIn(max = maxPopoverHeight)
                         .clip(shape)
