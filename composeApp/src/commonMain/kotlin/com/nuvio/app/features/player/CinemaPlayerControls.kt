@@ -16,14 +16,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.FastForward
@@ -628,7 +632,7 @@ private fun CinemaSynopsisOverlay(
 ) {
     var selectedCastPerson by remember(metadataKey) { mutableStateOf<MetaPerson?>(null) }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(
@@ -638,12 +642,22 @@ private fun CinemaSynopsisOverlay(
             )
             .clickable(onClick = onDismiss),
     ) {
+        val safeTop = WindowInsets.safeContent.asPaddingValues().calculateTopPadding()
+        val selectedCastScrollState = rememberScrollState()
+        val selectedCastMaxHeight = (maxHeight - safeTop - 56.dp).coerceAtLeast(0.dp)
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
+                .then(
+                    if (selectedCastPerson != null) {
+                        Modifier.heightIn(max = selectedCastMaxHeight).verticalScroll(selectedCastScrollState)
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = safeHorizontalPadding, vertical = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (selectedCastPerson != null) 8.dp else 12.dp),
         ) {
             PlayerTitleArtwork(
                 title = title,
@@ -733,7 +747,8 @@ private fun CinemaCastPersonCard(
 
     Row(
         modifier = Modifier
-            .fillMaxWidth()
+            .wrapContentWidth()
+            .widthIn(min = 220.dp, max = 360.dp)
             .clip(shape)
             .ambientLiquidGlass(
                 shape = shape,
@@ -746,7 +761,7 @@ private fun CinemaCastPersonCard(
             .clickable(onClick = {})
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(
             modifier = Modifier
@@ -771,7 +786,7 @@ private fun CinemaCastPersonCard(
                 )
             }
         }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.widthIn(max = 204.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = person.name,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
