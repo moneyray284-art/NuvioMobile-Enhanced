@@ -1000,6 +1000,9 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             modifier = modifier,
         )
     }
+    if (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA && playbackSnapshot.isLoading) {
+        CinemaBufferingIndicator()
+    }
 }
 
 @Composable
