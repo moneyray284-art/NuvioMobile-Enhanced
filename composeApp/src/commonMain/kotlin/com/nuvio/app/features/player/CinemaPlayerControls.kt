@@ -65,6 +65,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -374,6 +378,7 @@ internal fun CinemaPlayerControls(
         val safeBottom = safeInsets.calculateBottomPadding()
         val safeLeft = safeInsets.calculateLeftPadding(layoutDirection)
         val safeRight = safeInsets.calculateRightPadding(layoutDirection)
+        val formerTimestampRowHeightPx = with(LocalDensity.current) { 32.dp.toPx() }
         val toolbarTopInset = playerToolbarTopInsets(metrics).asPaddingValues().calculateTopPadding()
         val cinemaPopoverMaxWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
         val cinemaPopoverTopClearance = maxOf(safeTop, toolbarTopInset) + 52.dp
@@ -436,24 +441,40 @@ internal fun CinemaPlayerControls(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 2.dp)
-                        .playerEndTimeAnchor(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        // Keep skip overlays at their prior position after moving timestamps inline.
+                        .cinemaPlayerEndTimeAnchor(formerTimestampRowHeightPx),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = formatPlaybackTime(displayedPositionMs),
                         style = MaterialTheme.nuvioTypeScale.labelSm,
                         color = Color.White.copy(alpha = 0.76f),
+                        modifier = Modifier.heightIn(min = 34.dp),
+                    )
+                    PlayerTimeline(
+                        snapshot = playbackSnapshot,
+                        displayedPositionMs = displayedPositionMs,
+                        onScrubChange = onScrubChange,
+                        onScrubFinished = {
+                            onInteraction()
+                            onScrubFinished(it)
+                        },
+                        seekPreview = seekPreview,
+                        onTouchChange = onTimelineTouchChange,
+                        chapters = chapters,
+                        cinemaStyle = true,
+                        modifier = Modifier.weight(1f),
                     )
                     Box(
                         modifier = Modifier
-                            .padding(start = 8.dp, bottom = 8.dp)
+                            .heightIn(min = 34.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 onInteraction()
                                 onRuntimeClick()
                             }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         contentAlignment = Alignment.CenterEnd,
                     ) {
                         Text(
@@ -463,20 +484,6 @@ internal fun CinemaPlayerControls(
                         )
                     }
                 }
-                PlayerTimeline(
-                    snapshot = playbackSnapshot,
-                    displayedPositionMs = displayedPositionMs,
-                    onScrubChange = onScrubChange,
-                    onScrubFinished = {
-                        onInteraction()
-                        onScrubFinished(it)
-                    },
-                    seekPreview = seekPreview,
-                    onTouchChange = onTimelineTouchChange,
-                    chapters = chapters,
-                    cinemaStyle = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -604,7 +611,12 @@ internal fun CinemaPlayerControls(
                     durationMs = playbackSnapshot.durationMs,
                     playbackSpeed = playbackSnapshot.playbackSpeed,
                     enabled = settings.showEndTime,
+                    showRemainingTime = showRemainingTime,
                     glassEnabled = glassEnabled,
+                    onClick = {
+                        onInteraction()
+                        onRuntimeClick()
+                    },
                 )
                 PlayerHeaderIconButton(
                     icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
@@ -777,7 +789,9 @@ private fun CinemaEndTimePill(
     durationMs: Long,
     playbackSpeed: Float,
     enabled: Boolean,
+    showRemainingTime: Boolean,
     glassEnabled: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (!enabled || durationMs <= 0L) return
@@ -792,10 +806,12 @@ private fun CinemaEndTimePill(
     val endAt = formatLiveTvEpgTime(Clock.System.now().toEpochMilliseconds() + (remainingMs / speed).toLong())
     Row(
         modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
             .then(
                 if (glassEnabled) Modifier.playerLiquidGlass(RoundedCornerShape(24.dp), refractionHeight = 6.dp, refractionAmount = 8.dp)
                 else Modifier
             )
+            .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -808,12 +824,23 @@ private fun CinemaEndTimePill(
         )
         Text(text = "|", color = Color.White.copy(alpha = 0.5f), style = MaterialTheme.typography.labelSmall)
         Text(
-            text = stringResource(Res.string.compose_player_ends_at, endAt),
+            text = if (showRemainingTime) {
+                "${formatPlaybackTime(remainingMs)} left"
+            } else {
+                stringResource(Res.string.compose_player_ends_at, endAt)
+            },
             style = MaterialTheme.typography.labelMedium,
             color = Color.White.copy(alpha = 0.9f),
             maxLines = 1,
         )
     }
+}
+
+private fun Modifier.cinemaPlayerEndTimeAnchor(previousRowOffsetPx: Float): Modifier = onGloballyPositioned { coordinates ->
+    val root = coordinates.findRootCoordinates()
+    val position = coordinates.positionInRoot()
+    PlayerEndTimeAnchor.topFromBottomPx = root.size.height - position.y + previousRowOffsetPx
+    PlayerEndTimeAnchor.endFromRightPx = root.size.width - (position.x + coordinates.size.width)
 }
 
 @Composable

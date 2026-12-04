@@ -774,7 +774,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             cinemaDetailsLine = cinemaDetailsLine,
             cinemaCastPeople = cinemaCastPeople,
             cinemaMetadataKey = cinemaMetadataKey,
-            cinemaQualityPills = cinemaQualityPills,
+            cinemaQualityPills = if (playerBadges.isNotEmpty()) emptyList() else cinemaQualityPills,
             cinemaInfoOverlayVisible = showCinemaInfoOverlay,
             onCinemaInfoOverlayOpen = {
                 showCinemaInfoOverlay = true
