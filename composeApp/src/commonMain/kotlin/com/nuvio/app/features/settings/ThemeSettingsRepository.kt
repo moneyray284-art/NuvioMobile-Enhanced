@@ -17,6 +17,7 @@ import com.nuvio.app.core.ui.nativeAccentGradientHex
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.membership.resolveCustomThemeColors
 import com.nuvio.app.features.membership.resolveAppTheme
+import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -140,17 +141,21 @@ object ThemeSettingsRepository {
         _liquidGlassEffectsEnabled.value = LiquidGlassSettings.enabled
     }
 
-    private fun loadFromDisk() {
-        hasLoaded = true
-        val stored = ThemeSettingsStorage.loadSelectedTheme()
+    fun applyProfileTheme(profileId: Int) {
+        val stored = ThemeSettingsStorage.loadSelectedTheme(profileId)
         val theme = when (stored?.uppercase()) {
             "CYBER_MINT", "SOLAR_FLARE" -> AppTheme.MIDNIGHT_TIDE
             null -> null
-            else -> runCatching { AppTheme.valueOf(stored) }.getOrNull()
+            else -> runCatching { AppTheme.valueOf(stored.uppercase()) }.getOrNull()
         }
         _selectedThemePreference.value = theme
-        _customThemePreference.value = CustomThemeColors.decode(ThemeSettingsStorage.loadCustomThemeColors())
+        _customThemePreference.value = CustomThemeColors.decode(ThemeSettingsStorage.loadCustomThemeColors(profileId))
         applyEffectiveTheme()
+    }
+
+    private fun loadFromDisk() {
+        hasLoaded = true
+        applyProfileTheme(ProfileRepository.activeProfileId)
         _amoledEnabled.value = ThemeSettingsStorage.loadAmoledEnabled() ?: false
         _themeGradientOpacity.value = ThemeSettingsStorage.loadThemeGradientOpacity()?.coerceIn(0.15f, 1f) ?: 0.85f
         val behavior = NuvioTabBarBehavior.fromKey(ThemeSettingsStorage.loadTabBarBehavior())

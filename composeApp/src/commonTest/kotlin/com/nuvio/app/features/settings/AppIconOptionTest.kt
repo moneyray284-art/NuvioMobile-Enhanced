@@ -29,8 +29,8 @@ class AppIconOptionTest {
 
     @Test
     fun iconCatalogueContainsAllOptionsAndFiltersByPlatform() {
-        assertEquals(13, AppIconOption.entries.size)
-        assertEquals(if (isIos) 13 else 6, AppIconOption.entries.count { it.isAvailableOnCurrentPlatform })
+        assertEquals(14, AppIconOption.entries.size)
+        assertEquals(if (isIos) 14 else 7, AppIconOption.entries.count { it.isAvailableOnCurrentPlatform })
     }
 
     @Test

@@ -74,6 +74,9 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     movieRecommendationStage: Int = 0,
     onOpenMovieRecommendation: (MetaPreview) -> Unit = {},
     onDismissMovieRecommendations: () -> Unit = {},
+    stillWatchingCountdown: Int?,
+    onContinueStillWatching: () -> Unit,
+    onExitStillWatching: () -> Unit,
     errorMessage: String?,
     onDismissError: () -> Unit,
     hideCinemaSkipOverlays: Boolean = false,
@@ -144,17 +147,19 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     )
 
 
-    if (isSeries && !playerControlsLocked) {
+    if (isSeries && (!playerControlsLocked || stillWatchingCountdown != null)) {
         NextEpisodeCard(
             nextEpisode = nextEpisodeInfo,
             visible = !hideCinemaSkipOverlays &&
-                (showNextEpisodeCard || nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null),
+                (showNextEpisodeCard || nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null ||
+                    stillWatchingCountdown != null),
             isAutoPlaySearching = nextEpisodeAutoPlaySearching,
             autoPlaySourceName = nextEpisodeAutoPlaySourceName,
             autoPlayCountdownSec = nextEpisodeAutoPlayCountdown,
+            stillWatchingCountdownSec = stillWatchingCountdown,
             blurred = blurUnwatchedEpisodes && nextEpisodeInfo?.isWatched == false,
-            onPlayNext = onPlayNextEpisode,
-            onDismiss = onDismissNextEpisode,
+            onPlayNext = if (stillWatchingCountdown != null) onContinueStillWatching else onPlayNextEpisode,
+            onDismiss = if (stillWatchingCountdown != null) onExitStillWatching else onDismissNextEpisode,
             glassEnabled = skipOverlayGlassEnabled,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
