@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -210,7 +211,6 @@ fun SubtitleModal(
                         hasAvailableLanguages = languageItems.size > 1,
                         isLoadingAddonSubtitles = isLoadingAddonSubtitles,
                     ),
-                    onFetchAddonSubtitles = onFetchAddonSubtitles,
                     style = subtitleStyle,
                     subtitleDelayMs = subtitleDelayMs,
                     selectedAddonSubtitle = effectiveSelectedAddonSubtitle,
@@ -395,7 +395,6 @@ private fun CinemaSubtitlePopoverContent(
     selectedOptionId: String?,
     onOptionSelected: (SubtitleSelectionOption) -> Unit,
     emptyOptionsContent: SubtitleOptionsRailEmptyContent,
-    onFetchAddonSubtitles: () -> Unit,
     style: SubtitleStyleState,
     subtitleDelayMs: Int,
     selectedAddonSubtitle: AddonSubtitle?,
@@ -488,9 +487,8 @@ private fun CinemaSubtitlePopoverContent(
                             }
                         }
                         SubtitleOptionsRailEmptyContent.LOADING -> PlayerModalLoading(modifier = Modifier.padding(vertical = 16.dp))
-                        SubtitleOptionsRailEmptyContent.FETCH -> SubtitleRailEmptyState(
-                            text = stringResource(Res.string.compose_player_fetch_subtitles),
-                            onClick = onFetchAddonSubtitles,
+                        SubtitleOptionsRailEmptyContent.NO_SUBTITLES -> SubtitleRailEmptyState(
+                            text = stringResource(Res.string.compose_player_no_subtitles_found),
                         )
                     }
                 }
