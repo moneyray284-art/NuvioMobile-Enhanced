@@ -83,6 +83,7 @@ fun NextEpisodeCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     glassEnabled: Boolean = true,
+    solidDarkBackground: Boolean = false,
 ) {
     if (nextEpisode == null) return
 
@@ -120,7 +121,11 @@ fun NextEpisodeCard(
                 .graphicsLayer { translationX = animatedOffsetX }
                 .clip(shape)
                 .then(
-                    if (glassEnabled) {
+                    if (solidDarkBackground) {
+                        Modifier
+                            .background(Color(0xFF191919).copy(alpha = 0.94f))
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+                    } else if (glassEnabled) {
                         Modifier
                             .ambientLiquidGlass(
                                 shape = shape,

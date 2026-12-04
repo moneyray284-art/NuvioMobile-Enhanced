@@ -82,6 +82,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     hideCinemaSkipOverlays: Boolean = false,
     keepSkipIntroVisibleWhenHudHidden: Boolean = false,
     skipOverlayGlassEnabled: Boolean = true,
+    solidCinemaNextEpisodeBackground: Boolean = false,
 ) {
     var skipHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
@@ -161,6 +162,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
             onPlayNext = if (stillWatchingCountdown != null) onContinueStillWatching else onPlayNextEpisode,
             onDismiss = if (stillWatchingCountdown != null) onExitStillWatching else onDismissNextEpisode,
             glassEnabled = skipOverlayGlassEnabled,
+            solidDarkBackground = solidCinemaNextEpisodeBackground,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = stackEnd, bottom = cardBottom),

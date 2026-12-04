@@ -1224,6 +1224,7 @@ private fun BoxScope.RenderPlaybackOverlays(
         hideCinemaSkipOverlays = hideCinemaSkipOverlays,
         keepSkipIntroVisibleWhenHudHidden = isCinemaLayout,
         skipOverlayGlassEnabled = !isCinemaLayout || playerSettingsUiState.playerControlGlassEnabled,
+        solidCinemaNextEpisodeBackground = isCinemaLayout,
         )
     }
 }
