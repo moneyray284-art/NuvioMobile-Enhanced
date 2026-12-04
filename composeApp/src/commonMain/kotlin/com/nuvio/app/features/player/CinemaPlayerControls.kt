@@ -433,7 +433,10 @@ internal fun CinemaPlayerControls(
                 )
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
+                        .playerEndTimeAnchor(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

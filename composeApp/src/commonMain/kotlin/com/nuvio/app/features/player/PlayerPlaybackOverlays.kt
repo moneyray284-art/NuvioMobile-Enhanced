@@ -76,6 +76,9 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     onDismissMovieRecommendations: () -> Unit = {},
     errorMessage: String?,
     onDismissError: () -> Unit,
+    hideCinemaSkipOverlays: Boolean = false,
+    keepSkipIntroVisibleWhenHudHidden: Boolean = false,
+    skipOverlayGlassEnabled: Boolean = true,
 ) {
     var skipHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
@@ -144,13 +147,15 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     if (isSeries && !playerControlsLocked) {
         NextEpisodeCard(
             nextEpisode = nextEpisodeInfo,
-            visible = showNextEpisodeCard || nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null,
+            visible = !hideCinemaSkipOverlays &&
+                (showNextEpisodeCard || nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null),
             isAutoPlaySearching = nextEpisodeAutoPlaySearching,
             autoPlaySourceName = nextEpisodeAutoPlaySourceName,
             autoPlayCountdownSec = nextEpisodeAutoPlayCountdown,
             blurred = blurUnwatchedEpisodes && nextEpisodeInfo?.isWatched == false,
             onPlayNext = onPlayNextEpisode,
             onDismiss = onDismissNextEpisode,
+            glassEnabled = skipOverlayGlassEnabled,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = stackEnd, bottom = cardBottom),
@@ -183,6 +188,9 @@ internal fun BoxScope.PlayerPlaybackOverlays(
                 skipsToPostCredits = skipsToPostCredits,
                 dismissed = skipIntervalDismissed,
                 controlsVisible = controlsVisible,
+                overlayEnabled = !hideCinemaSkipOverlays,
+                keepVisibleWhenHudHidden = keepSkipIntroVisibleWhenHudHidden,
+                glassEnabled = skipOverlayGlassEnabled,
                 onSkip = {
                     activeSkipInterval?.let(onSkipInterval)
                 },

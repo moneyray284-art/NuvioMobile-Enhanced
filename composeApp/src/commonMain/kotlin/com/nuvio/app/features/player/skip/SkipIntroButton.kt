@@ -56,6 +56,9 @@ fun SkipIntroButton(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     skipsToPostCredits: Boolean = false,
+    overlayEnabled: Boolean = true,
+    keepVisibleWhenHudHidden: Boolean = false,
+    glassEnabled: Boolean = true,
 ) {
     var lastType by remember { mutableStateOf(interval?.type) }
     var lastSkipsToPostCredits by remember { mutableStateOf(skipsToPostCredits) }
@@ -64,7 +67,7 @@ fun SkipIntroButton(
         lastType = interval?.type
         lastSkipsToPostCredits = skipsToPostCredits
     }
-    val shouldShow = canSkip && (!dismissed || controlsVisible)
+    val shouldShow = overlayEnabled && canSkip && (!dismissed || controlsVisible)
 
     var autoHidden by remember { mutableStateOf(false) }
     var manuallyDismissed by remember { mutableStateOf(false) }
@@ -90,8 +93,8 @@ fun SkipIntroButton(
         }
     }
 
-    LaunchedEffect(shouldShow, autoHidden, controlsVisible) {
-        if (shouldShow && !autoHidden && !controlsVisible) {
+    LaunchedEffect(shouldShow, autoHidden, controlsVisible, keepVisibleWhenHudHidden) {
+        if (shouldShow && !autoHidden && !controlsVisible && !keepVisibleWhenHudHidden) {
             progress.animateTo(
                 1f,
                 animationSpec = tween(
@@ -103,7 +106,7 @@ fun SkipIntroButton(
         }
     }
 
-    val isVisible = shouldShow && (!autoHidden || controlsVisible)
+    val isVisible = shouldShow && (!autoHidden || controlsVisible || keepVisibleWhenHudHidden)
 
     AnimatedVisibility(
         visible = isVisible,
@@ -116,13 +119,19 @@ fun SkipIntroButton(
             modifier = Modifier
                 .width(IntrinsicSize.Max)
                 .clip(shape)
-                .ambientLiquidGlass(
-                    shape = shape,
-                    tint = Color(0xFF1E1E1E).copy(alpha = 0.6f),
-                    fallback = Color(0xFF1E1E1E).copy(alpha = 0.85f),
-                    blurRadius = 18.dp,
-                    refractionHeight = 10.dp,
-                    refractionAmount = 14.dp,
+                .then(
+                    if (glassEnabled) {
+                        Modifier.ambientLiquidGlass(
+                            shape = shape,
+                            tint = Color(0xFF1E1E1E).copy(alpha = 0.6f),
+                            fallback = Color(0xFF1E1E1E).copy(alpha = 0.85f),
+                            blurRadius = 18.dp,
+                            refractionHeight = 10.dp,
+                            refractionAmount = 14.dp,
+                        )
+                    } else {
+                        Modifier
+                    },
                 )
                 .clickable(enabled = canSkip) { onSkip() },
         ) {

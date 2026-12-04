@@ -77,6 +77,7 @@ fun NextEpisodeCard(
     onPlayNext: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    glassEnabled: Boolean = true,
 ) {
     if (nextEpisode == null) return
 
@@ -113,15 +114,22 @@ fun NextEpisodeCard(
                 .widthIn(max = 292.dp)
                 .graphicsLayer { translationX = animatedOffsetX }
                 .clip(shape)
-                .ambientLiquidGlass(
-                    shape = shape,
-                    tint = Color(0xFF191919).copy(alpha = 0.64f),
-                    fallback = Color(0xFF191919).copy(alpha = 0.89f),
-                    blurRadius = 20.dp,
-                    refractionHeight = 10.dp,
-                    refractionAmount = 14.dp,
+                .then(
+                    if (glassEnabled) {
+                        Modifier
+                            .ambientLiquidGlass(
+                                shape = shape,
+                                tint = Color(0xFF191919).copy(alpha = 0.64f),
+                                fallback = Color(0xFF191919).copy(alpha = 0.89f),
+                                blurRadius = 20.dp,
+                                refractionHeight = 10.dp,
+                                refractionAmount = 14.dp,
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+                    } else {
+                        Modifier
+                    },
                 )
-                .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
                 .pointerInput(nextEpisode.videoId, visible, dismissThreshold) {
                     if (!visible) return@pointerInput
                     detectHorizontalDragGestures(

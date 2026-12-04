@@ -301,6 +301,7 @@ internal class PlayerScreenRuntime(
     var showUserRatingSheet by mutableStateOf(false)
     var showStreamInfo by mutableStateOf(false)
     var showCinemaInfoOverlay by mutableStateOf(false)
+    var cinemaPauseIdleVisible by mutableStateOf(false)
     var cinemaMoreMenuOpen by mutableStateOf(false)
     var cinemaPopoverDismissTick by mutableIntStateOf(0)
     var showPartyPanel by mutableStateOf(false)

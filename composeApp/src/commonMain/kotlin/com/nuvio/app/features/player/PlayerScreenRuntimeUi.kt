@@ -710,7 +710,9 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         !isAnyOverlayVisible &&
         !cinemaPickerOpen &&
         !showSubtitleSyncByEar
-    var cinemaPauseIdleVisible by remember(cinemaMetadataKey) { mutableStateOf(false) }
+    LaunchedEffect(cinemaMetadataKey) {
+        cinemaPauseIdleVisible = false
+    }
     LaunchedEffect(folded) {
         if (folded) {
             controlsVisible = true
@@ -1083,6 +1085,14 @@ private fun BoxScope.RenderPlaybackOverlays(
         val snapshotDurationMs by remember(runtime) { derivedStateOf { playbackSnapshot.durationMs } }
         val displayedPositionMs = scrubbingPositionMs ?: overlaySnapshot.positionMs
         val openingOverlayVisible = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null
+        val isCinemaLayout = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA
+        val hideCinemaSkipOverlays = isCinemaLayout && (
+            playerControlsLocked ||
+                isAnyOverlayVisible ||
+                isPanelOpen ||
+                cinemaPauseIdleVisible ||
+                showSubtitleSyncByEar
+            )
         val showNetworkSpeed = openingOverlayVisible &&
             playerSettingsUiState.showPlayerLoadingStatus &&
             p2pInitialLoadingMessage == null
@@ -1204,6 +1214,9 @@ private fun BoxScope.RenderPlaybackOverlays(
             onDismissError = {
                 exitPlayer()
             },
+        hideCinemaSkipOverlays = hideCinemaSkipOverlays,
+        keepSkipIntroVisibleWhenHudHidden = isCinemaLayout,
+        skipOverlayGlassEnabled = !isCinemaLayout || playerSettingsUiState.playerControlGlassEnabled,
         )
     }
 }
