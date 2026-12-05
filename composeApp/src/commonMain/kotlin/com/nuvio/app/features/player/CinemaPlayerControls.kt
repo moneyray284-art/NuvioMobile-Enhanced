@@ -459,20 +459,22 @@ internal fun CinemaPlayerControls(
                             color = Color.White.copy(alpha = 0.76f),
                         )
                     }
-                    PlayerTimeline(
-                        snapshot = playbackSnapshot,
-                        displayedPositionMs = displayedPositionMs,
-                        onScrubChange = onScrubChange,
-                        onScrubFinished = {
-                            onInteraction()
-                            onScrubFinished(it)
-                        },
-                        seekPreview = seekPreview,
-                        onTouchChange = onTimelineTouchChange,
-                        chapters = chapters,
-                        cinemaStyle = true,
-                        modifier = Modifier.weight(1f).height(28.dp),
-                    )
+                    Box(modifier = Modifier.weight(1f).height(28.dp)) {
+                        PlayerTimeline(
+                            snapshot = playbackSnapshot,
+                            displayedPositionMs = displayedPositionMs,
+                            onScrubChange = onScrubChange,
+                            onScrubFinished = {
+                                onInteraction()
+                                onScrubFinished(it)
+                            },
+                            seekPreview = seekPreview,
+                            onTouchChange = onTimelineTouchChange,
+                            chapters = chapters,
+                            cinemaStyle = true,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .height(28.dp)
