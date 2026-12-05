@@ -693,6 +693,12 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             playbackInfoJson = playbackSnapshot.mediaInfoJson,
         )
     }
+    val cinemaFusionPlayerBadges = remember(playerBadges, cinemaQualityPills) {
+        filterCinemaFusionBadges(
+            badges = playerBadges,
+            liveDolbyVision = cinemaQualityPills.any { it.equals("Dolby Vision", ignoreCase = true) },
+        )
+    }
     // Live TV channel artwork is not a title logo; retain the program title text instead.
     val playerTitleLogo = if (isLiveTvPlayback) null else logo
     val showPlayerTitleLogo = playerSettingsUiState.showPlayerTitleLogo && !isLiveTvPlayback
@@ -774,7 +780,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             cinemaDetailsLine = cinemaDetailsLine,
             cinemaCastPeople = cinemaCastPeople,
             cinemaMetadataKey = cinemaMetadataKey,
-            cinemaQualityPills = if (playerBadges.isNotEmpty()) emptyList() else cinemaQualityPills,
+            cinemaQualityPills = if (cinemaFusionPlayerBadges.isNotEmpty()) emptyList() else cinemaQualityPills,
             cinemaInfoOverlayVisible = showCinemaInfoOverlay,
             onCinemaInfoOverlayOpen = {
                 showCinemaInfoOverlay = true
@@ -795,7 +801,11 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             showRemainingTime = showRemainingTime,
             onRuntimeClick = { showRemainingTime = !showRemainingTime },
             releaseInfo = metaUiState.meta?.takeIf { it.matchesPlaybackMetadata(parentMetaType, parentMetaId) }?.releaseInfo,
-            badges = playerBadges,
+            badges = if (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA) {
+                cinemaFusionPlayerBadges
+            } else {
+                playerBadges
+            },
             onNextEpisodeClick = if (nextEpisodeInfo?.hasAired == true && !nextEpisodeAutoPlaySearching && nextEpisodeAutoPlayCountdown == null) {
                 {
                     if (!partyBlocksControl()) playNextEpisode()

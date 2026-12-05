@@ -49,6 +49,95 @@ internal fun PlayerScreenRuntime.rememberPlayerBadges(): List<StreamBadge> {
     }
 }
 
+private enum class CinemaFusionBadgeCategory {
+    RESOLUTION,
+    DYNAMIC_RANGE,
+    AUDIO_CODEC,
+    CHANNELS,
+    SOURCE,
+}
+
+private data class RankedCinemaFusionBadge(
+    val category: CinemaFusionBadgeCategory,
+    val priority: Int,
+    val badge: StreamBadge,
+)
+
+/** Cinema-only badge selection; Modern continues to render the full configured Fusion match list. */
+internal fun filterCinemaFusionBadges(
+    badges: List<StreamBadge>,
+    liveDolbyVision: Boolean,
+): List<StreamBadge> {
+    val selected = linkedMapOf<CinemaFusionBadgeCategory, RankedCinemaFusionBadge>()
+    badges.forEach { badge ->
+        val ranked = badge.rankForCinemaFusion()
+        if (ranked != null) {
+            val previous = selected[ranked.category]
+            if (previous == null || ranked.priority > previous.priority) {
+                selected[ranked.category] = ranked
+            }
+        }
+    }
+
+    if (liveDolbyVision) {
+        val dolbyVisionBadge = badges.firstOrNull { it.name.isDolbyVisionBadgeName() }
+        if (dolbyVisionBadge == null) {
+            selected.remove(CinemaFusionBadgeCategory.DYNAMIC_RANGE)
+        } else {
+            selected[CinemaFusionBadgeCategory.DYNAMIC_RANGE] = RankedCinemaFusionBadge(
+                category = CinemaFusionBadgeCategory.DYNAMIC_RANGE,
+                priority = 5,
+                badge = dolbyVisionBadge,
+            )
+        }
+    }
+
+    return CinemaFusionBadgeCategory.entries.mapNotNull { selected[it]?.badge }.take(5)
+}
+
+private fun StreamBadge.rankForCinemaFusion(): RankedCinemaFusionBadge? {
+    val label = name.uppercase()
+    fun matches(pattern: String) = Regex(pattern).containsMatchIn(label)
+
+    val (category, priority) = when {
+        matches("\\b(4K|2160P|UHD)\\b") -> CinemaFusionBadgeCategory.RESOLUTION to 5
+        matches("\\b(1080P|FHD)\\b") -> CinemaFusionBadgeCategory.RESOLUTION to 4
+        matches("\\b(720P|HD)\\b") -> CinemaFusionBadgeCategory.RESOLUTION to 3
+        matches("\\b(SD|480[PI]|576[PI])\\b") -> CinemaFusionBadgeCategory.RESOLUTION to 1
+
+        label.isDolbyVisionBadgeName() -> CinemaFusionBadgeCategory.DYNAMIC_RANGE to 5
+        matches("\\bHDR10\\s*\\+|\\bHDR10PLUS\\b") -> CinemaFusionBadgeCategory.DYNAMIC_RANGE to 4
+        matches("\\bHDR10\\b") -> CinemaFusionBadgeCategory.DYNAMIC_RANGE to 3
+        matches("\\bHDR\\b") -> CinemaFusionBadgeCategory.DYNAMIC_RANGE to 2
+        matches("\\bHLG\\b") -> CinemaFusionBadgeCategory.DYNAMIC_RANGE to 1
+
+        matches("\\b(ATMOS|JOC)\\b") -> CinemaFusionBadgeCategory.AUDIO_CODEC to 7
+        matches("\\bTRUEHD\\b|\\bDTS\\s*[:._-]?\\s*X\\b") -> CinemaFusionBadgeCategory.AUDIO_CODEC to 6
+        matches("DTS[ ._-]*HD[ ._-]*MA|DTS[ ._-]*HD[ ._-]*MASTER[ ._-]*AUDIO") ->
+            CinemaFusionBadgeCategory.AUDIO_CODEC to 5
+        matches("\\bDD\\s*\\+|\\bDDP\\b|\\bE-?AC-?3\\b|DOLBY DIGITAL( PLUS|\\+)") ->
+            CinemaFusionBadgeCategory.AUDIO_CODEC to 4
+        matches("\\bDTS\\b") -> CinemaFusionBadgeCategory.AUDIO_CODEC to 3
+        matches("\\bDD\\b|\\bAC-?3\\b|DOLBY DIGITAL") -> CinemaFusionBadgeCategory.AUDIO_CODEC to 2
+        matches("\\bAAC\\b") -> CinemaFusionBadgeCategory.AUDIO_CODEC to 1
+
+        matches("\\b7[ .]1\\b") -> CinemaFusionBadgeCategory.CHANNELS to 3
+        matches("\\b5[ .]1\\b") -> CinemaFusionBadgeCategory.CHANNELS to 2
+        matches("\\b2[ .]0\\b") -> CinemaFusionBadgeCategory.CHANNELS to 1
+
+        matches("\\bREMUX\\b") -> CinemaFusionBadgeCategory.SOURCE to 5
+        matches("\\bBLU[ ._-]*RAY\\b|\\bBLURAY\\b") -> CinemaFusionBadgeCategory.SOURCE to 4
+        matches("\\bWEB[ ._-]*DL\\b") -> CinemaFusionBadgeCategory.SOURCE to 3
+        matches("\\bWEB[ ._-]*RIP\\b") -> CinemaFusionBadgeCategory.SOURCE to 2
+        matches("\\bHDTV\\b") -> CinemaFusionBadgeCategory.SOURCE to 1
+        else -> return null
+    }
+    return RankedCinemaFusionBadge(category, priority, this)
+}
+
+private fun String.isDolbyVisionBadgeName(): Boolean =
+    Regex("DOLBY[ ._-]*VISION|\\bDOVI\\b|\\bDV\\b").containsMatchIn(uppercase())
+
 @Composable
 internal fun PlayerBadges(
     badges: List<StreamBadge>,

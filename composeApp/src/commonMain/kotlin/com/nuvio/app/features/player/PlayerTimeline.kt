@@ -146,6 +146,7 @@ internal fun PlayerTimeline(
     }
     val accentBrush = MaterialTheme.themePalette.accentBrush()
     val description = stringResource(Res.string.player_seek_position)
+    val timelineHeight = if (cinemaStyle) 28.dp else 48.dp
     var scrubPosition by remember { mutableStateOf<Long?>(null) }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -186,10 +187,10 @@ internal fun PlayerTimeline(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(timelineHeight)
                             .drawBehind {
                                 val trackHeight = trackThickness.toPx()
-                                val trackOrigin = Offset(0f, 35.dp.toPx() - trackHeight / 2)
+                                val trackOrigin = Offset(0f, timelineHeight.toPx() / 2f - trackHeight / 2)
                                 val radius = CornerRadius(trackHeight / 2)
                                 drawRoundRect(
                                     color = PlayerBaseTrackColor,
@@ -244,9 +245,15 @@ internal fun PlayerTimeline(
                 },
                 modifier = modifier
                     .fillMaxWidth()
-                    .height(24.dp)
-                    .wrapContentHeight(Alignment.Bottom, unbounded = true)
-                    .requiredHeight(48.dp)
+                    .then(
+                        if (cinemaStyle) {
+                            Modifier.height(timelineHeight).requiredHeight(timelineHeight)
+                        } else {
+                            Modifier.height(24.dp)
+                                .wrapContentHeight(Alignment.Bottom, unbounded = true)
+                                .requiredHeight(timelineHeight)
+                        },
+                    )
                     .semantics { contentDescription = description },
             )
             SeekPreviewOverlay(

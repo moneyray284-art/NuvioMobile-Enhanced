@@ -71,6 +71,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -378,7 +379,9 @@ internal fun CinemaPlayerControls(
         val safeBottom = safeInsets.calculateBottomPadding()
         val safeLeft = safeInsets.calculateLeftPadding(layoutDirection)
         val safeRight = safeInsets.calculateRightPadding(layoutDirection)
-        val formerTimestampRowHeightPx = with(LocalDensity.current) { 32.dp.toPx() }
+        val skipOverlayAnchorCompensationPx = with(LocalDensity.current) {
+            (50.dp + 48.dp - 28.dp - 9.dp).toPx()
+        }
         val toolbarTopInset = playerToolbarTopInsets(metrics).asPaddingValues().calculateTopPadding()
         val cinemaPopoverMaxWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
         val cinemaPopoverTopClearance = maxOf(safeTop, toolbarTopInset) + 52.dp
@@ -440,18 +443,25 @@ internal fun CinemaPlayerControls(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(28.dp)
                         .padding(horizontal = 2.dp)
                         // Keep skip overlays at their prior position after moving timestamps inline.
-                        .cinemaPlayerEndTimeAnchor(formerTimestampRowHeightPx),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        .cinemaPlayerEndTimeAnchor(skipOverlayAnchorCompensationPx),
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = formatPlaybackTime(displayedPositionMs),
-                        style = MaterialTheme.nuvioTypeScale.labelSm,
-                        color = Color.White.copy(alpha = 0.76f),
-                        modifier = Modifier.heightIn(min = 34.dp),
-                    )
+                    Box(
+                        modifier = Modifier.height(28.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            text = formatPlaybackTime(displayedPositionMs),
+                            style = MaterialTheme.nuvioTypeScale.labelSm.copy(
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            color = Color.White.copy(alpha = 0.76f),
+                        )
+                    }
                     PlayerTimeline(
                         snapshot = playbackSnapshot,
                         displayedPositionMs = displayedPositionMs,
@@ -464,29 +474,31 @@ internal fun CinemaPlayerControls(
                         onTouchChange = onTimelineTouchChange,
                         chapters = chapters,
                         cinemaStyle = true,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).height(28.dp),
                     )
                     Box(
                         modifier = Modifier
-                            .heightIn(min = 34.dp)
+                            .height(28.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 onInteraction()
                                 onRuntimeClick()
                             }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                            .padding(horizontal = 6.dp),
                         contentAlignment = Alignment.CenterEnd,
                     ) {
                         Text(
                             text = rightTimestamp,
-                            style = MaterialTheme.nuvioTypeScale.labelSm,
+                            style = MaterialTheme.nuvioTypeScale.labelSm.copy(
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
                             color = Color.White.copy(alpha = 0.76f),
                         )
                     }
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -611,12 +623,7 @@ internal fun CinemaPlayerControls(
                     durationMs = playbackSnapshot.durationMs,
                     playbackSpeed = playbackSnapshot.playbackSpeed,
                     enabled = settings.showEndTime,
-                    showRemainingTime = showRemainingTime,
                     glassEnabled = glassEnabled,
-                    onClick = {
-                        onInteraction()
-                        onRuntimeClick()
-                    },
                 )
                 PlayerHeaderIconButton(
                     icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
@@ -789,9 +796,7 @@ private fun CinemaEndTimePill(
     durationMs: Long,
     playbackSpeed: Float,
     enabled: Boolean,
-    showRemainingTime: Boolean,
     glassEnabled: Boolean,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (!enabled || durationMs <= 0L) return
@@ -811,7 +816,6 @@ private fun CinemaEndTimePill(
                 if (glassEnabled) Modifier.playerLiquidGlass(RoundedCornerShape(24.dp), refractionHeight = 6.dp, refractionAmount = 8.dp)
                 else Modifier
             )
-            .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -824,11 +828,7 @@ private fun CinemaEndTimePill(
         )
         Text(text = "|", color = Color.White.copy(alpha = 0.5f), style = MaterialTheme.typography.labelSmall)
         Text(
-            text = if (showRemainingTime) {
-                "${formatPlaybackTime(remainingMs)} left"
-            } else {
-                stringResource(Res.string.compose_player_ends_at, endAt)
-            },
+            text = stringResource(Res.string.compose_player_ends_at, endAt),
             style = MaterialTheme.typography.labelMedium,
             color = Color.White.copy(alpha = 0.9f),
             maxLines = 1,
