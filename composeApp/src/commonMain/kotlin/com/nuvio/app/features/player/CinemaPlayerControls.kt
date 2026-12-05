@@ -71,7 +71,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -456,9 +455,7 @@ internal fun CinemaPlayerControls(
                     ) {
                         Text(
                             text = formatPlaybackTime(displayedPositionMs),
-                            style = MaterialTheme.nuvioTypeScale.labelSm.copy(
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
+                            style = MaterialTheme.nuvioTypeScale.labelSm,
                             color = Color.White.copy(alpha = 0.76f),
                         )
                     }
@@ -489,9 +486,7 @@ internal fun CinemaPlayerControls(
                     ) {
                         Text(
                             text = rightTimestamp,
-                            style = MaterialTheme.nuvioTypeScale.labelSm.copy(
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
+                            style = MaterialTheme.nuvioTypeScale.labelSm,
                             color = Color.White.copy(alpha = 0.76f),
                         )
                     }
