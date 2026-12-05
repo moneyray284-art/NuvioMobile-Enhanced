@@ -476,6 +476,7 @@ internal fun CinemaPlayerControls(
                     Box(
                         modifier = Modifier
                             .height(28.dp)
+                            .widthIn(min = 56.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 onInteraction()
@@ -488,6 +489,8 @@ internal fun CinemaPlayerControls(
                             text = rightTimestamp,
                             style = MaterialTheme.nuvioTypeScale.labelSm,
                             color = Color.White.copy(alpha = 0.76f),
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
