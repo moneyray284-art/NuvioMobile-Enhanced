@@ -437,7 +437,7 @@ internal fun CinemaPlayerControls(
                         onInteraction()
                         onInfoOverlayOpen()
                     },
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 Row(
