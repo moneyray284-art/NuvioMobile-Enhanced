@@ -56,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -71,6 +72,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -395,6 +397,7 @@ internal fun CinemaPlayerControls(
         } else {
             formatPlaybackTime(playbackSnapshot.durationMs)
         }
+        val hasHours = playbackSnapshot.durationMs >= 3_600_000L
 
         if (showPlaybackControls && !infoOverlayVisible) {
             Box(
@@ -454,9 +457,20 @@ internal fun CinemaPlayerControls(
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Text(
+                            text = if (hasHours) "0:00:00" else "00:00",
+                            style = MaterialTheme.nuvioTypeScale.labelSm.copy(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.alpha(0f),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Text(
                             text = formatPlaybackTime(displayedPositionMs),
-                            style = MaterialTheme.nuvioTypeScale.labelSm,
+                            style = MaterialTheme.nuvioTypeScale.labelSm.copy(fontFeatureSettings = "tnum"),
                             color = Color.White.copy(alpha = 0.76f),
+                            modifier = Modifier.align(Alignment.CenterStart),
+                            textAlign = TextAlign.Start,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                     Box(modifier = Modifier.weight(1f).height(28.dp)) {
@@ -488,9 +502,18 @@ internal fun CinemaPlayerControls(
                         contentAlignment = Alignment.CenterEnd,
                     ) {
                         Text(
+                            text = if (hasHours) "-0:00:00" else "-00:00",
+                            style = MaterialTheme.nuvioTypeScale.labelSm.copy(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.alpha(0f),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Text(
                             text = rightTimestamp,
-                            style = MaterialTheme.nuvioTypeScale.labelSm,
+                            style = MaterialTheme.nuvioTypeScale.labelSm.copy(fontFeatureSettings = "tnum"),
                             color = Color.White.copy(alpha = 0.76f),
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                            textAlign = TextAlign.End,
                             maxLines = 1,
                             softWrap = false,
                         )
