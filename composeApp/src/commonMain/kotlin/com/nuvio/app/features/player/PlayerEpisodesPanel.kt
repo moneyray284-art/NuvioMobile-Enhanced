@@ -90,12 +90,14 @@ fun PlayerEpisodesPanel(
     onReloadEpisodeStreams: () -> Unit,
     onDismiss: () -> Unit,
     floating: Boolean = false,
+    cinemaDenseSurface: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     PlayerSidePanel(
         visible = visible,
         onDismiss = onDismiss,
         floating = floating,
+        cinemaDenseSurface = cinemaDenseSurface,
         modifier = modifier,
     ) {
         Column(

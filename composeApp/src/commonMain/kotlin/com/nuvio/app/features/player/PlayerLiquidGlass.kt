@@ -96,6 +96,18 @@ internal fun Modifier.playerLiquidGlass(
     return if (rim) glass.border(0.75.dp, PlayerGlassRim, shape) else glass
 }
 
+@Composable
+internal fun Modifier.cinemaDenseFrostedSurface(shape: Shape): Modifier =
+    playerLiquidGlass(
+        shape = shape,
+        blurRadius = 20.dp,
+        tint = Color(0xFF0B1018).copy(alpha = 0.86f),
+        fallback = Color(0xFF0B1018).copy(alpha = 0.86f),
+        backdropOpacity = 1f,
+        rim = false,
+        isControl = false,
+    )
+
 // Keep the captured frame identical to the real picture so the glass reads as transparent (no dimming).
 private val VideoFrameColorFilter: ColorFilter? = null
 

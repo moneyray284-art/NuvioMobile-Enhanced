@@ -74,6 +74,7 @@ internal fun PlayerSidePanel(
     width: Dp = 520.dp,
     modal: Boolean = true,
     floating: Boolean = false,
+    cinemaDenseSurface: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -144,14 +145,21 @@ internal fun PlayerSidePanel(
                         if (floating) Modifier.heightIn(max = popoverMaxHeight).fillMaxHeight()
                         else Modifier.fillMaxHeight(),
                     )
-                    .clip(shape)
-                    .ambientLiquidGlass(
-                        shape = shape,
-                        tint = if (floating) Color(0xD9101116) else tokens.colors.surfaceElevated.copy(alpha = tokens.colors.surfaceElevated.alpha * 0.72f),
-                        fallback = if (floating) Color(0xF2101116) else tokens.colors.surfaceElevated,
-                        blurRadius = if (floating) 20.dp else 28.dp,
-                        refractionHeight = if (floating) 8.dp else 10.dp,
-                        refractionAmount = if (floating) 12.dp else 18.dp,
+                    .then(
+                        if (cinemaDenseSurface) {
+                            Modifier.cinemaDenseFrostedSurface(shape)
+                        } else {
+                            Modifier
+                                .clip(shape)
+                                .ambientLiquidGlass(
+                                    shape = shape,
+                                    tint = if (floating) Color(0xD9101116) else tokens.colors.surfaceElevated.copy(alpha = tokens.colors.surfaceElevated.alpha * 0.72f),
+                                    fallback = if (floating) Color(0xF2101116) else tokens.colors.surfaceElevated,
+                                    blurRadius = if (floating) 20.dp else 28.dp,
+                                    refractionHeight = if (floating) 8.dp else 10.dp,
+                                    refractionAmount = if (floating) 12.dp else 18.dp,
+                                )
+                        },
                     )
                     .then(if (floating) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), shape) else Modifier)
                     .clickable(

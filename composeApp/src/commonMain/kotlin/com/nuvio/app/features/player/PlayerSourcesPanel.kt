@@ -35,6 +35,7 @@ fun PlayerSourcesPanel(
     onReload: () -> Unit,
     onDismiss: () -> Unit,
     floating: Boolean = false,
+    cinemaDenseSurface: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -54,6 +55,7 @@ fun PlayerSourcesPanel(
         visible = visible,
         onDismiss = onDismiss,
         floating = floating,
+        cinemaDenseSurface = cinemaDenseSurface,
         modifier = modifier,
     ) {
         Column(

@@ -81,6 +81,7 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 
@@ -434,36 +435,28 @@ internal fun PlayerControlActions(
                         ),
                     ) {
                         val shape = RoundedCornerShape(20.dp)
+                        val menuRowShape = RoundedCornerShape(12.dp)
+                        // Keep the menu surface dense and readable regardless of the control
+                        // glass toggle; that preference applies to HUD buttons, not this panel.
+                        val menuSurface = Modifier
+                            .shadow(16.dp, shape)
+                            .cinemaDenseFrostedSurface(shape)
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
                         Column(
                             modifier = Modifier
-                                .width(cinemaPopoverMaxWidth)
+                                .width(minOf(208.dp, cinemaPopoverMaxWidth))
                                 .heightIn(max = cinemaPopoverMaxHeight)
-                                .clip(shape)
-                                .playerLiquidGlass(
-                                    shape = shape,
-                                    tint = Color(0xE6141923),
-                                    fallback = Color(0xEB141923),
-                                    backdropOpacity = 0.18f,
-                                    isControl = false,
-                                )
-                                .border(0.75.dp, Color.White.copy(alpha = 0.14f), shape)
-                                .padding(16.dp),
+                                .then(menuSurface)
+                                .padding(6.dp),
                         ) {
-                            PlayerPanelHeader(title = "More") {
-                                PlayerDialogButton(
-                                    label = stringResource(Res.string.action_close),
-                                    onClick = {
-                                        expanded = false
-                                        onMoreMenuOpenChange(false)
-                                    },
-                                )
-                            }
                             LazyColumn(
                                 modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 items(cinemaMenuActions) { action ->
                                     Box {
                                         DropdownMenuItem(
+                                            modifier = Modifier.clip(menuRowShape),
                                             text = { Text(action.description, color = Color.White, maxLines = 1) },
                                             leadingIcon = {
                                                 when {
@@ -480,6 +473,14 @@ internal fun PlayerControlActions(
                                                         modifier = Modifier.size(18.dp),
                                                     )
                                                 }
+                                            },
+                                            trailingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
                                             },
                                             onClick = {
                                                 expanded = false

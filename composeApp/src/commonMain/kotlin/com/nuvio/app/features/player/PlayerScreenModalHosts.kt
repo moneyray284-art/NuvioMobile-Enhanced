@@ -202,6 +202,7 @@ internal fun PlayerScreenModalHosts(
         animeStatus = animeEnhancementStatus,
         onSettingsChanged = onVideoSettingsChanged,
         onDismiss = onVideoSettingsModalDismissed,
+        cinemaDenseSurface = playerSettings.playerLayoutMode == PlayerLayoutMode.CINEMA,
     )
 
     AnimeEnhancementPanel(
@@ -209,6 +210,7 @@ internal fun PlayerScreenModalHosts(
         settings = playerSettings,
         status = animeEnhancementStatus,
         onDismiss = onVideoSettingsModalDismissed,
+        cinemaDenseSurface = playerSettings.playerLayoutMode == PlayerLayoutMode.CINEMA,
     )
 
     PlayerSourcesPanel(
@@ -223,6 +225,7 @@ internal fun PlayerScreenModalHosts(
         onStreamSelected = onSourceStreamSelected,
         onReload = onReloadSources,
         onDismiss = onSourcesPanelDismissed,
+        cinemaDenseSurface = playerSettings.playerLayoutMode == PlayerLayoutMode.CINEMA,
     )
 
     PlayerLiveChannelsPanel(
@@ -267,6 +270,7 @@ internal fun PlayerScreenModalHosts(
             onBackToEpisodes = onBackToEpisodes,
             onReloadEpisodeStreams = onReloadEpisodeStreams,
             onDismiss = onEpisodesPanelDismissed,
+            cinemaDenseSurface = playerSettings.playerLayoutMode == PlayerLayoutMode.CINEMA,
         )
     }
 
