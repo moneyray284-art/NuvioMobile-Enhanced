@@ -68,6 +68,7 @@ internal fun PlaybackInfoModal(
     selectedQualityIsAuto: Boolean = false,
     onDismiss: () -> Unit,
     floating: Boolean = false,
+    cinemaDenseSurface: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val parsed = remember(mediaInfoJson) {
@@ -105,6 +106,7 @@ internal fun PlaybackInfoModal(
                 enter = slideInVertically(tween(300)) { it / 3 } + fadeIn(tween(300)),
                 exit = slideOutVertically(tween(250)) { it / 3 } + fadeOut(tween(250)),
             ) {
+                val panelShape = if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(24.dp)
                 Box(
                     modifier = Modifier
                         .then(
@@ -114,25 +116,32 @@ internal fun PlaybackInfoModal(
                                 .heightIn(max = popoverHeight)
                             else Modifier.widthIn(max = 520.dp).fillMaxWidth(0.9f).heightIn(max = 560.dp),
                         )
-                        .clip(if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(24.dp))
-                        .ambientLiquidGlass(
-                            shape = if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(24.dp),
-                            tint = if (floating) Color(0xD9101116) else Color(0xFF16161B).copy(alpha = 0.74f),
-                            fallback = if (floating) Color(0xF2101116) else Color(0xFF1E1E24),
-                            blurRadius = if (floating) 20.dp else 28.dp,
-                            refractionHeight = if (floating) 8.dp else 10.dp,
-                            refractionAmount = if (floating) 12.dp else 18.dp,
-                            fallbackBrush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xFF1E1E24),
-                                    Color(0xFF0F0F12),
-                                ),
-                            ),
+                        .then(
+                            if (cinemaDenseSurface) {
+                                Modifier.cinemaDenseFrostedSurface(panelShape)
+                            } else {
+                                Modifier
+                                    .clip(panelShape)
+                                    .ambientLiquidGlass(
+                                        shape = panelShape,
+                                        tint = if (floating) Color(0xD9101116) else Color(0xFF16161B).copy(alpha = 0.74f),
+                                        fallback = if (floating) Color(0xF2101116) else Color(0xFF1E1E24),
+                                        blurRadius = if (floating) 20.dp else 28.dp,
+                                        refractionHeight = if (floating) 8.dp else 10.dp,
+                                        refractionAmount = if (floating) 12.dp else 18.dp,
+                                        fallbackBrush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color(0xFF1E1E24),
+                                                Color(0xFF0F0F12),
+                                            ),
+                                        ),
+                                    )
+                            },
                         )
                         .border(
                             if (floating) 0.75.dp else 1.dp,
-                            Color.White.copy(alpha = if (floating) 0.14f else 0.12f),
-                            if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(24.dp),
+                            Color.White.copy(alpha = if (cinemaDenseSurface) 0.16f else if (floating) 0.14f else 0.12f),
+                            panelShape,
                         )
                         .clickable(
                             indication = null,

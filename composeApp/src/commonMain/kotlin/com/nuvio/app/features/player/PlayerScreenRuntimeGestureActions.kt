@@ -304,7 +304,10 @@ internal fun PlayerScreenRuntime.handleDoubleTapSeek(direction: PlayerSeekDirect
 }
 
 internal fun PlayerScreenRuntime.cycleResizeMode() {
-    val nextMode = resizeMode.next()
+    selectResizeMode(resizeMode.next())
+}
+
+internal fun PlayerScreenRuntime.selectResizeMode(nextMode: PlayerResizeMode) {
     resizeMode = nextMode
     lastSyncedSettingsResizeMode = nextMode
     PlayerSettingsRepository.setResizeMode(nextMode)

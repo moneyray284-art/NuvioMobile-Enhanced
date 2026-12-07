@@ -323,6 +323,7 @@ internal fun CinemaPlayerControls(
     showSkipButtons: Boolean,
     resizeMode: PlayerResizeMode,
     onResizeModeClick: () -> Unit,
+    onResizeModeSelected: (PlayerResizeMode) -> Unit = { onResizeModeClick() },
     onNextEpisodeClick: (() -> Unit)?,
     onSpeedClick: (() -> Unit)?,
     speedPickerVisible: Boolean,
@@ -384,10 +385,12 @@ internal fun CinemaPlayerControls(
             (50.dp + 48.dp - 28.dp - 9.dp).toPx()
         }
         val toolbarTopInset = playerToolbarTopInsets(metrics).asPaddingValues().calculateTopPadding()
+        val timelineBottomInset = playerTimelineBottomInsets(metrics).asPaddingValues().calculateBottomPadding()
         val cinemaPopoverMaxWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
-        val cinemaPopoverTopClearance = maxOf(safeTop, toolbarTopInset) + 52.dp
+        // Allow the overflow card to grow upward into the top time zone while staying clear of the seekbar.
+        val cinemaPopoverTopClearance = maxOf(safeTop, toolbarTopInset) + 8.dp
         val cinemaPopoverMaxHeight = (
-            maxHeight - cinemaPopoverTopClearance - safeBottom - 92.dp
+            maxHeight - cinemaPopoverTopClearance - maxOf(safeBottom, timelineBottomInset) - 100.dp
         ).coerceAtLeast(0.dp)
         val remainingPlaybackMs = (
             playbackSnapshot.durationMs.coerceAtLeast(0L) - displayedPositionMs.coerceAtLeast(0L)
@@ -574,6 +577,9 @@ internal fun CinemaPlayerControls(
                         nightModeEnabled = nightModeEnabled,
                         onNightModeClick = onNightModeClick,
                         onResizeModeClick = onResizeModeClick,
+                        onResizeModeSelected = onResizeModeSelected,
+                        speedAvailable = onSpeedClick != null,
+                        chapters = chapters,
                         onVideoSettingsClick = onVideoSettingsClick,
                         onOpenInExternalPlayer = onOpenInExternalPlayer,
                         onStreamInfoClick = onStreamInfoClick,

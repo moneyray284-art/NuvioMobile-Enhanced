@@ -30,6 +30,15 @@ internal object DebridApiJson {
     }
 }
 
+internal fun torboxUserStatsUrl(baseUrl: String): String =
+    "$baseUrl/v1/api/user/stats?${
+        queryString(
+            "general" to "true",
+            "bandwidth" to "true",
+            "bandwidth_grouping" to "day",
+        )
+    }"
+
 internal object TorboxApiClient {
     private const val BASE_URL = "https://api.torbox.app"
     // Keep each page bounded; season packs can contain large file arrays.
@@ -68,7 +77,7 @@ internal object TorboxApiClient {
     suspend fun fetchUserStats(apiKey: String): DebridApiResponse<TorboxEnvelopeDto<JsonElement>> =
         request(
             method = "GET",
-            url = "$BASE_URL/v1/api/user/stats?general=true&bandwidth=true&bandwidthGrouping=day",
+            url = torboxUserStatsUrl(BASE_URL),
             apiKey = apiKey,
         )
 

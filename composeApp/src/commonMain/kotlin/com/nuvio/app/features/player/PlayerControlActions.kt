@@ -1,22 +1,17 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -49,8 +44,6 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,7 +62,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,10 +72,6 @@ import com.nuvio.app.core.ui.nuvioTypeScale
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 
 internal fun playerOrientationToggleIcon(isPortraitPlayback: Boolean): ImageVector =
     if (isPortraitPlayback) Icons.Rounded.StayCurrentLandscape else Icons.Rounded.StayCurrentPortrait
@@ -206,6 +194,9 @@ internal fun PlayerControlActions(
     nightModeEnabled: Boolean = false,
     onNightModeClick: (() -> Unit)? = null,
     onResizeModeClick: () -> Unit,
+    onResizeModeSelected: (PlayerResizeMode) -> Unit = { onResizeModeClick() },
+    speedAvailable: Boolean = true,
+    chapters: List<PlayerChapter> = emptyList(),
     onVideoSettingsClick: (() -> Unit)?,
     onOpenInExternalPlayer: (() -> Unit)?,
     onStreamInfoClick: () -> Unit,
@@ -340,7 +331,6 @@ internal fun PlayerControlActions(
             )
         }
     }
-    val cinemaMoreMenuLift = 84.dp - metrics.sliderBottomOffset / 2
     val playerSettings by PlayerSettingsRepository.uiState.collectAsState()
     val toolbarLayout = playerSettings.toolbarLayout
     val primaryActions = toolbarLayout.visibleButtons.mapNotNull(availableActions::get)
@@ -348,34 +338,103 @@ internal fun PlayerControlActions(
     val hasOverflow = overflowActions.isNotEmpty()
     val scrollState = rememberScrollState()
     var expanded by remember(hasOverflow) { mutableStateOf(false) }
-    val cinemaMenuActions = buildList {
-        addAll(overflowActions)
-        onPictureInPictureClick?.let {
-            add(PlayerControlAction(stringResource(Res.string.compose_player_picture_in_picture), it, icon = Icons.Rounded.PictureInPictureAlt))
-        }
-        onOrientationToggleClick?.let {
-            add(PlayerControlAction(stringResource(playerOrientationToggleLabel(isPortraitPlayback)), it, icon = playerOrientationToggleIcon(isPortraitPlayback)))
-        }
-        onCastClick?.let {
-            add(PlayerControlAction(stringResource(Res.string.player_cast), it, icon = if (isCasting) Icons.Rounded.CastConnected else Icons.Rounded.Cast))
-        }
-        onDiscTitlesClick?.let {
-            add(PlayerControlAction(stringResource(Res.string.player_disc_titles), it, icon = Icons.Rounded.Album))
-        }
-        onPartyClick?.let {
-            add(PlayerControlAction(stringResource(Res.string.party_title), it, icon = Icons.Rounded.Groups, tint = if (partyActive) MaterialTheme.colorScheme.primary else Color.White))
-        }
-        onContentAdvisoryClick?.let {
-            add(PlayerControlAction(stringResource(Res.string.player_content_advisory), it, icon = Icons.Rounded.Info))
-        }
-        onCinemaInfoClick?.let {
-            add(PlayerControlAction(stringResource(Res.string.player_cast_episode_info), it, icon = Icons.Rounded.Info))
-        }
-    }
     if (cinemaLayout) {
+        val overflowSet = toolbarLayout.overflowButtons.toSet()
+        val showZoomBar = PlayerToolbarButton.RESIZE in overflowSet
+        val showSpeedInDock = PlayerToolbarButton.SPEED in overflowSet && speedAvailable
+        val showNightInDock = PlayerToolbarButton.NIGHT_MODE in overflowSet && onNightModeClick != null
+        val qualityTitle = stringResource(Res.string.player_toolbar_button_quality)
+        val rateTitle = stringResource(Res.string.user_rating_action_rate)
+        val cinemaRows = buildList {
+            cinemaListOverflowButtons(toolbarLayout.overflowButtons).forEach { button ->
+                val action = availableActions[button] ?: return@forEach
+                val title = when (button) {
+                    PlayerToolbarButton.QUALITY -> qualityTitle
+                    PlayerToolbarButton.RATE -> rateTitle
+                    else -> action.description
+                }
+                val subtitle = when (button) {
+                    PlayerToolbarButton.CHAPTERS -> cinemaChapterSubtitle(chapters, displayedPositionMs)
+                    PlayerToolbarButton.PLAYBACK_INFO -> cinemaPlaybackInfoSubtitle(playbackSnapshot)
+                    PlayerToolbarButton.QUALITY -> qualityLabel?.takeIf {
+                        it.isNotBlank() && !it.equals(qualityTitle, ignoreCase = true)
+                    }
+                    PlayerToolbarButton.RATE -> userRating?.let { "$it / 10" }
+                    else -> null
+                }
+                add(
+                    CinemaMoreMenuRow(
+                        title = title,
+                        subtitle = subtitle,
+                        icon = action.icon,
+                        painter = action.painter,
+                        tint = action.tint,
+                        showChevron = button.opensCinemaSubPanel(),
+                        onClick = action.onClick,
+                    ),
+                )
+            }
+            onDiscTitlesClick?.let {
+                add(
+                    CinemaMoreMenuRow(
+                        title = stringResource(Res.string.player_disc_titles),
+                        subtitle = playbackSnapshot.discTitles.takeIf { titles -> titles.size > 1 }?.let { titles ->
+                            "${titles.size}"
+                        },
+                        icon = Icons.Rounded.Album,
+                        showChevron = true,
+                        onClick = it,
+                    ),
+                )
+            }
+            onPartyClick?.let {
+                add(
+                    CinemaMoreMenuRow(
+                        title = stringResource(Res.string.party_title),
+                        icon = Icons.Rounded.Groups,
+                        tint = if (partyActive) MaterialTheme.colorScheme.primary else Color.White,
+                        showChevron = true,
+                        onClick = it,
+                    ),
+                )
+            }
+            onContentAdvisoryClick?.let {
+                add(
+                    CinemaMoreMenuRow(
+                        title = stringResource(Res.string.player_content_advisory),
+                        icon = Icons.Rounded.Info,
+                        showChevron = true,
+                        onClick = it,
+                    ),
+                )
+            }
+            onCinemaInfoClick?.let {
+                add(
+                    CinemaMoreMenuRow(
+                        title = stringResource(Res.string.player_cast_episode_info),
+                        icon = Icons.Rounded.Info,
+                        showChevron = true,
+                        onClick = it,
+                    ),
+                )
+            }
+        }
+        val hasCinemaUtility = showSpeedInDock ||
+            showNightInDock ||
+            onOrientationToggleClick != null ||
+            onPictureInPictureClick != null ||
+            onCastClick != null
+        val hasCinemaMenuContent = showZoomBar || cinemaRows.isNotEmpty() || hasCinemaUtility
+
         LaunchedEffect(cinemaPopoverDismissTick) {
             expanded = false
             onMoreMenuOpenChange(false)
+        }
+        LaunchedEffect(hasCinemaMenuContent) {
+            if (!hasCinemaMenuContent && expanded) {
+                expanded = false
+                onMoreMenuOpenChange(false)
+            }
         }
         Row(
             modifier = modifier.fillMaxWidth(),
@@ -404,98 +463,43 @@ internal fun PlayerControlActions(
                     }
                 }
             }
-            Box {
-                PlayerAction(
-                    description = stringResource(Res.string.compose_player_more_actions),
-                    onClick = {
-                        expanded = !expanded
-                        onMoreMenuOpenChange(expanded)
-                        onInteraction()
-                    },
-                    icon = Icons.Rounded.MoreVert,
-                    circularGlass = true,
-                )
-                if (expanded) {
-                    Popup(
-                        alignment = Alignment.BottomEnd,
-                        offset = IntOffset(
-                            x = 0,
-                            y = with(androidx.compose.ui.platform.LocalDensity.current) {
-                                (-cinemaMoreMenuLift).roundToPx()
-                            },
-                        ),
-                        onDismissRequest = {
+            if (hasCinemaMenuContent) {
+                Box {
+                    PlayerAction(
+                        description = stringResource(Res.string.compose_player_more_actions),
+                        onClick = {
+                            expanded = !expanded
+                            onMoreMenuOpenChange(expanded)
+                            onInteraction()
+                        },
+                        icon = Icons.Rounded.MoreVert,
+                        circularGlass = true,
+                    )
+                    CinemaMoreMenuPopup(
+                        expanded = expanded,
+                        showZoomBar = showZoomBar,
+                        resizeMode = resizeMode,
+                        onResizeModeSelected = onResizeModeSelected,
+                        rows = cinemaRows,
+                        showSpeedInDock = showSpeedInDock,
+                        playbackSpeed = playbackSnapshot.playbackSpeed,
+                        onSpeedSelected = onSpeedSelected,
+                        showNightInDock = showNightInDock,
+                        nightModeEnabled = nightModeEnabled,
+                        onNightModeClick = onNightModeClick,
+                        onOrientationToggleClick = onOrientationToggleClick,
+                        isPortraitPlayback = isPortraitPlayback,
+                        onPictureInPictureClick = onPictureInPictureClick,
+                        onCastClick = onCastClick,
+                        isCasting = isCasting,
+                        maxWidth = cinemaPopoverMaxWidth,
+                        maxHeight = cinemaPopoverMaxHeight,
+                        onInteraction = onInteraction,
+                        onDismiss = {
                             expanded = false
                             onMoreMenuOpenChange(false)
                         },
-                        properties = PopupProperties(
-                            focusable = true,
-                            dismissOnBackPress = true,
-                            dismissOnClickOutside = true,
-                        ),
-                    ) {
-                        val shape = RoundedCornerShape(20.dp)
-                        val menuRowShape = RoundedCornerShape(12.dp)
-                        // Keep the menu surface dense and readable regardless of the control
-                        // glass toggle; that preference applies to HUD buttons, not this panel.
-                        val menuSurface = Modifier
-                            .shadow(16.dp, shape)
-                            .cinemaDenseFrostedSurface(shape)
-                            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
-                        Column(
-                            modifier = Modifier
-                                .width(minOf(208.dp, cinemaPopoverMaxWidth))
-                                .heightIn(max = cinemaPopoverMaxHeight)
-                                .then(menuSurface)
-                                .padding(6.dp),
-                        ) {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                items(cinemaMenuActions) { action ->
-                                    Box {
-                                        DropdownMenuItem(
-                                            modifier = Modifier.clip(menuRowShape),
-                                            text = { Text(action.description, color = Color.White, maxLines = 1) },
-                                            leadingIcon = {
-                                                when {
-                                                    action.painter != null -> Icon(
-                                                        action.painter,
-                                                        contentDescription = null,
-                                                        tint = action.tint,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                    action.icon != null -> Icon(
-                                                        action.icon,
-                                                        contentDescription = null,
-                                                        tint = action.tint,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                }
-                                            },
-                                            trailingIcon = {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                            },
-                                            onClick = {
-                                                expanded = false
-                                                onMoreMenuOpenChange(false)
-                                                onInteraction()
-                                                action.onClick()
-                                            },
-                                            colors = MenuDefaults.itemColors(textColor = Color.White, leadingIconColor = Color.White),
-                                        )
-                                        action.popup?.invoke()
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -634,6 +638,9 @@ internal fun playerControlActions(
     onNextEpisodeClick: (() -> Unit)?,
     onSpeedClick: () -> Unit,
     onResizeModeClick: () -> Unit,
+    onResizeModeSelected: (PlayerResizeMode) -> Unit = { onResizeModeClick() },
+    speedAvailable: Boolean = true,
+    chapters: List<PlayerChapter> = emptyList(),
     onVideoSettingsClick: (() -> Unit)?,
     onOpenInExternalPlayer: (() -> Unit)?,
     onStreamInfoClick: () -> Unit,

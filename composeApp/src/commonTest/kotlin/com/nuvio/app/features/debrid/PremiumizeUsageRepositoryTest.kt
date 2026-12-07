@@ -4,8 +4,133 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Instant
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 
 class PremiumizeUsageRepositoryTest {
+
+    private fun testStore(
+        dailyStorage: String? = null,
+        nowMs: () -> Long,
+        timeZone: TimeZone = TimeZone.UTC,
+        fetchAccountInfo: suspend (String) -> DebridApiResponse<PremiumizeAccountInfoDto> = {
+            DebridApiResponse(
+                status = 200,
+                body = PremiumizeAccountInfoDto(
+                    status = "success",
+                    customerId = "12345",
+                    premiumUntil = (nowMs() / 1000L) + 10L * 86_400L,
+                    limitUsed = 0.25,
+                    boosterPoints = 50,
+                ),
+                rawBody = "",
+            )
+        },
+    ): Pair<PremiumizeUsageStore, MutableMap<String, String>> {
+        val saved = mutableMapOf<String, String>()
+        if (dailyStorage != null) {
+            saved["daily"] = dailyStorage
+        }
+        val store = PremiumizeUsageStore(
+            loadDailyBytes = { saved["daily"] },
+            saveDailyBytes = { saved["daily"] = it },
+            fetchAccountInfo = fetchAccountInfo,
+            nowMs = nowMs,
+            timeZone = { timeZone },
+        )
+        return store to saved
+    }
+
+    @Test
+    fun `calendar month usage keys start on the first and include today`() {
+        assertEquals(
+            listOf("2026-03-03", "2026-03-02", "2026-03-01"),
+            premiumizeCalendarMonthUsageKeys(LocalDate(2026, 3, 3)),
+        )
+    }
+
+    @Test
+    fun `calendar month usage keys on the first exclude previous month`() {
+        assertEquals(
+            listOf("2026-03-01"),
+            premiumizeCalendarMonthUsageKeys(LocalDate(2026, 3, 1)),
+        )
+    }
+
+    @Test
+    fun `calendar month usage keys handle 31-day months and leap years`() {
+        val marchKeys = premiumizeCalendarMonthUsageKeys(LocalDate(2026, 3, 31))
+        assertEquals(31, marchKeys.size)
+        assertEquals("2026-03-31", marchKeys.first())
+        assertEquals("2026-03-01", marchKeys.last())
+
+        val nonLeapFeb = premiumizeCalendarMonthUsageKeys(LocalDate(2026, 2, 28))
+        assertEquals(28, nonLeapFeb.size)
+        assertEquals("2026-02-01", nonLeapFeb.last())
+
+        val leapFeb = premiumizeCalendarMonthUsageKeys(LocalDate(2024, 2, 29))
+        assertEquals(29, leapFeb.size)
+        assertEquals("2024-02-01", leapFeb.last())
+    }
+
+    @Test
+    fun `store excludes previous month stored history and uses local timezone`() = runTest {
+        // 2026-03-02T01:00:00Z is 2026-03-01 20:00 in America/New_York (UTC-5)
+        var currentNowMs = Instant.parse("2026-03-02T01:00:00Z").toEpochMilliseconds()
+        val (store, _) = testStore(
+            dailyStorage = """{"2026-02-28":900,"2026-03-01":300,"2026-03-02":500}""",
+            nowMs = { currentNowMs },
+            timeZone = TimeZone.of("America/New_York"),
+        )
+
+        store.ensureLoaded()
+        assertEquals(300L, store.uiState.value.todayDownloadedBytes)
+        assertEquals(300L, store.uiState.value.monthlyDownloadedBytes)
+
+        // Advance into local 2026-03-02 (2026-03-02T12:00:00Z) and record playback
+        currentNowMs = Instant.parse("2026-03-02T12:00:00Z").toEpochMilliseconds()
+        store.recordStreamedBytes(150L)
+
+        assertEquals(650L, store.uiState.value.todayDownloadedBytes)
+        assertEquals(950L, store.uiState.value.monthlyDownloadedBytes)
+    }
+
+    @Test
+    fun `store updates today and monthly totals across midnight even when refresh is throttled`() = runTest {
+        var currentNowMs = Instant.parse("2026-03-31T23:59:45Z").toEpochMilliseconds()
+        var fetchCount = 0
+        val (store, _) = testStore(
+            dailyStorage = """{"2026-03-01":100,"2026-03-31":250}""",
+            nowMs = { currentNowMs },
+            timeZone = TimeZone.UTC,
+            fetchAccountInfo = {
+                fetchCount += 1
+                DebridApiResponse(
+                    status = 200,
+                    body = PremiumizeAccountInfoDto(status = "success", customerId = "123", limitUsed = 0.1),
+                    rawBody = "",
+                )
+            },
+        )
+
+        store.refresh("pm-key")
+        assertEquals(1, fetchCount)
+        assertEquals(250L, store.uiState.value.todayDownloadedBytes)
+        assertEquals(350L, store.uiState.value.monthlyDownloadedBytes)
+
+        // 30 seconds later, local date rolled over to 2026-04-01 (still within 60s throttle)
+        currentNowMs = Instant.parse("2026-04-01T00:00:15Z").toEpochMilliseconds()
+        store.ensureLoaded()
+        assertEquals(0L, store.uiState.value.todayDownloadedBytes)
+        assertEquals(0L, store.uiState.value.monthlyDownloadedBytes)
+
+        store.refresh("pm-key")
+        assertEquals(1, fetchCount)
+        assertEquals(0L, store.uiState.value.todayDownloadedBytes)
+        assertEquals(0L, store.uiState.value.monthlyDownloadedBytes)
+    }
 
     @Test
     fun `default ui state is initial empty state`() {

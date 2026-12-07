@@ -57,6 +57,7 @@ internal fun PlayerQualityPanel(
     onQualitySelected: (String?) -> Unit,
     onDismiss: () -> Unit,
     floating: Boolean = false,
+    cinemaDenseSurface: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -91,6 +92,7 @@ internal fun PlayerQualityPanel(
                 exit = slideOutVertically(tween(NuvioTokens.Motion.sheetExitMillis)) { it / 3 } +
                     fadeOut(tween(NuvioTokens.Motion.sheetExitMillis)),
             ) {
+                val panelShape = if (floating) RoundedCornerShape(20.dp) else tokens.shapes.playerPanel
                 Box(
                     modifier = Modifier
                         .then(
@@ -103,19 +105,26 @@ internal fun PlayerQualityPanel(
                                 .fillMaxWidth(0.92f)
                                 .heightIn(max = tokens.components.dialogMaxWidth),
                         )
-                        .clip(if (floating) RoundedCornerShape(20.dp) else tokens.shapes.playerPanel)
-                        .ambientLiquidGlass(
-                            shape = if (floating) RoundedCornerShape(20.dp) else tokens.shapes.playerPanel,
-                            tint = if (floating) Color(0xD9101116) else tokens.colors.surfaceSheet.copy(alpha = tokens.colors.surfaceSheet.alpha * 0.72f),
-                            fallback = if (floating) Color(0xF2101116) else tokens.colors.surfaceSheet,
-                            blurRadius = if (floating) 20.dp else 28.dp,
-                            refractionHeight = if (floating) 8.dp else 10.dp,
-                            refractionAmount = if (floating) 12.dp else 18.dp,
+                        .then(
+                            if (cinemaDenseSurface) {
+                                Modifier.cinemaDenseFrostedSurface(panelShape)
+                            } else {
+                                Modifier
+                                    .clip(panelShape)
+                                    .ambientLiquidGlass(
+                                        shape = panelShape,
+                                        tint = if (floating) Color(0xD9101116) else tokens.colors.surfaceSheet.copy(alpha = tokens.colors.surfaceSheet.alpha * 0.72f),
+                                        fallback = if (floating) Color(0xF2101116) else tokens.colors.surfaceSheet,
+                                        blurRadius = if (floating) 20.dp else 28.dp,
+                                        refractionHeight = if (floating) 8.dp else 10.dp,
+                                        refractionAmount = if (floating) 12.dp else 18.dp,
+                                    )
+                            },
                         )
                         .border(
-                            if (floating) 0.75.dp else tokens.borders.thin,
-                            if (floating) Color.White.copy(alpha = 0.14f) else tokens.colors.borderDefault,
-                            if (floating) RoundedCornerShape(20.dp) else tokens.shapes.playerPanel,
+                            if (floating || cinemaDenseSurface) 0.75.dp else tokens.borders.thin,
+                            if (floating || cinemaDenseSurface) Color.White.copy(alpha = 0.16f) else tokens.colors.borderDefault,
+                            panelShape,
                         )
                         .clickable(
                             indication = null,

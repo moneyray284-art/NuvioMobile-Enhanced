@@ -833,6 +833,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             skipForwardSeconds = playerSettingsUiState.skipForwardSeconds,
             showSkipButtons = playerSettingsUiState.showSkipButtons,
             onResizeModeClick = { cycleResizeMode() },
+            onResizeModeSelected = { selectResizeMode(it) },
             onSpeedClick = if (!isLiveTvPlayback) {
                 {
                     showSpeedPanel = !showSpeedPanel

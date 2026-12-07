@@ -1,30 +1,18 @@
 package com.nuvio.app.features.debrid
 
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.datetime.DatePeriod
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.minus
-import kotlinx.datetime.toLocalDateTime
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-
-private const val DAY_MS = 24L * 60L * 60L * 1000L
-private const val USAGE_WINDOW_DAYS = 30
-private const val USAGE_STORAGE_DAYS = 60
-private const val MIN_REFRESH_INTERVAL_MS = 60_000L
 
 internal data class PremiumizeUsageUiState(
     val isLoading: Boolean = false,
@@ -44,7 +32,13 @@ internal data class PremiumizeUsageUiState(
     val errorMessage: String? = null,
 )
 
-internal object PremiumizeUsageRepository {
+internal class PremiumizeUsageStore(
+    private val loadDailyBytes: () -> String?,
+    private val saveDailyBytes: (String) -> Unit,
+    private val fetchAccountInfo: suspend (String) -> DebridApiResponse<PremiumizeAccountInfoDto>,
+    private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val timeZone: () -> TimeZone = { TimeZone.currentSystemDefault() },
+) {
     private val _uiState = MutableStateFlow(PremiumizeUsageUiState())
     val uiState: StateFlow<PremiumizeUsageUiState> = _uiState.asStateFlow()
 
@@ -65,17 +59,18 @@ internal object PremiumizeUsageRepository {
     private var lastRefreshAtMs = 0L
     private var lastRefreshApiKey: String? = null
     private var remoteLoaded = false
+    private var lastPublishedDateKey: String? = null
 
     fun ensureLoaded() {
-        if (hasLoadedLocal) return
-        val stored = runCatching {
-            decodeDailyBytes(DebridSettingsStorage.loadPremiumizeUsageDailyBytes())
-        }.getOrDefault(emptyMap())
-        val merged = stored.toMutableMap()
-        dailyBytes.forEach { (dateKey, bytes) ->
-            merged[dateKey] = maxOf(merged[dateKey] ?: 0L, bytes)
+        if (hasLoadedLocal) {
+            val todayKey = localDateForEpochMs(nowMs(), timeZone()).toString()
+            if (lastPublishedDateKey != todayKey) {
+                publish()
+            }
+            return
         }
-        dailyBytes = merged
+        val stored = runCatching { decodeDailyBytes(loadDailyBytes()) }.getOrDefault(emptyMap())
+        dailyBytes = mergeMonotonicDailyBytes(stored, dailyBytes)
         hasLoadedLocal = true
         publish()
     }
@@ -95,6 +90,7 @@ internal object PremiumizeUsageRepository {
         lastRefreshAtMs = 0L
         lastRefreshApiKey = null
         remoteLoaded = false
+        lastPublishedDateKey = null
         _uiState.value = PremiumizeUsageUiState()
         ensureLoaded()
     }
@@ -124,7 +120,14 @@ internal object PremiumizeUsageRepository {
             }
 
             val startedAtMs = nowMs()
-            if (!force && remoteLoaded && startedAtMs - lastRefreshAtMs in 0L until MIN_REFRESH_INTERVAL_MS) return
+            if (!force && remoteLoaded && startedAtMs - lastRefreshAtMs in 0L until DEBRID_USAGE_MIN_REFRESH_INTERVAL_MS) {
+                stateMutex.withLock {
+                    if (lastPublishedDateKey != localDateForEpochMs(startedAtMs, timeZone()).toString()) {
+                        publish()
+                    }
+                }
+                return
+            }
             lastRefreshAtMs = startedAtMs
             stateMutex.withLock {
                 _uiState.value = _uiState.value.copy(isLoading = true, loadFailed = false, errorMessage = null)
@@ -132,9 +135,11 @@ internal object PremiumizeUsageRepository {
 
             var requestError: Throwable? = null
             val response = try {
-                PremiumizeApiClient.accountInfo(normalizedApiKey)
+                fetchAccountInfo(normalizedApiKey)
             } catch (cancelled: CancellationException) {
-                stateMutex.withLock { publish(loading = false) }
+                withContext(NonCancellable) {
+                    stateMutex.withLock { publish(loading = false) }
+                }
                 throw cancelled
             } catch (error: Exception) {
                 requestError = error
@@ -166,29 +171,28 @@ internal object PremiumizeUsageRepository {
 
     suspend fun recordStreamedBytes(bytes: Long) {
         if (bytes <= 0L) return
-        val nowMs = nowMs()
+        val timestampMs = nowMs()
+        val zone = timeZone()
         stateMutex.withLock {
-            val stored = runCatching {
-                decodeDailyBytes(DebridSettingsStorage.loadPremiumizeUsageDailyBytes())
-            }.getOrDefault(emptyMap())
-            val next = stored.toMutableMap()
-            dailyBytes.forEach { (dateKey, value) ->
-                next[dateKey] = maxOf(next[dateKey] ?: 0L, value)
-            }
-            val dateKey = localDate(nowMs).toString()
+            val stored = runCatching { decodeDailyBytes(loadDailyBytes()) }.getOrDefault(emptyMap())
+            val next = mergeMonotonicDailyBytes(stored, dailyBytes)
+            val dateKey = localDateForEpochMs(timestampMs, zone).toString()
             next[dateKey] = (next[dateKey] ?: 0L).safeAdd(bytes)
-            dailyBytes = pruneDailyBytes(next, nowMs)
+            dailyBytes = pruneDailyBytes(next, timestampMs, zone)
             hasLoadedLocal = true
-            runCatching {
-                DebridSettingsStorage.savePremiumizeUsageDailyBytes(encodeDailyBytes(dailyBytes))
-            }
+            runCatching { saveDailyBytes(encodeDailyBytes(dailyBytes)) }
             publish()
         }
     }
 
+    suspend fun refreshUsageWindow() {
+        ensureLoaded()
+        stateMutex.withLock { publish() }
+    }
+
     private fun parseAccount(data: PremiumizeAccountInfoDto): Boolean {
         val premiumUntilSeconds = data.premiumUntil
-        val now = Clock.System.now()
+        val now = Instant.fromEpochMilliseconds(nowMs())
         val expiryInstant = premiumUntilSeconds?.let { seconds ->
             runCatching { Instant.fromEpochSeconds(seconds) }.getOrNull()
         }
@@ -219,14 +223,17 @@ internal object PremiumizeUsageRepository {
         failed: Boolean = _uiState.value.loadFailed,
         error: String? = _uiState.value.errorMessage,
     ) {
-        val nowMs = nowMs()
-        val keys = rollingUsageKeys(nowMs)
-        val todayKey = keys.first()
+        val timestampMs = nowMs()
+        val today = localDateForEpochMs(timestampMs, timeZone())
+        val todayKey = today.toString()
+        lastPublishedDateKey = todayKey
 
         val localToday = dailyBytes[todayKey] ?: 0L
-        val localMonthly = keys.sumOf { dailyBytes[it] ?: 0L }
+        val localMonthly = premiumizeCalendarMonthUsageKeys(today).fold(0L) { total, dateKey ->
+            total.safeAdd(dailyBytes[dateKey] ?: 0L)
+        }
 
-        val computedDaysLeft = premiumUntilEpochMs?.let { daysLeftFrom(it, nowMs) }
+        val computedDaysLeft = premiumUntilEpochMs?.let { daysLeftFrom(it, timestampMs) }
 
         _uiState.value = PremiumizeUsageUiState(
             isLoading = loading,
@@ -246,64 +253,27 @@ internal object PremiumizeUsageRepository {
             errorMessage = error,
         )
     }
-
-    private fun rollingUsageKeys(nowMs: Long): List<String> {
-        val today = localDate(nowMs)
-        return (0 until USAGE_WINDOW_DAYS).map { offset ->
-            today.minus(DatePeriod(days = offset)).toString()
-        }
-    }
-
-    private fun pruneDailyBytes(values: Map<String, Long>, nowMs: Long): Map<String, Long> {
-        val today = localDate(nowMs)
-        val oldestKey = today.minus(DatePeriod(days = USAGE_STORAGE_DAYS)).toString()
-        return values.filterKeys { it in oldestKey..today.toString() }
-    }
-
-    private fun decodeDailyBytes(raw: String?): Map<String, Long> {
-        if (raw.isNullOrBlank()) return emptyMap()
-        val root = runCatching { DebridApiJson.json.parseToJsonElement(raw) }
-            .getOrNull() as? JsonObject
-            ?: return emptyMap()
-        return root.mapNotNull { (dateKey, value) ->
-            if (!IsoDateRegex.matches(dateKey)) return@mapNotNull null
-            val bytes = (value as? JsonPrimitive)?.longValueOrNull() ?: return@mapNotNull null
-            dateKey to bytes
-        }.toMap()
-    }
-
-    private fun encodeDailyBytes(values: Map<String, Long>): String =
-        buildJsonObject {
-            values.entries.sortedBy { it.key }.forEach { (dateKey, bytes) -> put(dateKey, bytes) }
-        }.toString()
-
-    private fun daysLeftFrom(expiryMs: Long, nowMs: Long): Long {
-        val remaining = expiryMs - nowMs
-        if (remaining <= 0L) return 0L
-        return ceil(remaining.toDouble() / DAY_MS.toDouble()).toLong()
-    }
-
-    private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
-
-    suspend fun refreshUsageWindow() {
-        ensureLoaded()
-        stateMutex.withLock { publish() }
-    }
 }
 
-private val IsoDateRegex = Regex("""^\d{4}-\d{2}-\d{2}$""")
+internal object PremiumizeUsageRepository {
+    private val store = PremiumizeUsageStore(
+        loadDailyBytes = DebridSettingsStorage::loadPremiumizeUsageDailyBytes,
+        saveDailyBytes = DebridSettingsStorage::savePremiumizeUsageDailyBytes,
+        fetchAccountInfo = PremiumizeApiClient::accountInfo,
+    )
 
-private fun localDate(epochMs: Long): LocalDate =
-    Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(TimeZone.currentSystemDefault()).date
+    val uiState: StateFlow<PremiumizeUsageUiState> = store.uiState
 
-private fun JsonElement?.longValueOrNull(): Long? {
-    val raw = (this as? JsonPrimitive)?.content?.trim() ?: return null
-    val number = raw.toDoubleOrNull() ?: return null
-    if (!number.isFinite() || number < 0.0) return null
-    return number.toLong()
+    fun ensureLoaded() = store.ensureLoaded()
+
+    fun onProfileChanged() = store.onProfileChanged()
+
+    suspend fun refresh(apiKey: String, force: Boolean = false) = store.refresh(apiKey, force)
+
+    suspend fun recordStreamedBytes(bytes: Long) = store.recordStreamedBytes(bytes)
+
+    suspend fun refreshUsageWindow() = store.refreshUsageWindow()
 }
 
-private fun Long.safeAdd(delta: Long): Long {
-    if (delta <= 0L) return this
-    return if (Long.MAX_VALUE - this < delta) Long.MAX_VALUE else this + delta
-}
+internal fun premiumizeCalendarMonthUsageKeys(today: LocalDate): List<String> =
+    calendarMonthUsageKeys(today)

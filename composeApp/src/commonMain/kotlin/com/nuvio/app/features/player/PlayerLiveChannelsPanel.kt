@@ -93,6 +93,7 @@ fun PlayerLiveChannelsPanel(
     currentStreamUrl: String?,
     onChannelSelected: (LiveTvChannel) -> Unit,
     onDismiss: () -> Unit,
+    cinemaDenseSurface: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     LiveTvRepository.ensureLoaded()
@@ -187,21 +188,33 @@ fun PlayerLiveChannelsPanel(
                 enter = slideInVertically(tween(300)) { it / 3 } + fadeIn(tween(300)),
                 exit = slideOutVertically(tween(250)) { it / 3 } + fadeOut(tween(250)),
             ) {
+                val panelShape = RoundedCornerShape(24.dp)
                 Box(
                     modifier = Modifier
                         .widthIn(max = 520.dp)
                         .fillMaxWidth(0.92f)
                         .heightIn(max = 640.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .ambientLiquidGlass(
-                            shape = RoundedCornerShape(24.dp),
-                            tint = colorScheme.surface.copy(alpha = colorScheme.surface.alpha * 0.74f),
-                            fallback = colorScheme.surface,
-                            blurRadius = 28.dp,
-                            refractionHeight = 10.dp,
-                            refractionAmount = 18.dp,
+                        .then(
+                            if (cinemaDenseSurface) {
+                                Modifier.cinemaDenseFrostedSurface(panelShape)
+                            } else {
+                                Modifier
+                                    .clip(panelShape)
+                                    .ambientLiquidGlass(
+                                        shape = panelShape,
+                                        tint = colorScheme.surface.copy(alpha = colorScheme.surface.alpha * 0.74f),
+                                        fallback = colorScheme.surface,
+                                        blurRadius = 28.dp,
+                                        refractionHeight = 10.dp,
+                                        refractionAmount = 18.dp,
+                                    )
+                            },
                         )
-                        .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.8f), RoundedCornerShape(24.dp))
+                        .border(
+                            1.dp,
+                            if (cinemaDenseSurface) Color.White.copy(alpha = 0.16f) else colorScheme.outlineVariant.copy(alpha = 0.8f),
+                            panelShape,
+                        )
                         .clickable(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },

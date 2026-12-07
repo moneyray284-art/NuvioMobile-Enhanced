@@ -234,6 +234,7 @@ internal fun PlayerScreenModalHosts(
         currentStreamUrl = liveTvChannels.firstOrNull { it.id == activeLiveChannelId }?.streamUrl,
         onChannelSelected = onLiveChannelSelected,
         onDismiss = onLiveChannelsPanelDismissed,
+        cinemaDenseSurface = playerSettings.playerLayoutMode == PlayerLayoutMode.CINEMA,
     )
 
     PlayerQualityPanel(
@@ -243,6 +244,7 @@ internal fun PlayerScreenModalHosts(
         currentResolutionLabel = currentQualityLabel,
         onQualitySelected = onPlayerQualitySelected,
         onDismiss = onQualityPanelDismissed,
+        cinemaDenseSurface = playerSettings.playerLayoutMode == PlayerLayoutMode.CINEMA,
     )
 
     if (isSeries) {
@@ -303,6 +305,7 @@ internal fun PlayerScreenModalHosts(
         selectedQualityVariant = selectedQualityVariant,
         selectedQualityIsAuto = selectedQualityIsAuto,
         onDismiss = onStreamInfoModalDismissed,
+        cinemaDenseSurface = playerSettings.playerLayoutMode == PlayerLayoutMode.CINEMA,
     )
 }
 

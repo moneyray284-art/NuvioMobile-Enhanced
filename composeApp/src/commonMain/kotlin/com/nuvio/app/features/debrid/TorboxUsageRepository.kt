@@ -1,9 +1,9 @@
 package com.nuvio.app.features.debrid
 
-import kotlin.math.ceil
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,11 +11,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
-import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -24,10 +24,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 private const val DECIMAL_TB_BYTES = 1_000_000_000_000L
-private const val DAY_MS = 24L * 60L * 60L * 1000L
-private const val USAGE_WINDOW_DAYS = 30
-private const val USAGE_STORAGE_DAYS = 60
-private const val MIN_REFRESH_INTERVAL_MS = 60_000L
 
 internal enum class TorboxPlan(
     val displayName: String,
@@ -68,14 +64,31 @@ internal data class TorboxUsageUiState(
     val errorMessage: String? = null,
 )
 
-internal object TorboxUsageRepository {
+private data class TorboxRemoteUsageSnapshot(
+    val apiKeyFingerprint: String,
+    val statsBytes: Map<String, Long>,
+    val localBaselineBytes: Map<String, Long>,
+)
+
+internal class TorboxUsageStore(
+    private val loadDailyBytes: () -> String?,
+    private val saveDailyBytes: (String) -> Unit,
+    private val loadRemoteSnapshot: () -> String?,
+    private val saveRemoteSnapshot: (String) -> Unit,
+    private val fetchUser: suspend (String) -> DebridApiResponse<TorboxEnvelopeDto<JsonElement>>,
+    private val fetchUserStats: suspend (String) -> DebridApiResponse<TorboxEnvelopeDto<JsonElement>>,
+    private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val timeZone: () -> TimeZone = { TimeZone.currentSystemDefault() },
+) {
     private val _uiState = MutableStateFlow(TorboxUsageUiState())
     val uiState: StateFlow<TorboxUsageUiState> = _uiState.asStateFlow()
 
     private val refreshMutex = Mutex()
     private val stateMutex = Mutex()
-    private var hasLoadedLocal = false
+    private var hasLoadedDailyBytes = false
+    private var hasLoadedRemoteSnapshot = false
     private var dailyBytes: Map<String, Long> = emptyMap()
+    private var statsFingerprint: String? = null
     private var statsBytes: Map<String, Long> = emptyMap()
     private var statsLocalBaselineBytes: Map<String, Long> = emptyMap()
 
@@ -87,24 +100,40 @@ internal object TorboxUsageRepository {
     private var lastRefreshAtMs = 0L
     private var lastRefreshApiKey: String? = null
     private var remoteLoaded = false
+    private var lastPublishedDateKey: String? = null
 
     fun ensureLoaded() {
-        if (hasLoadedLocal) return
-        val stored = runCatching {
-            decodeDailyBytes(DebridSettingsStorage.loadTorboxUsageDailyBytes())
-        }.getOrDefault(emptyMap())
-        val merged = stored.toMutableMap()
-        dailyBytes.forEach { (dateKey, bytes) ->
-            merged[dateKey] = maxOf(merged[dateKey] ?: 0L, bytes)
+        var loadedSomething = false
+        if (!hasLoadedDailyBytes) {
+            val stored = runCatching { decodeDailyBytes(loadDailyBytes()) }.getOrDefault(emptyMap())
+            dailyBytes = mergeMonotonicDailyBytes(stored, dailyBytes)
+            hasLoadedDailyBytes = true
+            loadedSomething = true
         }
-        dailyBytes = merged
-        hasLoadedLocal = true
-        publish()
+        if (!hasLoadedRemoteSnapshot) {
+            val persistedRemote = runCatching {
+                decodeTorboxRemoteSnapshot(loadRemoteSnapshot())
+            }.getOrNull()
+            val expectedFingerprint = lastRefreshApiKey?.let(::apiKeyFingerprint)
+            if (persistedRemote != null && (expectedFingerprint == null || persistedRemote.apiKeyFingerprint == expectedFingerprint)) {
+                statsFingerprint = persistedRemote.apiKeyFingerprint
+                statsBytes = persistedRemote.statsBytes
+                statsLocalBaselineBytes = persistedRemote.localBaselineBytes
+            }
+            hasLoadedRemoteSnapshot = true
+            loadedSomething = true
+        }
+        val todayKey = localDateForEpochMs(nowMs(), timeZone()).toString()
+        if (loadedSomething || lastPublishedDateKey != todayKey) {
+            publish()
+        }
     }
 
     fun onProfileChanged() {
-        hasLoadedLocal = false
+        hasLoadedDailyBytes = false
+        hasLoadedRemoteSnapshot = false
         dailyBytes = emptyMap()
+        statsFingerprint = null
         statsBytes = emptyMap()
         statsLocalBaselineBytes = emptyMap()
         plan = null
@@ -115,6 +144,7 @@ internal object TorboxUsageRepository {
         lastRefreshAtMs = 0L
         lastRefreshApiKey = null
         remoteLoaded = false
+        lastPublishedDateKey = null
         _uiState.value = TorboxUsageUiState()
         ensureLoaded()
     }
@@ -125,6 +155,7 @@ internal object TorboxUsageRepository {
         ensureLoaded()
 
         refreshMutex.withLock {
+            val fingerprint = apiKeyFingerprint(normalizedApiKey)
             if (lastRefreshApiKey != normalizedApiKey) {
                 stateMutex.withLock {
                     lastRefreshApiKey = normalizedApiKey
@@ -133,8 +164,12 @@ internal object TorboxUsageRepository {
                     isSubscribed = false
                     expiryEpochMs = null
                     cooldownEpochMs = null
-                    statsBytes = emptyMap()
-                    statsLocalBaselineBytes = emptyMap()
+                    if (statsFingerprint != fingerprint) {
+                        statsFingerprint = fingerprint
+                        statsBytes = emptyMap()
+                        statsLocalBaselineBytes = emptyMap()
+                        runCatching { saveRemoteSnapshot("") }
+                    }
                     lastRefreshAtMs = 0L
                     remoteLoaded = false
                     publish(loading = false, failed = false, error = null)
@@ -142,10 +177,19 @@ internal object TorboxUsageRepository {
             }
 
             val startedAtMs = nowMs()
-            if (!force && remoteLoaded && startedAtMs - lastRefreshAtMs in 0L until MIN_REFRESH_INTERVAL_MS) return
+            if (!force && remoteLoaded && startedAtMs - lastRefreshAtMs in 0L until DEBRID_USAGE_MIN_REFRESH_INTERVAL_MS) {
+                stateMutex.withLock {
+                    if (lastPublishedDateKey != localDateForEpochMs(startedAtMs, timeZone()).toString()) {
+                        publish()
+                    }
+                }
+                return
+            }
             lastRefreshAtMs = startedAtMs
-            _uiState.value = _uiState.value.copy(isLoading = true, loadFailed = false, errorMessage = null)
-            val localBytesAtRequestStart = stateMutex.withLock { dailyBytes.toMap() }
+            val localBytesAtRequestStart = stateMutex.withLock {
+                _uiState.value = _uiState.value.copy(isLoading = true, loadFailed = false, errorMessage = null)
+                dailyBytes.toMap()
+            }
 
             // Network calls happen outside the state lock so usage recording never waits on them.
             suspend fun <T> safeCall(block: suspend () -> T): Pair<T?, Throwable?> = try {
@@ -159,12 +203,14 @@ internal object TorboxUsageRepository {
             var requestError: Throwable? = null
             val responses = try {
                 coroutineScope {
-                    val user = async { safeCall { TorboxApiClient.fetchUser(normalizedApiKey) } }
-                    val stats = async { safeCall { TorboxApiClient.fetchUserStats(normalizedApiKey) } }
+                    val user = async { safeCall { fetchUser(normalizedApiKey) } }
+                    val stats = async { safeCall { fetchUserStats(normalizedApiKey) } }
                     user.await() to stats.await()
                 }
             } catch (error: CancellationException) {
-                stateMutex.withLock { publish(loading = false) }
+                withContext(NonCancellable) {
+                    stateMutex.withLock { publish(loading = false) }
+                }
                 throw error
             } catch (error: Exception) {
                 requestError = error
@@ -192,8 +238,7 @@ internal object TorboxUsageRepository {
                         }
                     }
                     statsEnvelope?.data?.let { data ->
-                        statsBytes = parseBandwidthBytes(data)
-                        statsLocalBaselineBytes = localBytesAtRequestStart
+                        applyRemoteStats(data, fingerprint, localBytesAtRequestStart)
                         anySuccess = true
                     }
                     userError = userError ?: torboxResponseError(userResponse, userException, normalizedApiKey)
@@ -212,23 +257,70 @@ internal object TorboxUsageRepository {
 
     suspend fun recordStreamedBytes(bytes: Long) {
         if (bytes <= 0L) return
-        val nowMs = nowMs()
+        val timestampMs = nowMs()
+        val zone = timeZone()
         stateMutex.withLock {
-            val stored = runCatching {
-                decodeDailyBytes(DebridSettingsStorage.loadTorboxUsageDailyBytes())
-            }.getOrDefault(emptyMap())
-            val next = stored.toMutableMap()
-            dailyBytes.forEach { (dateKey, value) ->
-                next[dateKey] = maxOf(next[dateKey] ?: 0L, value)
-            }
-            val dateKey = localDate(nowMs).toString()
+            val stored = runCatching { decodeDailyBytes(loadDailyBytes()) }.getOrDefault(emptyMap())
+            val next = mergeMonotonicDailyBytes(stored, dailyBytes)
+            val dateKey = localDateForEpochMs(timestampMs, zone).toString()
             next[dateKey] = (next[dateKey] ?: 0L).safeAdd(bytes)
-            dailyBytes = pruneDailyBytes(next, nowMs)
-            hasLoadedLocal = true
-            runCatching {
-                DebridSettingsStorage.saveTorboxUsageDailyBytes(encodeDailyBytes(dailyBytes))
-            }
+            dailyBytes = pruneDailyBytes(next, timestampMs, zone)
+            hasLoadedDailyBytes = true
+            runCatching { saveDailyBytes(encodeDailyBytes(dailyBytes)) }
             publish()
+        }
+    }
+
+    suspend fun refreshUsageWindow() {
+        ensureLoaded()
+        stateMutex.withLock { publish() }
+    }
+
+    private fun applyRemoteStats(
+        data: JsonElement,
+        fingerprint: String,
+        localBytesAtRequestStart: Map<String, Long>,
+    ) {
+        val timestampMs = nowMs()
+        val zone = timeZone()
+        val parsedStats = parseTorboxBandwidthBytes(data, zone)
+        // Preserve remote history older than a 28-day fresh window so days 1-3 of a 31-day month
+        // are not lost once they roll out of TorBox's 30-day API window (including UTC offset shifts).
+        val defaultWindowStart = localDateForEpochMs(timestampMs, zone)
+            .minus(DatePeriod(days = 27))
+            .toString()
+        val apiWindowCutoff = minOf(defaultWindowStart, parsedStats.keys.minOrNull() ?: defaultWindowStart)
+
+        val preservedStats = if (statsFingerprint == fingerprint) {
+            statsBytes.filterKeys { it < apiWindowCutoff }.toMutableMap()
+        } else {
+            mutableMapOf()
+        }
+        val preservedBaseline = if (statsFingerprint == fingerprint) {
+            statsLocalBaselineBytes.filterKeys { it < apiWindowCutoff }.toMutableMap()
+        } else {
+            mutableMapOf()
+        }
+
+        parsedStats.forEach { (dateKey, bytes) -> preservedStats[dateKey] = bytes }
+        localBytesAtRequestStart
+            .filterKeys { it >= apiWindowCutoff }
+            .forEach { (dateKey, bytes) -> preservedBaseline[dateKey] = bytes }
+
+        statsFingerprint = fingerprint
+        statsBytes = pruneDailyBytes(preservedStats, timestampMs, zone)
+        statsLocalBaselineBytes = pruneDailyBytes(preservedBaseline, timestampMs, zone)
+        hasLoadedRemoteSnapshot = true
+        runCatching {
+            saveRemoteSnapshot(
+                encodeTorboxRemoteSnapshot(
+                    TorboxRemoteUsageSnapshot(
+                        apiKeyFingerprint = fingerprint,
+                        statsBytes = statsBytes,
+                        localBaselineBytes = statsLocalBaselineBytes,
+                    ),
+                ),
+            )
         }
     }
 
@@ -261,52 +353,18 @@ internal object TorboxUsageRepository {
         return true
     }
 
-    private fun parseBandwidthBytes(element: JsonElement): Map<String, Long> {
-        val parsed = mutableMapOf<String, Long>()
-        val root = element as? JsonObject ?: return emptyMap()
-        val buckets = root.firstValue("bandwidth_usage", "bandwidthUsage", "bandwidth", "daily_usage", "usage_by_day")
-            ?: return emptyMap()
-
-        fun collect(value: JsonElement, inheritedDate: String? = null) {
-            when (value) {
-                is JsonArray -> value.forEach { collect(it, inheritedDate) }
-                is JsonObject -> {
-                    val dateKey = value.firstDate("time_group", "timeGroup", "date", "day", "timestamp", "created_at")
-                        ?.toLocalDateKey()
-                        ?: inheritedDate
-                    val bytes = value.bandwidthBytes()
-                    if (dateKey != null && bytes != null) {
-                        parsed[dateKey] = (parsed[dateKey] ?: 0L).safeAdd(bytes)
-                    } else {
-                        value.forEach { (key, child) ->
-                            collect(child, parseLocalDate(key)?.toString() ?: inheritedDate)
-                        }
-                    }
-                }
-                is JsonPrimitive -> {
-                    val bytes = value.longValueOrNull()
-                    if (inheritedDate != null && bytes != null) {
-                        parsed[inheritedDate] = (parsed[inheritedDate] ?: 0L).safeAdd(bytes)
-                    }
-                }
-                else -> Unit
-            }
-        }
-        collect(buckets)
-        return parsed
-    }
-
     private fun publish(
         loading: Boolean = _uiState.value.isLoading,
         failed: Boolean = _uiState.value.loadFailed,
         error: String? = _uiState.value.errorMessage,
     ) {
-        val nowMs = nowMs()
-        val keys = rollingUsageKeys(nowMs)
-        val todayKey = keys.first()
+        val timestampMs = nowMs()
+        val today = localDateForEpochMs(timestampMs, timeZone())
+        val todayKey = today.toString()
+        lastPublishedDateKey = todayKey
 
         val todayUsage = combinedUsageFor(todayKey)
-        val monthlyUsage = keys.fold(0L) { total, dateKey ->
+        val monthlyUsage = torboxCalendarMonthUsageKeys(today).fold(0L) { total, dateKey ->
             total.safeAdd(combinedUsageFor(dateKey))
         }
 
@@ -317,7 +375,7 @@ internal object TorboxUsageRepository {
             isSubscribed = isSubscribed,
             expiryEpochMs = expiryEpochMs,
             cooldownEpochMs = cooldownEpochMs,
-            daysLeft = expiryEpochMs?.let { daysLeftFrom(it, nowMs) },
+            daysLeft = expiryEpochMs?.let { daysLeftFrom(it, timestampMs) },
             todayDownloadedBytes = todayUsage,
             monthlyDownloadedBytes = monthlyUsage,
             loadFailed = failed,
@@ -332,53 +390,128 @@ internal object TorboxUsageRepository {
         val localBytesSinceSnapshot = (localBytes - localBytesAtSnapshot).coerceAtLeast(0L)
         return baselineBytes.safeAdd(localBytesSinceSnapshot)
     }
-
-    private fun rollingUsageKeys(nowMs: Long): List<String> {
-        val today = localDate(nowMs)
-        return (0 until USAGE_WINDOW_DAYS).map { offset ->
-            today.minus(DatePeriod(days = offset)).toString()
-        }
-    }
-
-    private fun pruneDailyBytes(values: Map<String, Long>, nowMs: Long): Map<String, Long> {
-        val today = localDate(nowMs)
-        val oldestKey = today.minus(DatePeriod(days = USAGE_STORAGE_DAYS)).toString()
-        return values.filterKeys { it in oldestKey..today.toString() }
-    }
-
-    private fun decodeDailyBytes(raw: String?): Map<String, Long> {
-        if (raw.isNullOrBlank()) return emptyMap()
-        val root = runCatching { DebridApiJson.json.parseToJsonElement(raw) }
-            .getOrNull() as? JsonObject
-            ?: return emptyMap()
-        return root.mapNotNull { (dateKey, value) ->
-            if (!IsoDateRegex.matches(dateKey)) return@mapNotNull null
-            val bytes = (value as? JsonPrimitive)?.longValueOrNull() ?: return@mapNotNull null
-            dateKey to bytes
-        }.toMap()
-    }
-
-    private fun encodeDailyBytes(values: Map<String, Long>): String =
-        buildJsonObject {
-            values.entries.sortedBy { it.key }.forEach { (dateKey, bytes) -> put(dateKey, bytes) }
-        }.toString()
-
-    private fun daysLeftFrom(expiryMs: Long, nowMs: Long): Long {
-        val remaining = expiryMs - nowMs
-        if (remaining <= 0L) return 0L
-        return ceil(remaining.toDouble() / DAY_MS.toDouble()).toLong()
-    }
-
-    private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
-
-    suspend fun refreshUsageWindow() {
-        ensureLoaded()
-        stateMutex.withLock { publish() }
-    }
 }
 
-private val IsoDateRegex = Regex("""^\d{4}-\d{2}-\d{2}$""")
+internal object TorboxUsageRepository {
+    private val store = TorboxUsageStore(
+        loadDailyBytes = DebridSettingsStorage::loadTorboxUsageDailyBytes,
+        saveDailyBytes = DebridSettingsStorage::saveTorboxUsageDailyBytes,
+        loadRemoteSnapshot = DebridSettingsStorage::loadTorboxUsageRemoteSnapshot,
+        saveRemoteSnapshot = DebridSettingsStorage::saveTorboxUsageRemoteSnapshot,
+        fetchUser = TorboxApiClient::fetchUser,
+        fetchUserStats = TorboxApiClient::fetchUserStats,
+    )
+
+    val uiState: StateFlow<TorboxUsageUiState> = store.uiState
+
+    fun ensureLoaded() = store.ensureLoaded()
+
+    fun onProfileChanged() = store.onProfileChanged()
+
+    suspend fun refresh(apiKey: String, force: Boolean = false) = store.refresh(apiKey, force)
+
+    suspend fun recordStreamedBytes(bytes: Long) = store.recordStreamedBytes(bytes)
+
+    suspend fun refreshUsageWindow() = store.refreshUsageWindow()
+}
+
+internal fun torboxCalendarMonthUsageKeys(today: LocalDate): List<String> =
+    calendarMonthUsageKeys(today)
+
+internal fun parseTorboxBandwidthBytes(
+    element: JsonElement,
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+): Map<String, Long> {
+    val parsed = mutableMapOf<String, Long>()
+    val buckets = when (element) {
+        is JsonArray -> element
+        is JsonObject -> element.firstValue(
+            "bandwidth_usage",
+            "bandwidthUsage",
+            "bandwidth",
+            "daily_usage",
+            "usage_by_day",
+        ) ?: return emptyMap()
+        else -> return emptyMap()
+    }
+
+    fun collect(value: JsonElement, inheritedDate: String? = null) {
+        when (value) {
+            is JsonArray -> value.forEach { collect(it, inheritedDate) }
+            is JsonObject -> {
+                val dateKey = value.firstDate(
+                    "time_group",
+                    "timeGroup",
+                    "date",
+                    "day",
+                    "time",
+                    "timestamp",
+                    "created_at",
+                )?.toLocalDateKey(timeZone) ?: inheritedDate
+                val bytes = value.bandwidthBytes()
+                if (dateKey != null && bytes != null) {
+                    parsed[dateKey] = (parsed[dateKey] ?: 0L).safeAdd(bytes)
+                } else {
+                    value.forEach { (key, child) ->
+                        val keyDate = parseTorboxBucketDate(key, timeZone)?.toString()
+                        val childDate = when (child) {
+                            is JsonPrimitive -> keyDate
+                            else -> keyDate ?: dateKey
+                        }
+                        collect(child, childDate)
+                    }
+                }
+            }
+            is JsonPrimitive -> {
+                val bytes = value.nonNegativeLongOrNull()
+                if (inheritedDate != null && bytes != null) {
+                    parsed[inheritedDate] = (parsed[inheritedDate] ?: 0L).safeAdd(bytes)
+                }
+            }
+            else -> Unit
+        }
+    }
+    collect(buckets)
+    return parsed
+}
+
+internal fun parseTorboxBucketDate(
+    raw: String,
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+): LocalDate? {
+    val value = raw.trim()
+    // Daily groupings emitted at UTC midnight (or bare dates) represent that calendar day directly;
+    // shifting 00:00:00Z into negative UTC offsets would misattribute buckets to the previous day.
+    UtcMidnightBucketRegex.matchEntire(value)?.let { match ->
+        return runCatching { LocalDate.parse(match.groupValues[1]) }.getOrNull()
+    }
+    val epochMs = parseTimestampMs(value) ?: return null
+    return localDateForEpochMs(epochMs, timeZone)
+}
+
+private val UtcMidnightBucketRegex =
+    Regex("""^(\d{4}-\d{2}-\d{2})(?:[T ]00:00:00(?:\.0+)?(?:[zZ]|[+-]00:?00)?)?$""")
 private val ZoneSuffixRegex = Regex("""([zZ]|[+-]\d{2}:?\d{2})$""")
+
+private fun encodeTorboxRemoteSnapshot(snapshot: TorboxRemoteUsageSnapshot): String =
+    buildJsonObject {
+        put("fingerprint", snapshot.apiKeyFingerprint)
+        put("stats", snapshot.statsBytes.toDailyBytesJsonObject())
+        put("baseline", snapshot.localBaselineBytes.toDailyBytesJsonObject())
+    }.toString()
+
+private fun decodeTorboxRemoteSnapshot(raw: String?): TorboxRemoteUsageSnapshot? {
+    if (raw.isNullOrBlank()) return null
+    val root = runCatching { DebridApiJson.json.parseToJsonElement(raw) }
+        .getOrNull() as? JsonObject
+        ?: return null
+    val fingerprint = root["fingerprint"]?.stringValueOrNull()?.takeIf { it.isNotBlank() } ?: return null
+    return TorboxRemoteUsageSnapshot(
+        apiKeyFingerprint = fingerprint,
+        statsBytes = (root["stats"] as? JsonObject).toDailyBytesMap(),
+        localBaselineBytes = (root["baseline"] as? JsonObject).toDailyBytesMap(),
+    )
+}
 
 private fun torboxResponseError(
     response: DebridApiResponse<TorboxEnvelopeDto<JsonElement>>?,
@@ -400,17 +533,8 @@ private fun torboxResponseError(
     return response.errorMessage
 }
 
-private fun localDate(epochMs: Long): LocalDate =
-    Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(TimeZone.currentSystemDefault()).date
-
-private fun JsonElement.toLocalDateKey(): String? = stringValueOrNull()?.let(::parseLocalDate)?.toString()
-
-private fun parseLocalDate(raw: String): LocalDate? {
-    val value = raw.trim()
-    if (IsoDateRegex.matches(value)) return runCatching { LocalDate.parse(value) }.getOrNull()
-    val epochMs = parseTimestampMs(value) ?: return null
-    return localDate(epochMs)
-}
+private fun JsonElement.toLocalDateKey(timeZone: TimeZone): String? =
+    stringValueOrNull()?.let { parseTorboxBucketDate(it, timeZone) }?.toString()
 
 private fun JsonObject.firstValue(vararg keys: String): JsonElement? =
     keys.firstNotNullOfOrNull { this[it] }
@@ -419,8 +543,8 @@ private fun JsonObject.firstDate(vararg keys: String): JsonElement? = firstValue
 
 private fun JsonObject.bandwidthBytes(): Long? {
     val components = listOf("cdn", "webdav", "zips")
-        .mapNotNull { this[it].longValueOrNull() } +
-        listOfNotNull(firstValue("uncached_torrents", "uncachedTorrents", "uncached_torrent")?.longValueOrNull())
+        .mapNotNull { this[it].nonNegativeLongOrNull() } +
+        listOfNotNull(firstValue("uncached_torrents", "uncachedTorrents", "uncached_torrent")?.nonNegativeLongOrNull())
     if (components.isNotEmpty()) return components.fold(0L) { total, bytes -> total.safeAdd(bytes) }
     return firstValue(
         "total_download",
@@ -429,9 +553,11 @@ private fun JsonObject.bandwidthBytes(): Long? {
         "bytes_downloaded",
         "total_downloaded_bytes",
         "total_bytes",
+        "downloaded",
+        "bandwidth",
         "bytes",
         "download",
-    )?.longValueOrNull()
+    )?.nonNegativeLongOrNull()
 }
 
 private fun timestampMs(element: JsonElement?): Long? {
@@ -452,7 +578,7 @@ private fun parseTimestampMs(rawValue: String): Long? {
         return if (value < 100_000_000_000L) value * 1000L else value
     }
 
-    val candidate = if (IsoDateRegex.matches(raw)) "${raw}T00:00:00Z" else raw.replace(' ', 'T')
+    val candidate = if (DebridIsoDateRegex.matches(raw)) "${raw}T00:00:00Z" else raw.replace(' ', 'T')
     val zoned = if (ZoneSuffixRegex.containsMatchIn(candidate)) candidate else "${candidate}Z"
     return runCatching { Instant.parse(candidate) }
         .recoverCatching { Instant.parse(zoned) }
@@ -468,15 +594,3 @@ private fun JsonElement.stringValueOrNull(): String? =
 
 private fun JsonElement.booleanValueOrNull(): Boolean? =
     (this as? JsonPrimitive)?.content?.trim()?.toBooleanStrictOrNull()
-
-private fun JsonElement?.longValueOrNull(): Long? {
-    val raw = (this as? JsonPrimitive)?.content?.trim() ?: return null
-    val number = raw.toDoubleOrNull() ?: return null
-    if (!number.isFinite() || number < 0.0) return null
-    return number.toLong()
-}
-
-private fun Long.safeAdd(delta: Long): Long {
-    if (delta <= 0L) return this
-    return if (Long.MAX_VALUE - this < delta) Long.MAX_VALUE else this + delta
-}

@@ -100,9 +100,9 @@ internal fun Modifier.playerLiquidGlass(
 internal fun Modifier.cinemaDenseFrostedSurface(shape: Shape): Modifier =
     playerLiquidGlass(
         shape = shape,
-        blurRadius = 20.dp,
-        tint = Color(0xFF0B1018).copy(alpha = 0.86f),
-        fallback = Color(0xFF0B1018).copy(alpha = 0.86f),
+        blurRadius = 28.dp,
+        tint = Color(0xFF0E0F13).copy(alpha = 0.62f),
+        fallback = Color(0xFF0E0F13).copy(alpha = 0.78f),
         backdropOpacity = 1f,
         rim = false,
         isControl = false,
