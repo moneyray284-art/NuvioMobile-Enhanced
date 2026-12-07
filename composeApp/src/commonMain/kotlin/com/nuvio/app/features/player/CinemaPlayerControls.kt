@@ -1,10 +1,13 @@
 package com.nuvio.app.features.player
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,6 +51,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -373,6 +377,12 @@ internal fun CinemaPlayerControls(
     val settings by PlayerSettingsRepository.uiState.collectAsState()
     val glassEnabled = LocalPlayerControlGlassEnabled.current
     val safeHorizontal = horizontalSafePadding + metrics.horizontalPadding
+    var moreMenuOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(showPlaybackControls, infoOverlayVisible) {
+        if (!showPlaybackControls || infoOverlayVisible) {
+            moreMenuOpen = false
+        }
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val safeInsets = WindowInsets.safeContent.asPaddingValues()
@@ -594,7 +604,10 @@ internal fun CinemaPlayerControls(
                         modifier = Modifier.weight(1f),
                         cinemaLayout = true,
                         cinemaPopoverDismissTick = cinemaPopoverDismissTick,
-                        onMoreMenuOpenChange = onMoreMenuOpenChange,
+                        onMoreMenuOpenChange = { open ->
+                            moreMenuOpen = open
+                            onMoreMenuOpenChange(open)
+                        },
                         onPictureInPictureClick = onPictureInPictureClick,
                         onOrientationToggleClick = onOrientationToggleClick,
                         isPortraitPlayback = isPortraitPlayback,
@@ -638,12 +651,16 @@ internal fun CinemaPlayerControls(
             )
         }
 
-        if (showPlaybackControls) {
+        AnimatedVisibility(
+            visible = showPlaybackControls && !moreMenuOpen,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(120)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .windowInsetsPadding(playerToolbarTopInsets(metrics))
+                .padding(horizontal = safeHorizontal),
+        ) {
             Row(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .windowInsetsPadding(playerToolbarTopInsets(metrics))
-                    .padding(horizontal = safeHorizontal),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
