@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.debrid.DebridSettingsRepository
+import com.nuvio.app.features.streams.CinemaWheelStreamRow
 import com.nuvio.app.features.streams.LocalStreamSizeLabelFormat
 import com.nuvio.app.features.streams.SharedStream
 import com.nuvio.app.features.streams.StreamBadgeSettingsRepository
@@ -52,6 +54,7 @@ internal fun PlayerStreamList(
     currentStream: PlayerCurrentStream? = null,
     currentLabel: String? = null,
     sharedStream: SharedStream? = null,
+    cinemaWheel: Boolean = false,
 ) {
     val debridSettings by remember {
         DebridSettingsRepository.ensureLoaded()
@@ -73,11 +76,28 @@ internal fun PlayerStreamList(
     }
     // As on TV, picking another addon filter starts at the top of its results.
     var shownFilter by remember { mutableStateOf(streamsUiState.selectedFilter) }
+    val streamOffset = if (sharedStream != null) 1 else 0
+    val totalWheelItems = streams.size + streamOffset
+    val coroutineScope = rememberCoroutineScope()
+    val wheelController = if (cinemaWheel) {
+        rememberCinemaFocalWheelController(
+            listState = listState,
+            itemCount = totalWheelItems,
+            initialFocusIndex = 0,
+            scope = coroutineScope,
+        )
+    } else {
+        null
+    }
     LaunchedEffect(streamsUiState.selectedFilter) {
         if (streamsUiState.selectedFilter == shownFilter) return@LaunchedEffect
         shownFilter = streamsUiState.selectedFilter
         scrolledToCurrent = true
-        listState.scrollToItem(0)
+        if (wheelController != null && totalWheelItems > 0) {
+            wheelController.programmaticScrollTo(0, totalWheelItems, resetFocus = true)
+        } else {
+            listState.scrollToItem(0)
+        }
     }
 
     when {
@@ -113,52 +133,124 @@ internal fun PlayerStreamList(
             val currentStreamIndex = remember(streams, currentStream) {
                 streams.currentPlayerStreamIndex(currentStream)
             }
+            val initialWheelFocus = when {
+                sharedStream != null -> 0
+                currentStreamIndex >= 0 -> currentStreamIndex
+                else -> 0
+            }
+            LaunchedEffect(initialWheelFocus, totalWheelItems) {
+                wheelController?.syncInitialFocus(initialWheelFocus)
+            }
             // The list opens on the stream playing now. Results keep arriving, so it may show up
             // after others; it is scrolled to then, unless the user has scrolled already.
             LaunchedEffect(currentStreamIndex) {
                 if (currentStreamIndex < 0 || scrolledToCurrent || userScrolledList) return@LaunchedEffect
                 scrolledToCurrent = true
-                listState.scrollToItem(currentStreamIndex)
+                val target = currentStreamIndex + streamOffset
+                if (wheelController != null) {
+                    wheelController.programmaticScrollTo(target, totalWheelItems, resetFocus = true)
+                } else {
+                    listState.scrollToItem(target)
+                }
             }
             val formatStreamSize = rememberStreamSizeLabelFormat()
             CompositionLocalProvider(LocalStreamSizeLabelFormat provides formatStreamSize) {
             LazyColumn(
                 state = listState,
                 modifier = modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (cinemaWheel) 2.dp else 8.dp),
                 contentPadding = contentPadding,
             ) {
                 sharedStream?.let { shared ->
                     item(key = "shared_stream") {
-                        StreamCard(
-                            stream = shared.stream,
-                            enabled = true,
-                            appendInstantServiceToDefaultName = false,
-                            showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
-                            showAddonLogo = streamBadgeSettings.showAddonLogo,
-                            badgePlacement = streamBadgeSettings.badgePlacement,
-                            isCurrent = true,
-                            currentLabel = shared.label,
-                            onClick = { onStreamSelected(shared.stream) },
-                        )
+                        if (wheelController != null) {
+                            val isFocused = wheelController.focusedIndex == 0
+                            CinemaFocalRowContainer(
+                                isFocused = isFocused,
+                                isCurrent = true,
+                                modifier = Modifier.cinemaWheelItemMotion(listState, 0, isFocused),
+                            ) {
+                                CinemaWheelStreamRow(
+                                    stream = shared.stream,
+                                    enabled = true,
+                                    appendInstantServiceToDefaultName = false,
+                                    showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
+                                    showAddonLogo = streamBadgeSettings.showAddonLogo,
+                                    badgePlacement = streamBadgeSettings.badgePlacement,
+                                    isFocused = isFocused,
+                                    isCurrent = true,
+                                    currentLabel = shared.label,
+                                    onClick = {
+                                        if (isFocused) {
+                                            onStreamSelected(shared.stream)
+                                        } else {
+                                            wheelController.focusAndScrollTo(0, totalWheelItems)
+                                        }
+                                    },
+                                )
+                            }
+                        } else {
+                            StreamCard(
+                                stream = shared.stream,
+                                enabled = true,
+                                appendInstantServiceToDefaultName = false,
+                                showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
+                                showAddonLogo = streamBadgeSettings.showAddonLogo,
+                                badgePlacement = streamBadgeSettings.badgePlacement,
+                                isCurrent = true,
+                                currentLabel = shared.label,
+                                onClick = { onStreamSelected(shared.stream) },
+                            )
+                        }
                     }
                 }
                 itemsIndexed(
                     items = streams,
                     key = { index, _ -> streamKeys[index] },
                 ) { index, stream ->
-                    StreamCard(
-                        stream = stream,
-                        enabled = stream.isSelectableForPlayback(debridSettings.canResolvePlayableLinks),
-                        appendInstantServiceToDefaultName = debridSettings.canResolvePlayableLinks &&
-                            !debridSettings.hasCustomStreamFormatting,
-                        showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
-                        showAddonLogo = streamBadgeSettings.showAddonLogo,
-                        badgePlacement = streamBadgeSettings.badgePlacement,
-                        isCurrent = index == currentStreamIndex,
-                        currentLabel = currentLabel,
-                        onClick = { onStreamSelected(stream) },
-                    )
+                    if (wheelController != null) {
+                        val wheelIdx = index + streamOffset
+                        val isFocused = wheelController.focusedIndex == wheelIdx
+                        val isCurrent = index == currentStreamIndex
+                        CinemaFocalRowContainer(
+                            isFocused = isFocused,
+                            isCurrent = isCurrent,
+                            modifier = Modifier.cinemaWheelItemMotion(listState, wheelIdx, isFocused),
+                        ) {
+                            CinemaWheelStreamRow(
+                                stream = stream,
+                                enabled = stream.isSelectableForPlayback(debridSettings.canResolvePlayableLinks),
+                                appendInstantServiceToDefaultName = debridSettings.canResolvePlayableLinks &&
+                                    !debridSettings.hasCustomStreamFormatting,
+                                showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
+                                showAddonLogo = streamBadgeSettings.showAddonLogo,
+                                badgePlacement = streamBadgeSettings.badgePlacement,
+                                isFocused = isFocused,
+                                isCurrent = isCurrent,
+                                currentLabel = currentLabel,
+                                onClick = {
+                                    if (isFocused) {
+                                        onStreamSelected(stream)
+                                    } else {
+                                        wheelController.focusAndScrollTo(wheelIdx, totalWheelItems)
+                                    }
+                                },
+                            )
+                        }
+                    } else {
+                        StreamCard(
+                            stream = stream,
+                            enabled = stream.isSelectableForPlayback(debridSettings.canResolvePlayableLinks),
+                            appendInstantServiceToDefaultName = debridSettings.canResolvePlayableLinks &&
+                                !debridSettings.hasCustomStreamFormatting,
+                            showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
+                            showAddonLogo = streamBadgeSettings.showAddonLogo,
+                            badgePlacement = streamBadgeSettings.badgePlacement,
+                            isCurrent = index == currentStreamIndex,
+                            currentLabel = currentLabel,
+                            onClick = { onStreamSelected(stream) },
+                        )
+                    }
                 }
                 if (streamsUiState.isAnyLoading) {
                     item {

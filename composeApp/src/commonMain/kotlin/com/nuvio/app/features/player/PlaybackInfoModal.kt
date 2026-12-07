@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -77,6 +79,56 @@ internal fun PlaybackInfoModal(
             ?.takeIf { it.isNotEmpty() }
     }
     val hasSelectedQuality = selectedQualityVariant != null
+
+    if (cinemaDenseSurface) {
+        PlayerSidePanel(
+            visible = visible,
+            onDismiss = onDismiss,
+            floating = floating,
+            cinemaDenseSurface = true,
+            modifier = modifier,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                CinemaCompactPanelHeader(
+                    title = stringResource(Res.string.compose_player_playback_info),
+                    closeContentDescription = stringResource(Res.string.action_close),
+                    onDismiss = onDismiss,
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                if (parsed == null && !hasSelectedQuality) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "No playback information available yet.",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    PlaybackInfoContent(
+                        parsed = parsed,
+                        selectedQualityVariant = selectedQualityVariant,
+                        selectedQualityIsAuto = selectedQualityIsAuto,
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                    )
+                }
+            }
+        }
+        return
+    }
 
     AnimatedVisibility(
         visible = visible,
@@ -149,7 +201,14 @@ internal fun PlaybackInfoModal(
                             onClick = {},
                         ),
                 ) {
-                    Column(modifier = Modifier.then(if (floating) Modifier.fillMaxSize() else Modifier).padding(if (floating) 16.dp else 24.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .then(if (floating) Modifier.fillMaxSize() else Modifier)
+                            .padding(
+                                horizontal = if (floating) 16.dp else if (cinemaDenseSurface) 20.dp else 24.dp,
+                                vertical = if (floating || cinemaDenseSurface) 16.dp else 24.dp,
+                            ),
+                    ) {
                         if (floating) {
                             PlayerPanelHeader(title = stringResource(Res.string.compose_player_playback_info)) {
                                 PlayerDialogButton(label = stringResource(Res.string.action_close), onClick = onDismiss)

@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,8 +30,13 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +54,7 @@ import nuvio.composeapp.generated.resources.action_close
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun PlayerQualityPanel(
@@ -61,6 +69,121 @@ internal fun PlayerQualityPanel(
     modifier: Modifier = Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
+
+    if (cinemaDenseSurface) {
+        PlayerSidePanel(
+            visible = visible,
+            onDismiss = onDismiss,
+            floating = floating,
+            cinemaDenseSurface = true,
+            modifier = modifier,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                CinemaCompactPanelHeader(
+                    title = "Quality",
+                    closeContentDescription = stringResource(Res.string.action_close),
+                    onDismiss = onDismiss,
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                when {
+                    state.isLoading -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                color = tokens.colors.accent,
+                                strokeWidth = tokens.borders.medium,
+                                modifier = Modifier.size(tokens.icons.lg + NuvioTokens.Space.s4),
+                            )
+                        }
+                    }
+
+                    !state.hasSelectableQualities -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            val currentQualityTitle = currentResolutionLabel
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "Current quality"
+                            CinemaQualityOptionRow(
+                                title = currentQualityTitle,
+                                subtitle = "Currently playing",
+                                isSelected = true,
+                                hasWarning = false,
+                                enabled = false,
+                                onClick = {},
+                            )
+                            Text(
+                                text = state.errorMessage
+                                    ?: "This stream does not expose selectable quality variants.",
+                                color = Color.White.copy(alpha = 0.62f),
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
+                    }
+
+                    else -> {
+                        val variants = state.variants
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                        ) {
+                            item(key = "auto") {
+                                val autoSelected = selectedQualityId == null
+                                CinemaQualityOptionRow(
+                                    title = state.labelFor(null)?.let { "Auto ($it)" } ?: "Auto",
+                                    subtitle = "Recommended compatible quality",
+                                    isSelected = autoSelected,
+                                    hasWarning = false,
+                                    onClick = { onQualitySelected(null) },
+                                )
+                                if (!autoSelected && variants.isNotEmpty() && variants.first().id != selectedQualityId) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                        color = Color.White.copy(alpha = 0.06f),
+                                    )
+                                }
+                            }
+                            itemsIndexed(
+                                items = variants,
+                                key = { _, variant -> variant.id },
+                            ) { index, variant ->
+                                val isSelected = selectedQualityId == variant.id
+                                CinemaQualityOptionRow(
+                                    title = variant.qualityName,
+                                    subtitle = variant.displayLabel.removePrefix(variant.qualityName).trimStart(' ', '·'),
+                                    isSelected = isSelected,
+                                    hasWarning = !variant.isLikelyHardwareDecodable,
+                                    onClick = { onQualitySelected(variant.id) },
+                                )
+                                val nextSelected = variants.getOrNull(index + 1)?.id == selectedQualityId
+                                if (!isSelected && index < variants.lastIndex && !nextSelected) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                        color = Color.White.copy(alpha = 0.06f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     AnimatedVisibility(
         visible = visible,
@@ -238,6 +361,52 @@ internal fun PlayerQualityPanel(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CinemaQualityOptionRow(
+    title: String,
+    subtitle: String,
+    isSelected: Boolean,
+    hasWarning: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val tokens = MaterialTheme.nuvio
+    CinemaFocalRowContainer(isFocused = isSelected) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.88f),
+                    fontSize = 13.5.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                )
+                if (subtitle.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        color = if (hasWarning) tokens.colors.danger else Color.White.copy(alpha = 0.58f),
+                        fontSize = 11.5.sp,
+                    )
+                }
+            }
+            if (isSelected) {
+                Spacer(modifier = Modifier.width(10.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                )
             }
         }
     }

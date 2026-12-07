@@ -94,18 +94,29 @@ internal fun AnimeEnhancementPanel(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(
+                    horizontal = if (cinemaDenseSurface) 18.dp else 24.dp,
+                    vertical = if (cinemaDenseSurface) 14.dp else 24.dp,
+                ),
         ) {
-            PlayerPanelHeader(
-                title = stringResource(Res.string.player_anime4k_title),
-            ) {
-                PlayerDialogButton(
-                    label = stringResource(Res.string.action_close),
-                    onClick = onDismiss,
+            if (cinemaDenseSurface) {
+                CinemaCompactPanelHeader(
+                    title = stringResource(Res.string.player_anime4k_title),
+                    closeContentDescription = stringResource(Res.string.action_close),
+                    onDismiss = onDismiss,
                 )
+            } else {
+                PlayerPanelHeader(
+                    title = stringResource(Res.string.player_anime4k_title),
+                ) {
+                    PlayerDialogButton(
+                        label = stringResource(Res.string.action_close),
+                        onClick = onDismiss,
+                    )
+                }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(if (cinemaDenseSurface) 6.dp else 8.dp))
 
             val enabled = settings.androidAnimeUpscaleEnabled || settings.androidAnimeLineSharpenEnabled
             Text(

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,6 +25,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,25 +89,52 @@ internal fun IosVideoSettingsModal(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(
+                    horizontal = if (cinemaDenseSurface) 18.dp else 24.dp,
+                    vertical = if (cinemaDenseSurface) 14.dp else 24.dp,
+                ),
         ) {
-            PlayerPanelHeader(
-                title = stringResource(Res.string.player_video_settings_title),
-            ) {
-                PlayerDialogButton(
-                    label = stringResource(Res.string.player_video_settings_reset_tuning),
-                    onClick = {
-                        PlayerSettingsRepository.resetIosVideoOutputTuning()
-                        onSettingsChanged()
+            if (cinemaDenseSurface) {
+                CinemaCompactPanelHeader(
+                    title = stringResource(Res.string.player_video_settings_title),
+                    closeContentDescription = stringResource(Res.string.action_close),
+                    onDismiss = onDismiss,
+                    trailingActions = {
+                        Text(
+                            text = stringResource(Res.string.player_video_settings_reset_tuning),
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .clickable {
+                                    PlayerSettingsRepository.resetIosVideoOutputTuning()
+                                    onSettingsChanged()
+                                }
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                        )
                     },
                 )
-                PlayerDialogButton(
-                    label = stringResource(Res.string.action_close),
-                    onClick = onDismiss,
-                )
+            } else {
+                PlayerPanelHeader(
+                    title = stringResource(Res.string.player_video_settings_title),
+                ) {
+                    PlayerDialogButton(
+                        label = stringResource(Res.string.player_video_settings_reset_tuning),
+                        onClick = {
+                            PlayerSettingsRepository.resetIosVideoOutputTuning()
+                            onSettingsChanged()
+                        },
+                    )
+                    PlayerDialogButton(
+                        label = stringResource(Res.string.action_close),
+                        onClick = onDismiss,
+                    )
+                }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (cinemaDenseSurface) 10.dp else 16.dp))
 
             Column(
                 modifier = Modifier
@@ -146,6 +178,7 @@ internal fun IosVideoSettingsModal(
                     title = stringResource(Res.string.player_anime_preset_title),
                     options = AnimeUpscalerPreset.entries,
                     selected = effectivePreset,
+                    borderless = cinemaDenseSurface,
                     label = { it.localizedLabel() },
                     description = { it.localizedDescription() },
                     onSelect = {
@@ -188,6 +221,7 @@ internal fun IosVideoSettingsModal(
                     title = stringResource(Res.string.player_video_settings_output_preset),
                     options = IosVideoOutputPreset.entries,
                     selected = settings.iosVideoOutputPreset,
+                    borderless = cinemaDenseSurface,
                     label = { it.localizedLabel() },
                     description = { it.localizedDescription() },
                     onSelect = {
@@ -210,6 +244,7 @@ internal fun IosVideoSettingsModal(
                     title = stringResource(Res.string.player_video_settings_tone_mapping),
                     options = IosToneMappingMode.entries,
                     selected = settings.iosToneMappingMode,
+                    borderless = cinemaDenseSurface,
                     label = { it.label },
                     onSelect = {
                         PlayerSettingsRepository.setIosToneMappingMode(it)
@@ -315,54 +350,100 @@ private fun <T> OptionGroup(
     title: String,
     options: List<T>,
     selected: T,
+    borderless: Boolean = false,
     label: @Composable (T) -> String,
     description: @Composable ((T) -> String)? = null,
     onSelect: (T) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (borderless) 6.dp else 8.dp)) {
         Text(
             text = title,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = if (borderless) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurface,
+            fontSize = if (borderless) 12.sp else 14.sp,
             fontWeight = FontWeight.SemiBold,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            options.forEach { option ->
+        Column(verticalArrangement = Arrangement.spacedBy(if (borderless) 2.dp else 6.dp)) {
+            options.forEachIndexed { index, option ->
                 val isSelected = option == selected
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelect(option) },
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = label(option), color = MaterialTheme.colorScheme.onSurface)
-                            val subtitle = description?.invoke(option)
-                            if (!subtitle.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(2.dp))
+                if (borderless) {
+                    CinemaFocalRowContainer(isFocused = isSelected) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(option) }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = subtitle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp,
+                                    text = label(option),
+                                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.88f),
+                                    fontSize = 13.5.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                )
+                                val subtitle = description?.invoke(option)
+                                if (!subtitle.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = subtitle,
+                                        color = Color.White.copy(alpha = 0.58f),
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 15.sp,
+                                    )
+                                }
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = Color.White,
                                 )
                             }
                         }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
+                    }
+                    if (!isSelected && index < options.lastIndex && options[index + 1] != selected) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            color = Color.White.copy(alpha = 0.06f),
+                        )
+                    }
+                } else {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(option) },
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = label(option), color = MaterialTheme.colorScheme.onSurface)
+                                val subtitle = description?.invoke(option)
+                                if (!subtitle.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = subtitle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }

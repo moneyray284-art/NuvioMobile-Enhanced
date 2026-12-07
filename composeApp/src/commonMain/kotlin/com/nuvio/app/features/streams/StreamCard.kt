@@ -4,16 +4,20 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -212,6 +217,146 @@ internal fun StreamCard(
 }
 
 @Composable
+internal fun CinemaWheelStreamRow(
+    stream: StreamItem,
+    enabled: Boolean,
+    appendInstantServiceToDefaultName: Boolean,
+    showFileSizeBadges: Boolean,
+    showAddonLogo: Boolean,
+    badgePlacement: StreamBadgePlacement,
+    isFocused: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isCurrent: Boolean = false,
+    currentLabel: String? = null,
+) {
+    val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
+    val badgeImages = stream.badges.filter { it.imageURL.isNotBlank() }
+    val labelBadges = stream.badges.filter { it.isLabelBadge() }
+    val hasBadges = badgeImages.isNotEmpty() || labelBadges.isNotEmpty() ||
+        (showFileSizeBadges && stream.behaviorHints.videoSize != null)
+    val subtitle = stream.streamSubtitle
+    val addonName = stream.displayAddonName()
+    val canActivate = enabled || !isFocused
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(enabled = canActivate, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = if (isFocused) 11.dp else 9.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                StreamNameWithInstantService(
+                    stream = stream,
+                    appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
+                    fontSize = 13.5.sp,
+                    lineHeight = 18.sp,
+                    singleLineCollapsed = !isFocused,
+                ) {
+                    if (isCurrent && !currentLabel.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        CurrentStreamBadge(label = currentLabel)
+                    }
+                    if (partyLabel != null) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = partyLabel,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            if (showAddonLogo || addonName.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (showAddonLogo && !stream.addonLogo.isNullOrBlank()) {
+                        AsyncImage(
+                            model = stream.addonLogo,
+                            contentDescription = addonName,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            contentScale = ContentScale.Fit,
+                        )
+                    }
+                    if (addonName.isNotBlank()) {
+                        Text(
+                            text = addonName,
+                            color = Color.White.copy(alpha = 0.56f),
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (!isFocused && !subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle.replace('\n', ' '),
+                color = Color.White.copy(alpha = 0.64f),
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        AnimatedVisibility(
+            visible = isFocused,
+            enter = expandVertically(tween(150)) + fadeIn(tween(140)),
+            exit = shrinkVertically(tween(120)) + fadeOut(tween(100)),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (hasBadges && badgePlacement == StreamBadgePlacement.TOP) {
+                    StreamCardBadgeFlowRow(
+                        badgeImages = badgeImages,
+                        labelBadges = labelBadges,
+                        stream = stream,
+                        showFileSizeBadges = showFileSizeBadges,
+                    )
+                }
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            shadow = streamGlassTextShadow(),
+                        ),
+                        color = Color.White.copy(alpha = 0.88f),
+                    )
+                }
+                if (hasBadges && badgePlacement == StreamBadgePlacement.BOTTOM) {
+                    StreamCardBadgeFlowRow(
+                        badgeImages = badgeImages,
+                        labelBadges = labelBadges,
+                        stream = stream,
+                        showFileSizeBadges = showFileSizeBadges,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun StreamCardSkeleton(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
@@ -240,15 +385,52 @@ private fun StreamCardBadgeRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        labelBadges.forEach { badge ->
-            StreamLabelBadge(badge = badge)
-        }
-        badgeImages.forEach { badge ->
-            StreamBadgeImage(badge = badge)
-        }
-        if (showFileSizeBadges) {
-            StreamFileSizeBadge(stream = stream)
-        }
+        StreamCardBadgeItems(
+            badgeImages = badgeImages,
+            labelBadges = labelBadges,
+            stream = stream,
+            showFileSizeBadges = showFileSizeBadges,
+        )
+    }
+}
+
+@Composable
+private fun StreamCardBadgeFlowRow(
+    badgeImages: List<StreamBadge>,
+    labelBadges: List<StreamBadge>,
+    stream: StreamItem,
+    showFileSizeBadges: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        StreamCardBadgeItems(
+            badgeImages = badgeImages,
+            labelBadges = labelBadges,
+            stream = stream,
+            showFileSizeBadges = showFileSizeBadges,
+        )
+    }
+}
+
+@Composable
+private fun StreamCardBadgeItems(
+    badgeImages: List<StreamBadge>,
+    labelBadges: List<StreamBadge>,
+    stream: StreamItem,
+    showFileSizeBadges: Boolean,
+) {
+    labelBadges.forEach { badge ->
+        StreamLabelBadge(badge = badge)
+    }
+    badgeImages.forEach { badge ->
+        StreamBadgeImage(badge = badge)
+    }
+    if (showFileSizeBadges) {
+        StreamFileSizeBadge(stream = stream)
     }
 }
 
@@ -256,12 +438,15 @@ private fun StreamCardBadgeRow(
 private fun StreamNameWithInstantService(
     stream: StreamItem,
     appendInstantServiceToDefaultName: Boolean,
+    fontSize: TextUnit = 14.sp,
+    lineHeight: TextUnit = 20.sp,
+    singleLineCollapsed: Boolean = false,
     trailingContent: @Composable RowScope.() -> Unit = {},
 ) {
     val nameStyle = MaterialTheme.typography.bodyMedium.copy(
-        fontSize = 14.sp,
+        fontSize = fontSize,
         fontWeight = FontWeight.Bold,
-        lineHeight = 20.sp,
+        lineHeight = lineHeight,
         letterSpacing = 0.sp,
         shadow = streamGlassTextShadow(),
     )
@@ -275,16 +460,23 @@ private fun StreamNameWithInstantService(
         MutableTransitionState(showInstantLabel)
     }
     visibleState.targetState = showInstantLabel
+    val displayStreamLabel = if (singleLineCollapsed) {
+        stream.streamLabel.replace('\n', ' ')
+    } else {
+        stream.streamLabel
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stream.streamLabel,
+            text = displayStreamLabel,
             modifier = Modifier.weight(1f, fill = false),
             style = nameStyle,
             color = Color.White,
+            maxLines = if (singleLineCollapsed) 1 else Int.MAX_VALUE,
+            overflow = TextOverflow.Ellipsis,
         )
         AnimatedVisibility(
             visibleState = visibleState,

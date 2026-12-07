@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -58,47 +59,83 @@ fun PlayerSourcesPanel(
         cinemaDenseSurface = cinemaDenseSurface,
         modifier = modifier,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-        ) {
-            PlayerPanelHeader(
-                title = stringResource(Res.string.compose_player_panel_sources),
+        if (cinemaDenseSurface) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
-                PlayerDialogButton(
-                    label = stringResource(Res.string.action_close),
-                    onClick = onDismiss,
+                CinemaCompactPanelHeader(
+                    title = stringResource(Res.string.compose_player_panel_sources),
+                    subtitle = contentLabel,
+                    closeContentDescription = stringResource(Res.string.action_close),
+                    onDismiss = onDismiss,
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                PlayerProviderFilterRow(
+                    streamsUiState = streamsUiState,
+                    onFilterSelected = onFilterSelected,
+                    onRefresh = onReload,
+                    compact = true,
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                PlayerStreamList(
+                    streamsUiState = streamsUiState,
+                    onStreamSelected = onStreamSelected,
+                    modifier = Modifier.weight(1f, fill = !floating),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 72.dp),
+                    currentStream = currentStream,
+                    currentLabel = stringResource(Res.string.compose_player_playing),
+                    cinemaWheel = true,
                 )
             }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+            ) {
+                PlayerPanelHeader(
+                    title = stringResource(Res.string.compose_player_panel_sources),
+                ) {
+                    PlayerDialogButton(
+                        label = stringResource(Res.string.action_close),
+                        onClick = onDismiss,
+                    )
+                }
 
-            Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(16.dp))
 
-            Text(
-                text = contentLabel,
-                color = tokens.colors.textSecondary,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+                Text(
+                    text = contentLabel,
+                    color = tokens.colors.textSecondary,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
 
-            Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(16.dp))
 
-            PlayerProviderFilterRow(
-                streamsUiState = streamsUiState,
-                onFilterSelected = onFilterSelected,
-                onRefresh = onReload,
-            )
+                PlayerProviderFilterRow(
+                    streamsUiState = streamsUiState,
+                    onFilterSelected = onFilterSelected,
+                    onRefresh = onReload,
+                )
 
-            Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(16.dp))
 
-            PlayerStreamList(
-                streamsUiState = streamsUiState,
-                onStreamSelected = onStreamSelected,
-                modifier = Modifier.weight(1f, fill = !floating),
-                currentStream = currentStream,
-                currentLabel = stringResource(Res.string.compose_player_playing),
-            )
+                PlayerStreamList(
+                    streamsUiState = streamsUiState,
+                    onStreamSelected = onStreamSelected,
+                    modifier = Modifier.weight(1f, fill = !floating),
+                    currentStream = currentStream,
+                    currentLabel = stringResource(Res.string.compose_player_playing),
+                )
+            }
         }
     }
 }

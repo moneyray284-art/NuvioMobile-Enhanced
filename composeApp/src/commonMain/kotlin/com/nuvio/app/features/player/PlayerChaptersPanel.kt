@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -40,12 +41,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.nuvio
 import nuvio.composeapp.generated.resources.*
@@ -63,10 +67,86 @@ internal fun PlayerChaptersPanel(
     durationMs: Long,
     onChapterSelected: (Int) -> Unit,
     onDismiss: () -> Unit,
+    cinemaDenseSurface: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val currentIndex = PlayerChapters.indexAt(chapters, positionMs)
     val listState = rememberLazyListState()
+
+    if (cinemaDenseSurface) {
+        val coroutineScope = rememberCoroutineScope()
+        val wheelController = rememberCinemaFocalWheelController(
+            listState = listState,
+            itemCount = chapters.size,
+            initialFocusIndex = currentIndex.coerceAtLeast(0),
+            scope = coroutineScope,
+        )
+        LaunchedEffect(visible) {
+            if (visible && chapters.isNotEmpty()) {
+                val target = currentIndex.coerceAtLeast(0)
+                wheelController.programmaticScrollTo(target, chapters.size, resetFocus = true)
+            }
+        }
+        PlayerSidePanel(
+            visible = visible,
+            onDismiss = onDismiss,
+            cinemaDenseSurface = true,
+            modifier = modifier,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                CinemaCompactPanelHeader(
+                    title = stringResource(Res.string.compose_player_panel_chapters, chapters.size),
+                    closeContentDescription = stringResource(Res.string.action_close),
+                    onDismiss = onDismiss,
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                LazyColumn(
+                    state = listState,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 72.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    itemsIndexed(chapters, key = { _, chapter -> chapter.startMs }) { index, chapter ->
+                        val endMs = chapters.getOrNull(index + 1)?.startMs ?: durationMs
+                        val isCurrent = index == currentIndex
+                        val isFocused = wheelController.focusedIndex == index
+                        CinemaFocalRowContainer(
+                            isFocused = isFocused,
+                            isCurrent = isCurrent,
+                            modifier = Modifier.cinemaWheelItemMotion(listState, index, isFocused),
+                        ) {
+                            CinemaChapterWheelRow(
+                                number = index + 1,
+                                chapter = chapter,
+                                isFocused = isFocused,
+                                isCurrent = isCurrent,
+                                progress = if (isCurrent && endMs > chapter.startMs) {
+                                    ((positionMs - chapter.startMs).toFloat() / (endMs - chapter.startMs)).coerceIn(0f, 1f)
+                                } else {
+                                    null
+                                },
+                                remainingMs = if (isCurrent) (endMs - positionMs).coerceAtLeast(0L) else null,
+                                onClick = {
+                                    if (isFocused) {
+                                        onChapterSelected(index)
+                                    } else {
+                                        wheelController.focusAndScrollTo(index, chapters.size)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     LaunchedEffect(visible) {
         if (visible) listState.scrollToItem((currentIndex - 1).coerceAtLeast(0))
@@ -160,6 +240,91 @@ internal fun PlayerChaptersPanel(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CinemaChapterWheelRow(
+    number: Int,
+    chapter: PlayerChapter,
+    isFocused: Boolean,
+    isCurrent: Boolean,
+    progress: Float?,
+    remainingMs: Long?,
+    onClick: () -> Unit,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = if (isFocused) 11.dp else 9.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(modifier = Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                if (isCurrent) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                } else {
+                    Text(
+                        text = number.toString(),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.56f),
+                    )
+                }
+            }
+            Text(
+                text = chapter.title ?: stringResource(Res.string.compose_player_chapter_number, number),
+                fontSize = if (isFocused) 14.sp else 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = if (isFocused || isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (isCurrent) accent else Color.White,
+                maxLines = if (isFocused) Int.MAX_VALUE else 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = formatPlaybackTime(chapter.startMs),
+                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.68f),
+            )
+        }
+        if (progress != null && remainingMs != null) {
+            Spacer(Modifier.height(7.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(start = 34.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.18f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(progress)
+                            .background(accent),
+                    )
+                }
+                Text(
+                    text = stringResource(Res.string.compose_player_chapter_remaining, formatPlaybackTime(remainingMs)),
+                    fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.62f),
+                )
             }
         }
     }

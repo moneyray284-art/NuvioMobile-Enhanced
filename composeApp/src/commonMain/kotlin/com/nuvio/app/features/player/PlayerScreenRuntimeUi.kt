@@ -1299,6 +1299,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             showChaptersPanel = false
             controlsVisible = true
         },
+        cinemaDenseSurface = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
     )
     PlayerDiscTitlesPanel(
         visible = showDiscTitlesPanel && playbackSnapshot.discTitles.size > 1,

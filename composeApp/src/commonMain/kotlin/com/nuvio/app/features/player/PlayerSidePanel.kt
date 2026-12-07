@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeContent
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.nuvio
@@ -251,6 +253,7 @@ internal fun PlayerProviderFilterRow(
     streamsUiState: StreamsUiState,
     onFilterSelected: (String?) -> Unit,
     onRefresh: (() -> Unit)? = null,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     ProviderFilterRow(
@@ -260,8 +263,8 @@ internal fun PlayerProviderFilterRow(
         onRefresh = onRefresh,
         isRefreshing = streamsUiState.isAnyLoading || streamsUiState.groups.any { it.isLoading },
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        spacing = 16.dp,
+        contentPadding = PaddingValues(horizontal = if (compact) 2.dp else 8.dp, vertical = if (compact) 2.dp else 4.dp),
+        spacing = if (compact) 8.dp else 16.dp,
         refreshChip = { isLoading, onClick ->
             val rotation = rememberRefreshRotation(isLoading)
             AddonFilterChip(
@@ -270,6 +273,7 @@ internal fun PlayerProviderFilterRow(
                 onClick = onClick,
                 icon = Icons.Rounded.Refresh,
                 iconModifier = Modifier.graphicsLayer { rotationZ = rotation.value },
+                compact = compact,
             )
         },
     ) { group, isSelected, onClick ->
@@ -279,6 +283,7 @@ internal fun PlayerProviderFilterRow(
             isLoading = group?.isLoading == true,
             hasError = group?.error != null,
             onClick = onClick,
+            compact = compact,
         )
     }
 }
@@ -293,37 +298,48 @@ private fun AddonFilterChip(
     hasError: Boolean = false,
     icon: ImageVector? = null,
     iconModifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val tokens = MaterialTheme.nuvio
+    val shape = if (compact) CircleShape else RoundedCornerShape(20.dp)
     val containerColor = when {
-        hasError -> tokens.colors.danger.copy(alpha = 0.06f)
-        isSelected -> tokens.colors.accent
-        else -> tokens.colors.surfaceCard
+        hasError -> tokens.colors.danger.copy(alpha = if (compact) 0.14f else 0.06f)
+        isSelected -> if (compact) Color.White else tokens.colors.accent
+        else -> if (compact) Color.White.copy(alpha = 0.09f) else tokens.colors.surfaceCard
     }
     val contentColor = when {
         hasError -> tokens.colors.danger
-        isSelected -> tokens.colors.onAccent
-        else -> tokens.colors.textSecondary
+        isSelected -> if (compact) Color.Black else tokens.colors.onAccent
+        else -> if (compact) Color.White.copy(alpha = 0.85f) else tokens.colors.textSecondary
     }
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(shape)
             .background(containerColor)
-            .border(
-                1.dp,
-                if (hasError) tokens.colors.danger.copy(alpha = 0.7f) else tokens.colors.borderDefault,
-                RoundedCornerShape(20.dp),
+            .then(
+                if (compact) {
+                    if (hasError) Modifier.border(0.75.dp, tokens.colors.danger.copy(alpha = 0.65f), shape) else Modifier
+                } else {
+                    Modifier.border(
+                        1.dp,
+                        if (hasError) tokens.colors.danger.copy(alpha = 0.7f) else tokens.colors.borderDefault,
+                        shape,
+                    )
+                },
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(
+                horizontal = if (compact) 12.dp else 16.dp,
+                vertical = if (compact) 6.dp else 10.dp,
+            ),
     ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = contentColor,
-                modifier = Modifier.size(20.dp).then(iconModifier),
+                modifier = Modifier.size(if (compact) 16.dp else 20.dp).then(iconModifier),
             )
         } else {
             Text(
@@ -331,6 +347,7 @@ private fun AddonFilterChip(
                 modifier = Modifier.shimmer(isLoading),
                 color = contentColor,
                 style = MaterialTheme.typography.labelLarge,
+                fontSize = if (compact) 12.sp else MaterialTheme.typography.labelLarge.fontSize,
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
             )
