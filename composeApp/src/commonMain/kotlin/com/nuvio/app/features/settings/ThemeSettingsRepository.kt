@@ -230,7 +230,7 @@ object ThemeSettingsRepository {
     fun previewThemeGradientOpacity(opacity: Float) {
         ensureLoaded()
         _themeGradientOpacity.value = opacity.coerceIn(0.15f, 1f)
-        applyEffectiveTheme()
+        applyEffectiveTheme(publishNativeChrome = false)
     }
 
     fun saveThemeGradientOpacity(opacity: Float) {
@@ -439,7 +439,7 @@ object ThemeSettingsRepository {
         }
     }
 
-    private fun applyEffectiveTheme() {
+    private fun applyEffectiveTheme(publishNativeChrome: Boolean = true) {
         val access = MemberAccessRepository.access.value
         val effective = resolveAppTheme(
             selectedTheme = _selectedThemePreference.value,
@@ -447,6 +447,7 @@ object ThemeSettingsRepository {
         )
         _customThemeColors.value = resolveCustomThemeColors(_customThemePreference.value, access.tier)
         _selectedTheme.value = effective
+        if (!publishNativeChrome) return
         val basePalette = ThemeColors.getColorPalette(effective, _customThemeColors.value)
         val palette = if (effective.isGradientTheme) {
             basePalette.withGradientOpacity(_themeGradientOpacity.value)

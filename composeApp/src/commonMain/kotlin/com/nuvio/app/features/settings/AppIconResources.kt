@@ -14,13 +14,11 @@ internal val AppIconOption.labelResource: StringResource
         AppIconOption.ROSE_GOLD -> Res.string.settings_appearance_app_icon_rose_gold
         AppIconOption.COPPER -> Res.string.settings_appearance_app_icon_copper
         AppIconOption.GRAPHITE -> Res.string.settings_appearance_app_icon_graphite
-        AppIconOption.SUNSET -> Res.string.settings_appearance_app_icon_sunset
-        AppIconOption.CYBER_MINT -> Res.string.settings_appearance_app_icon_cyber_mint
-        AppIconOption.AMETHYST -> Res.string.settings_appearance_app_icon_amethyst
-        AppIconOption.SOLAR_FLARE -> Res.string.settings_appearance_app_icon_solar_flare
-        AppIconOption.UNIVERSE_2021_FLOW -> Res.string.settings_appearance_app_icon_universe_2021_flow
-        AppIconOption.DIAMOND -> Res.string.settings_appearance_app_icon_diamond
-        AppIconOption.AURORA -> Res.string.settings_appearance_app_icon_aurora
+        AppIconOption.BAUHAUS_PRIMARY -> Res.string.settings_appearance_app_icon_bauhaus_primary
+        AppIconOption.POP_ART -> Res.string.settings_appearance_app_icon_pop_art
+        AppIconOption.SWISS_GRID -> Res.string.settings_appearance_app_icon_swiss_grid
+        AppIconOption.MONOLITH_DUO -> Res.string.settings_appearance_app_icon_monolith_duo
+        AppIconOption.MEMPHIS_VECTOR -> Res.string.settings_appearance_app_icon_memphis_vector
     }
 
 internal val AppIconOption.previewResource: DrawableResource
@@ -32,13 +30,11 @@ internal val AppIconOption.previewResource: DrawableResource
         AppIconOption.ROSE_GOLD -> Res.drawable.app_icon_rose_gold
         AppIconOption.COPPER -> Res.drawable.app_icon_copper
         AppIconOption.GRAPHITE -> Res.drawable.app_icon_graphite
-        AppIconOption.SUNSET -> Res.drawable.app_icon_sunset
-        AppIconOption.CYBER_MINT -> Res.drawable.app_icon_cyber_mint
-        AppIconOption.AMETHYST -> Res.drawable.app_icon_amethyst
-        AppIconOption.SOLAR_FLARE -> Res.drawable.app_icon_solar_flare
-        AppIconOption.UNIVERSE_2021_FLOW -> Res.drawable.app_icon_universe_2021_flow
-        AppIconOption.DIAMOND -> Res.drawable.app_icon_diamond
-        AppIconOption.AURORA -> Res.drawable.app_icon_aurora
+        AppIconOption.BAUHAUS_PRIMARY -> Res.drawable.app_icon_bauhaus_primary
+        AppIconOption.POP_ART -> Res.drawable.app_icon_pop_art
+        AppIconOption.SWISS_GRID -> Res.drawable.app_icon_swiss_grid
+        AppIconOption.MONOLITH_DUO -> Res.drawable.app_icon_monolith_duo
+        AppIconOption.MEMPHIS_VECTOR -> Res.drawable.app_icon_memphis_vector
     }
 
 internal val AppIconOption.wordmarkResource: DrawableResource
@@ -50,13 +46,11 @@ internal val AppIconOption.wordmarkResource: DrawableResource
         AppIconOption.ROSE_GOLD -> Res.drawable.app_logo_wordmark_rose_gold
         AppIconOption.COPPER -> Res.drawable.app_logo_wordmark_copper
         AppIconOption.GRAPHITE -> Res.drawable.app_logo_wordmark_graphite
-        AppIconOption.SUNSET -> Res.drawable.app_logo_wordmark_sunset
-        AppIconOption.CYBER_MINT -> Res.drawable.app_logo_wordmark_cyber_mint
-        AppIconOption.AMETHYST -> Res.drawable.app_logo_wordmark_amethyst
-        AppIconOption.SOLAR_FLARE -> Res.drawable.app_logo_wordmark_solar_flare
-        AppIconOption.UNIVERSE_2021_FLOW -> Res.drawable.app_logo_wordmark_universe_2021_flow
-        AppIconOption.DIAMOND -> Res.drawable.app_logo_wordmark_diamond
-        AppIconOption.AURORA -> Res.drawable.app_logo_wordmark_aurora
+        AppIconOption.BAUHAUS_PRIMARY -> Res.drawable.app_logo_wordmark_bauhaus_primary
+        AppIconOption.POP_ART -> Res.drawable.app_logo_wordmark_pop_art
+        AppIconOption.SWISS_GRID -> Res.drawable.app_logo_wordmark_swiss_grid
+        AppIconOption.MONOLITH_DUO -> Res.drawable.app_logo_wordmark_monolith_duo
+        AppIconOption.MEMPHIS_VECTOR -> Res.drawable.app_logo_wordmark_memphis_vector
     }
 
 internal fun AppTheme.wordmarkResource(fallback: AppIconOption): DrawableResource =
@@ -66,7 +60,5 @@ internal fun AppTheme.wordmarkResource(fallback: AppIconOption): DrawableResourc
         AppTheme.ROSE_GOLD -> AppIconOption.ROSE_GOLD.wordmarkResource
         AppTheme.ARCTIC_BLUE -> AppIconOption.ARCTIC_BLUE.wordmarkResource
         AppTheme.GRAPHITE -> AppIconOption.GRAPHITE.wordmarkResource
-        AppTheme.SUNSET -> AppIconOption.SUNSET.wordmarkResource
-        AppTheme.AMETHYST -> AppIconOption.AMETHYST.wordmarkResource
         else -> fallback.wordmarkResource
     }

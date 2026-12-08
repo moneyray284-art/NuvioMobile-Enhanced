@@ -39,41 +39,33 @@ internal enum class AppIconOption(
         key = "graphite",
         platformName = "AppIconGraphite",
     ),
-    SUNSET(
-        key = "sunset",
-        platformName = "AppIconSunset",
-        iosOnly = true,
-    ),
-    CYBER_MINT(
-        key = "cyber_mint",
-        platformName = "AppIconCyberMint",
-        iosOnly = true,
-    ),
-    AMETHYST(
-        key = "amethyst",
-        platformName = "AppIconAmethyst",
-        iosOnly = true,
-    ),
-    SOLAR_FLARE(
-        key = "solar_flare",
-        platformName = "AppIconSolarFlare",
-        iosOnly = true,
-    ),
-    UNIVERSE_2021_FLOW(
-        key = "universe_2021_flow",
-        platformName = "AppIconUniverse2021Flow",
+    BAUHAUS_PRIMARY(
+        key = "bauhaus_primary",
+        platformName = "AppIconBauhausPrimary",
         iosOnly = true,
         wordmarkFollowsSelection = true,
     ),
-    DIAMOND(
-        key = "diamond",
-        platformName = "AppIconDiamond",
+    POP_ART(
+        key = "pop_art",
+        platformName = "AppIconPopArt",
         iosOnly = true,
         wordmarkFollowsSelection = true,
     ),
-    AURORA(
-        key = "aurora",
-        platformName = "AppIconAurora",
+    SWISS_GRID(
+        key = "swiss_grid",
+        platformName = "AppIconSwissGrid",
+        iosOnly = true,
+        wordmarkFollowsSelection = true,
+    ),
+    MONOLITH_DUO(
+        key = "monolith_duo",
+        platformName = "AppIconMonolithDuo",
+        iosOnly = true,
+        wordmarkFollowsSelection = true,
+    ),
+    MEMPHIS_VECTOR(
+        key = "memphis_vector",
+        platformName = "AppIconMemphisVector",
         iosOnly = true,
         wordmarkFollowsSelection = true,
     ),
