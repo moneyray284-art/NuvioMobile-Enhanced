@@ -75,18 +75,18 @@ actual object ThemeSettingsStorage {
         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(amoledEnabledKey))
     }
 
-    actual fun loadThemeGradientOpacity(): Float? {
+    actual fun loadThemeGradientOpacity(profileId: Int): Float? {
         val defaults = NSUserDefaults.standardUserDefaults
-        val key = ProfileScopedKey.of(themeGradientOpacityKey)
+        val key = ProfileScopedKey.of(themeGradientOpacityKey, profileId)
         if (defaults.objectForKey(key) != null) {
             return defaults.doubleForKey(key).toFloat().coerceIn(0.15f, 1f)
         }
 
         // Migrate the previous slider value so profile-specific settings survive the rename.
-        val legacyKey = ProfileScopedKey.of(legacyAnimatedThemeOpacityKey)
+        val legacyKey = ProfileScopedKey.of(legacyAnimatedThemeOpacityKey, profileId)
         if (defaults.objectForKey(legacyKey) == null) return null
         val opacity = defaults.doubleForKey(legacyKey).toFloat().coerceIn(0.15f, 1f)
-        saveThemeGradientOpacity(opacity)
+        defaults.setDouble(opacity.toDouble(), forKey = key)
         defaults.removeObjectForKey(legacyKey)
         return opacity
     }

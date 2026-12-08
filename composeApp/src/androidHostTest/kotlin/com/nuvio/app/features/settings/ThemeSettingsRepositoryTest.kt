@@ -5,6 +5,7 @@ import android.content.Context
 import com.nuvio.app.core.sync.decodeSyncString
 import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.CustomThemeColors
+import com.nuvio.app.core.storage.ProfileScopedKey
 import com.nuvio.app.core.ui.glass.LiquidGlassEffectDefaults
 import com.nuvio.app.core.ui.glass.decodeLiquidGlassEffectSettings
 import com.nuvio.app.features.membership.MemberAccessRepository
@@ -299,5 +300,25 @@ class ThemeSettingsRepositoryTest {
             assertEquals(AppTheme.WHITE, ThemeSettingsRepository.selectedThemePreference.value, removedTheme)
             assertEquals(AppTheme.WHITE, ThemeSettingsRepository.selectedTheme.value, removedTheme)
         }
+    }
+
+    @Test
+    fun applyingAnotherProfileReloadsItsGradientOpacityBeforePublishingTheTheme() {
+        val preferences = RuntimeEnvironment.getApplication()
+            .getSharedPreferences("nuvio_theme_settings", Context.MODE_PRIVATE)
+        preferences.edit()
+            .putFloat(ProfileScopedKey.of("theme_gradient_opacity", 7), 0.35f)
+            .putFloat(ProfileScopedKey.of("theme_gradient_opacity", 8), 0.72f)
+            .putString(ProfileScopedKey.of("selected_theme", 7), AppTheme.MIDNIGHT_TIDE.name)
+            .putString(ProfileScopedKey.of("selected_theme", 8), AppTheme.AMETHYST.name)
+            .commit()
+
+        ThemeSettingsRepository.applyProfileTheme(7)
+        assertEquals(0.35f, ThemeSettingsRepository.themeGradientOpacity.value)
+        assertEquals(AppTheme.MIDNIGHT_TIDE, ThemeSettingsRepository.selectedTheme.value)
+
+        ThemeSettingsRepository.applyProfileTheme(8)
+        assertEquals(0.72f, ThemeSettingsRepository.themeGradientOpacity.value)
+        assertEquals(AppTheme.AMETHYST, ThemeSettingsRepository.selectedTheme.value)
     }
 }

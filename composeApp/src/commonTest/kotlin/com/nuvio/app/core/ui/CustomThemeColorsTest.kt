@@ -3,6 +3,7 @@ package com.nuvio.app.core.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -81,6 +82,18 @@ class CustomThemeColorsTest {
         val palette = CustomThemeColors(0xFF0000, 0x0000FF, 0xFF0000).toColorPalette()
 
         assertEquals(listOf(Color.Red, Color.Blue, Color.Red), palette.accentGradient)
+    }
+
+    @Test
+    fun gradientOpacityBlendsNativeAccentAndGradientColorsTogether() {
+        val palette = ThemeColors.getColorPalette(AppTheme.MIDNIGHT_TIDE).withGradientOpacity(0.5f)
+
+        assertEquals(formatHexColor(palette.secondary.toArgb() and 0xFFFFFF), palette.nativeAccentHex)
+        assertEquals(
+            palette.accentGradient.map { formatHexColor(it.toArgb() and 0xFFFFFF) },
+            palette.nativeAccentGradientHex(),
+        )
+        assertTrue(palette.secondary != ThemeColors.getColorPalette(AppTheme.MIDNIGHT_TIDE).secondary)
     }
 
     @Test

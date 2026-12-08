@@ -1,6 +1,7 @@
 package com.nuvio.app.core.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 
 data class ThemeColorPalette(
     val secondary: Color,
@@ -345,10 +346,12 @@ object ThemeColors {
 fun ThemeColorPalette.withGradientOpacity(opacity: Float): ThemeColorPalette {
     val base = Color(0xFF141923)
     fun blend(color: Color) = androidx.compose.ui.graphics.lerp(base, color, opacity.coerceIn(0.15f, 1f))
+    val blendedSecondary = blend(secondary)
     return copy(
-        secondary = blend(secondary),
+        secondary = blendedSecondary,
         secondaryVariant = blend(secondaryVariant),
         accentGradient = accentGradient.map(::blend),
+        nativeAccentHex = formatHexColor(blendedSecondary.toArgb() and 0xFFFFFF),
         onSecondary = if (opacity < 0.68f) Color.White else onSecondary,
         onSecondaryVariant = if (opacity < 0.68f) Color.White else onSecondaryVariant,
         focusRing = blend(focusRing),

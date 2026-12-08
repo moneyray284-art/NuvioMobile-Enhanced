@@ -87,13 +87,13 @@ actual object ThemeSettingsStorage {
             ?.apply()
     }
 
-    actual fun loadThemeGradientOpacity(): Float? {
+    actual fun loadThemeGradientOpacity(profileId: Int): Float? {
         val prefs = preferences ?: return null
-        val key = ProfileScopedKey.of(themeGradientOpacityKey)
+        val key = ProfileScopedKey.of(themeGradientOpacityKey, profileId)
         if (prefs.contains(key)) return prefs.getFloat(key, 0.85f).coerceIn(0.15f, 1f)
 
         // Migrate the previous slider value so profile-specific settings survive the rename.
-        val legacyKey = ProfileScopedKey.of(legacyAnimatedThemeOpacityKey)
+        val legacyKey = ProfileScopedKey.of(legacyAnimatedThemeOpacityKey, profileId)
         if (!prefs.contains(legacyKey)) return null
         val opacity = prefs.getFloat(legacyKey, 0.85f).coerceIn(0.15f, 1f)
         prefs.edit().putFloat(key, opacity).remove(legacyKey).apply()

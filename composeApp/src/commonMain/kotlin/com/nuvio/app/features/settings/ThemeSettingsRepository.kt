@@ -4,6 +4,8 @@ import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.CustomThemeColors
 import com.nuvio.app.core.ui.NativeTabBridge
 import com.nuvio.app.core.ui.ThemeColors
+import com.nuvio.app.core.ui.isGradientTheme
+import com.nuvio.app.core.ui.withGradientOpacity
 import com.nuvio.app.core.ui.glass.LiquidGlassSettings
 import com.nuvio.app.core.ui.glass.LiquidGlassStyle
 import com.nuvio.app.core.ui.glass.LiquidGlassEffectDefaults
@@ -152,6 +154,7 @@ object ThemeSettingsRepository {
         }
         _selectedThemePreference.value = theme
         _customThemePreference.value = CustomThemeColors.decode(ThemeSettingsStorage.loadCustomThemeColors(profileId))
+        _themeGradientOpacity.value = ThemeSettingsStorage.loadThemeGradientOpacity(profileId)?.coerceIn(0.15f, 1f) ?: 0.85f
         applyEffectiveTheme()
     }
 
@@ -159,7 +162,6 @@ object ThemeSettingsRepository {
         hasLoaded = true
         applyProfileTheme(ProfileRepository.activeProfileId)
         _amoledEnabled.value = ThemeSettingsStorage.loadAmoledEnabled() ?: false
-        _themeGradientOpacity.value = ThemeSettingsStorage.loadThemeGradientOpacity()?.coerceIn(0.15f, 1f) ?: 0.85f
         val behavior = NuvioTabBarBehavior.fromKey(ThemeSettingsStorage.loadTabBarBehavior())
             ?: NuvioTabBarBehavior.fromLegacyEnabled(
                 ThemeSettingsStorage.loadLiquidGlassNativeTabBarEnabled(),
@@ -228,6 +230,7 @@ object ThemeSettingsRepository {
     fun previewThemeGradientOpacity(opacity: Float) {
         ensureLoaded()
         _themeGradientOpacity.value = opacity.coerceIn(0.15f, 1f)
+        applyEffectiveTheme()
     }
 
     fun saveThemeGradientOpacity(opacity: Float) {
@@ -235,6 +238,7 @@ object ThemeSettingsRepository {
         val value = opacity.coerceIn(0.15f, 1f)
         _themeGradientOpacity.value = value
         ThemeSettingsStorage.saveThemeGradientOpacity(value)
+        applyEffectiveTheme()
     }
 
     fun setTabBarBehavior(behavior: NuvioTabBarBehavior) {
@@ -443,7 +447,12 @@ object ThemeSettingsRepository {
         )
         _customThemeColors.value = resolveCustomThemeColors(_customThemePreference.value, access.tier)
         _selectedTheme.value = effective
-        val palette = ThemeColors.getColorPalette(effective, _customThemeColors.value)
+        val basePalette = ThemeColors.getColorPalette(effective, _customThemeColors.value)
+        val palette = if (effective.isGradientTheme) {
+            basePalette.withGradientOpacity(_themeGradientOpacity.value)
+        } else {
+            basePalette
+        }
         NativeTabBridge.publishAccentColor(
             hexColor = palette.nativeAccentHex,
             gradientHexColors = palette.nativeAccentGradientHex(),
