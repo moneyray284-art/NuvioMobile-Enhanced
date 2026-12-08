@@ -1214,12 +1214,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">Bilinmiyor</string>
-    <string name="theme_amber">Kehribar</string>
-    <string name="theme_crimson">Kızıl</string>
-    <string name="theme_emerald">Zümrüt</string>
-    <string name="theme_ocean">Okyanus</string>
-    <string name="theme_rose">Gül</string>
-    <string name="theme_violet">Mor</string>
     <string name="theme_white">Beyaz</string>
     <string name="player_next_episode">Sonraki bölüm</string>
     <string name="player_next_episode_finding_source">Kaynak bulunuyor…</string>

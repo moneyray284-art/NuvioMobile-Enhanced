@@ -1357,12 +1357,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">نامعلوم</string>
-    <string name="theme_amber">ایمبر</string>
-    <string name="theme_crimson">کرمزن</string>
-    <string name="theme_emerald">ایمرلڈ</string>
-    <string name="theme_ocean">اوشن</string>
-    <string name="theme_rose">روز</string>
-    <string name="theme_violet">وائلٹ</string>
     <string name="theme_white">سفید</string>
     <string name="theme_custom">حسبِ ضرورت</string>
     <string name="custom_theme_title">آپ کا حسبِ ضرورت گریڈینٹ</string>

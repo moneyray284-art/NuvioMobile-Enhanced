@@ -22,12 +22,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">தெரியவில்லை</string>
-    <string name="theme_amber">அம்பர்</string>
-    <string name="theme_crimson">கிரிம்சன்</string>
-    <string name="theme_emerald">மரகதம்</string>
-    <string name="theme_ocean">கடல் நீலம்</string>
-    <string name="theme_rose">ரோஸ்</string>
-    <string name="theme_violet">வயலட்</string>
     <string name="theme_white">வெள்ளை</string>
     <string name="theme_custom">தனிப்பயன்</string>
     <string name="custom_theme_title">உங்கள் தனிப்பயன் நிறச் சாய்வு</string>

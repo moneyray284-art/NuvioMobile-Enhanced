@@ -1416,12 +1416,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">غير معروف</string>
-    <string name="theme_amber">الكهرماني</string>
-    <string name="theme_crimson">القرمزي</string>
-    <string name="theme_emerald">الزمردي</string>
-    <string name="theme_ocean">المحيطي</string>
-    <string name="theme_rose">الوردي</string>
-    <string name="theme_violet">البنفسجي</string>
     <string name="theme_white">الأبيض</string>
     <string name="theme_custom">مخصص</string>
     <string name="custom_theme_title">تدرجك المخصص</string>

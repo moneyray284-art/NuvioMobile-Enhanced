@@ -1482,12 +1482,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">Không xác định</string>
-    <string name="theme_amber">Cam</string>
-    <string name="theme_crimson">Đỏ thẫm</string>
-    <string name="theme_emerald">Ngọc lục bảo</string>
-    <string name="theme_ocean">Xanh lam</string>
-    <string name="theme_rose">Hồng</string>
-    <string name="theme_violet">Tím</string>
     <string name="theme_white">Trắng</string>
     <string name="theme_custom">Tùy chỉnh</string>
     <string name="custom_theme_title">Dải màu chuyển tiếp tùy chỉnh của bạn</string>

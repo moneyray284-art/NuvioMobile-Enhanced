@@ -1090,12 +1090,6 @@
     <string name="source_tmdb">TMDB</string>
     <string name="source_trakt">Trakt</string>
     <string name="subtitle_language_unknown">Necunoscută</string>
-    <string name="theme_amber">Chihlimbar</string>
-    <string name="theme_crimson">Caciu (Crimson)</string>
-    <string name="theme_emerald">Smarald</string>
-    <string name="theme_ocean">Ocean</string>
-    <string name="theme_rose">Roz (Rose)</string>
-    <string name="theme_violet">Violet</string>
     <string name="theme_white">Alb</string>
     <string name="player_next_episode">Episodul următor</string>
     <string name="player_next_episode_finding_source">Se caută sursa…</string>

@@ -145,6 +145,8 @@ object ThemeSettingsRepository {
         val stored = ThemeSettingsStorage.loadSelectedTheme(profileId)
         val theme = when (stored?.uppercase()) {
             "CYBER_MINT", "SOLAR_FLARE" -> AppTheme.MIDNIGHT_TIDE
+            "CRIMSON", "OCEAN", "VIOLET", "EMERALD", "AMBER", "ROSE",
+            "TITANIUM_MIST", "DUSK_SLATE", "OBSIDIAN_BRONZE" -> AppTheme.WHITE
             null -> null
             else -> runCatching { AppTheme.valueOf(stored.uppercase()) }.getOrNull()
         }

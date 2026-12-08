@@ -1415,12 +1415,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">Desconocido</string>
-    <string name="theme_amber">Ámbar</string>
-    <string name="theme_crimson">Carmesí</string>
-    <string name="theme_emerald">Esmeralda</string>
-    <string name="theme_ocean">Océano</string>
-    <string name="theme_rose">Rosa</string>
-    <string name="theme_violet">Violeta</string>
     <string name="theme_white">Blanco</string>
     <string name="theme_custom">Personalizado</string>
     <string name="custom_theme_title">Tu degradado personalizado</string>

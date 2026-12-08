@@ -1468,12 +1468,6 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">לא ידוע</string>
-    <string name="theme_amber">ענבר</string>
-    <string name="theme_crimson">ארגמן</string>
-    <string name="theme_emerald">אזמרגד</string>
-    <string name="theme_ocean">אוקיינוס</string>
-    <string name="theme_rose">ורד</string>
-    <string name="theme_violet">סגול</string>
     <string name="theme_white">לבן</string>
     <string name="theme_custom">מותאם אישית</string>
     <string name="custom_theme_title">מעבר הצבעים המותאם אישית שלך</string>

@@ -1417,12 +1417,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">未知</string>
-    <string name="theme_amber">琥珀</string>
-    <string name="theme_crimson">绯红</string>
-    <string name="theme_emerald">翡翠绿</string>
-    <string name="theme_ocean">海洋蓝</string>
-    <string name="theme_rose">玫瑰</string>
-    <string name="theme_violet">紫罗兰</string>
     <string name="theme_white">白色</string>
     <string name="theme_custom">自定义</string>
     <string name="custom_theme_title">您的自定义渐变</string>

@@ -1358,12 +1358,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">অজানা</string>
-    <string name="theme_amber">অ্যাম্বার</string>
-    <string name="theme_crimson">ক্রিমসন</string>
-    <string name="theme_emerald">এমরাল্ড</string>
-    <string name="theme_ocean">ওশান</string>
-    <string name="theme_rose">রোজ</string>
-    <string name="theme_violet">ভায়োলেট</string>
     <string name="theme_white">সাদা</string>
     <string name="theme_custom">কাস্টম</string>
     <string name="custom_theme_title">আপনার কাস্টম গ্রেডিয়েন্ট</string>

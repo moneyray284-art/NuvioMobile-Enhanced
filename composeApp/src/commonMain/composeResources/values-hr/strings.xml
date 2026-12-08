@@ -1401,12 +1401,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">Nepoznato</string>
-    <string name="theme_amber">Jantar</string>
-    <string name="theme_crimson">Grimizna</string>
-    <string name="theme_emerald">Smaragdna</string>
-    <string name="theme_ocean">Ocean</string>
-    <string name="theme_rose">Ruža</string>
-    <string name="theme_violet">Ljubičasta</string>
     <string name="theme_white">Bijela</string>
     <string name="theme_custom">Prilagođeno</string>
     <string name="custom_theme_title">Vaš prilagođeni gradijent</string>

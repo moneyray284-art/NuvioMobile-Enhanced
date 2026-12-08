@@ -94,70 +94,84 @@ object ThemeColors {
         backgroundCard = Color(0xFF20242A),
     )
 
-    val Crimson = ThemeColorPalette(
-        secondary = Color(0xFFE53935),
-        secondaryVariant = Color(0xFFC62828),
-        nativeAccentHex = "#E53935",
-        focusRing = Color(0xFFFF5252),
-        focusBackground = Color(0xFF3D1A1A),
-        background = Color(0xFF0D0D0D),
-        backgroundElevated = Color(0xFF1A1A1A),
-        backgroundCard = Color(0xFF241A1A),
+    val CopperEmber = ThemeColorPalette(
+        secondary = Color(0xFFFF6B35), secondaryVariant = Color(0xFFB83B1D),
+        accentGradient = listOf(Color(0xFFFFB56B), Color(0xFFFF6B35), Color(0xFFB83B1D)),
+        nativeAccentHex = "#FF6B35", onSecondary = Color(0xFF111111), onSecondaryVariant = Color(0xFF111111),
+        focusRing = Color(0xFFFFB56B), focusBackground = Color(0xFF3A1E14),
+        background = Color(0xFF110C0A), backgroundElevated = Color(0xFF1E1511), backgroundCard = Color(0xFF291C16),
     )
 
-    val Ocean = ThemeColorPalette(
-        secondary = Color(0xFF1E88E5),
-        secondaryVariant = Color(0xFF1565C0),
-        nativeAccentHex = "#1E88E5",
-        focusRing = Color(0xFF42A5F5),
-        focusBackground = Color(0xFF1A2D3D),
-        background = Color(0xFF0D0D0F),
-        backgroundElevated = Color(0xFF1A1A1E),
-        backgroundCard = Color(0xFF1A1F24),
+    val Champagne = ThemeColorPalette(
+        secondary = Color(0xFFD4B483), secondaryVariant = Color(0xFF9A7B4F),
+        accentGradient = listOf(Color(0xFFF7E7CE), Color(0xFFD4B483), Color(0xFF9A7B4F)),
+        nativeAccentHex = "#D4B483", onSecondary = Color(0xFF111111), onSecondaryVariant = Color(0xFF111111),
+        focusRing = Color(0xFFF7E7CE), focusBackground = Color(0xFF362D20),
+        background = Color(0xFF0F0E0C), backgroundElevated = Color(0xFF1C1A16), backgroundCard = Color(0xFF26221C),
     )
 
-    val Violet = ThemeColorPalette(
-        secondary = Color(0xFF8E24AA),
-        secondaryVariant = Color(0xFF6A1B9A),
-        nativeAccentHex = "#8E24AA",
-        focusRing = Color(0xFFAB47BC),
-        focusBackground = Color(0xFF2D1A3D),
-        background = Color(0xFF0D0D0F),
-        backgroundElevated = Color(0xFF1A1A1E),
-        backgroundCard = Color(0xFF1F1A24),
+    val ScarletCinema = ThemeColorPalette(
+        secondary = Color(0xFFFF2E3B), secondaryVariant = Color(0xFFA81020),
+        accentGradient = listOf(Color(0xFFFF784F), Color(0xFFFF2E3B), Color(0xFFA81020)),
+        nativeAccentHex = "#FF2E3B", onSecondary = Color.White, onSecondaryVariant = Color.White,
+        focusRing = Color(0xFFFF5C5C), focusBackground = Color(0xFF3D1418),
+        background = Color(0xFF110A0B), backgroundElevated = Color(0xFF1E1214), backgroundCard = Color(0xFF29171A),
     )
 
-    val Emerald = ThemeColorPalette(
-        secondary = Color(0xFF43A047),
-        secondaryVariant = Color(0xFF2E7D32),
-        nativeAccentHex = "#43A047",
-        focusRing = Color(0xFF66BB6A),
-        focusBackground = Color(0xFF1A3D1E),
-        background = Color(0xFF0D0D0D),
-        backgroundElevated = Color(0xFF1A1A1A),
-        backgroundCard = Color(0xFF1A241A),
+    val Glacier = ThemeColorPalette(
+        secondary = Color(0xFF38BDF8), secondaryVariant = Color(0xFF0284C7),
+        accentGradient = listOf(Color(0xFFB2F5EA), Color(0xFF38BDF8), Color(0xFF0284C7)),
+        nativeAccentHex = "#38BDF8", onSecondary = Color(0xFF0A1014), onSecondaryVariant = Color(0xFF0A1014),
+        focusRing = Color(0xFF7DD3FC), focusBackground = Color(0xFF122B3A),
+        background = Color(0xFF0A0E12), backgroundElevated = Color(0xFF121922), backgroundCard = Color(0xFF18222E),
     )
 
-    val Amber = ThemeColorPalette(
-        secondary = Color(0xFFFB8C00),
-        secondaryVariant = Color(0xFFEF6C00),
-        nativeAccentHex = "#FB8C00",
-        focusRing = Color(0xFFFFA726),
-        focusBackground = Color(0xFF3D2D1A),
-        background = Color(0xFF0F0D0D),
-        backgroundElevated = Color(0xFF1E1A1A),
-        backgroundCard = Color(0xFF24201A),
+    val Cobalt = ThemeColorPalette(
+        secondary = Color(0xFF4F46E5), secondaryVariant = Color(0xFF2563EB),
+        accentGradient = listOf(Color(0xFF818CF8), Color(0xFF4F46E5), Color(0xFF2563EB)),
+        nativeAccentHex = "#4F46E5", onSecondary = Color.White, onSecondaryVariant = Color.White,
+        focusRing = Color(0xFF818CF8), focusBackground = Color(0xFF1A1D42),
+        background = Color(0xFF0A0B14), backgroundElevated = Color(0xFF131526), backgroundCard = Color(0xFF1B1E36),
     )
 
-    val Rose = ThemeColorPalette(
-        secondary = Color(0xFFD81B60),
-        secondaryVariant = Color(0xFFC2185B),
-        nativeAccentHex = "#D81B60",
-        focusRing = Color(0xFFEC407A),
-        focusBackground = Color(0xFF3D1A2D),
-        background = Color(0xFF0D0D0D),
-        backgroundElevated = Color(0xFF1A1A1A),
-        backgroundCard = Color(0xFF241A1F),
+    val AbyssalTeal = ThemeColorPalette(
+        secondary = Color(0xFF0D9488), secondaryVariant = Color(0xFF115E59),
+        accentGradient = listOf(Color(0xFF5EEAD4), Color(0xFF0D9488), Color(0xFF115E59)),
+        nativeAccentHex = "#0D9488", onSecondary = Color(0xFF091010), onSecondaryVariant = Color(0xFF091010),
+        focusRing = Color(0xFF5EEAD4), focusBackground = Color(0xFF113330),
+        background = Color(0xFF091010), backgroundElevated = Color(0xFF111C1C), backgroundCard = Color(0xFF172726),
+    )
+
+    val CyberCyan = ThemeColorPalette(
+        secondary = Color(0xFF00BBF9), secondaryVariant = Color(0xFF5E60CE),
+        accentGradient = listOf(Color(0xFF00F5D4), Color(0xFF00BBF9), Color(0xFF5E60CE)),
+        nativeAccentHex = "#00BBF9", onSecondary = Color(0xFF090C14), onSecondaryVariant = Color.White,
+        focusRing = Color(0xFF00F5D4), focusBackground = Color(0xFF0F2E36),
+        background = Color(0xFF090C14), backgroundElevated = Color(0xFF111726), backgroundCard = Color(0xFF172033),
+    )
+
+    val LavenderHaze = ThemeColorPalette(
+        secondary = Color(0xFFA78BFA), secondaryVariant = Color(0xFF7C3AED),
+        accentGradient = listOf(Color(0xFFE9D5FF), Color(0xFFA78BFA), Color(0xFF7C3AED)),
+        nativeAccentHex = "#A78BFA", onSecondary = Color(0xFF111111), onSecondaryVariant = Color.White,
+        focusRing = Color(0xFFC4B5FD), focusBackground = Color(0xFF271C42),
+        background = Color(0xFF0C0A14), backgroundElevated = Color(0xFF161224), backgroundCard = Color(0xFF1F1A33),
+    )
+
+    val Sakura = ThemeColorPalette(
+        secondary = Color(0xFFF472B6), secondaryVariant = Color(0xFFC084FC),
+        accentGradient = listOf(Color(0xFFFBCFE8), Color(0xFFF472B6), Color(0xFFC084FC)),
+        nativeAccentHex = "#F472B6", onSecondary = Color(0xFF111111), onSecondaryVariant = Color.White,
+        focusRing = Color(0xFFF9A8D4), focusBackground = Color(0xFF381A2D),
+        background = Color(0xFF100B10), backgroundElevated = Color(0xFF1C131C), backgroundCard = Color(0xFF261A26),
+    )
+
+    val Matcha = ThemeColorPalette(
+        secondary = Color(0xFF4ADE80), secondaryVariant = Color(0xFF15803D),
+        accentGradient = listOf(Color(0xFFBEF264), Color(0xFF4ADE80), Color(0xFF15803D)),
+        nativeAccentHex = "#4ADE80", onSecondary = Color(0xFF0A0F0B), onSecondaryVariant = Color.White,
+        focusRing = Color(0xFFA3E635), focusBackground = Color(0xFF1B3318),
+        background = Color(0xFF0A0F0B), backgroundElevated = Color(0xFF131C14), backgroundCard = Color(0xFF1B281C),
     )
 
     val White = ThemeColorPalette(
@@ -258,44 +272,6 @@ object ThemeColors {
         backgroundCard = Color(0xFF1B222D),
     )
 
-    val TitaniumMist = ThemeColorPalette(
-        secondary = Color(0xFF94A3B8),
-        secondaryVariant = Color(0xFF64748B),
-        accentGradient = listOf(
-            Color(0xFF4B5563),
-            Color(0xFF64748B),
-            Color(0xFF94A3B8),
-            Color(0xFF475569),
-        ),
-        nativeAccentHex = "#94A3B8",
-        onSecondary = Color.White,
-        onSecondaryVariant = Color.White,
-        focusRing = Color(0xFF94A3B8),
-        focusBackground = Color(0xFF252D38),
-        background = Color(0xFF10151C),
-        backgroundElevated = Color(0xFF191F28),
-        backgroundCard = Color(0xFF222A35),
-    )
-
-    val ObsidianBronze = ThemeColorPalette(
-        secondary = Color(0xFFB89B7A),
-        secondaryVariant = Color(0xFF8C6D4F),
-        accentGradient = listOf(
-            Color(0xFF29221E),
-            Color(0xFF5C4433),
-            Color(0xFF8C6D4F),
-            Color(0xFF3B2D24),
-        ),
-        nativeAccentHex = "#B89B7A",
-        onSecondary = Color.White,
-        onSecondaryVariant = Color.White,
-        focusRing = Color(0xFFB89B7A),
-        focusBackground = Color(0xFF332920),
-        background = Color(0xFF120F0D),
-        backgroundElevated = Color(0xFF1E1915),
-        backgroundCard = Color(0xFF2A221C),
-    )
-
     val NordicPine = ThemeColorPalette(
         secondary = Color(0xFF5F8D84),
         secondaryVariant = Color(0xFF365E57),
@@ -313,25 +289,6 @@ object ThemeColors {
         background = Color(0xFF0B1110),
         backgroundElevated = Color(0xFF141D1B),
         backgroundCard = Color(0xFF1B2724),
-    )
-
-    val DuskSlate = ThemeColorPalette(
-        secondary = Color(0xFF868CB0),
-        secondaryVariant = Color(0xFF53587A),
-        accentGradient = listOf(
-            Color(0xFF23273A),
-            Color(0xFF3B3E5B),
-            Color(0xFF53587A),
-            Color(0xFF2B2F45),
-        ),
-        nativeAccentHex = "#868CB0",
-        onSecondary = Color.White,
-        onSecondaryVariant = Color.White,
-        focusRing = Color(0xFF868CB0),
-        focusBackground = Color(0xFF292D43),
-        background = Color(0xFF0D0F17),
-        backgroundElevated = Color(0xFF171A26),
-        backgroundCard = Color(0xFF202436),
     )
 
     val SmokedMerlot = ThemeColorPalette(
@@ -363,22 +320,23 @@ object ThemeColors {
         AppTheme.ROSE_GOLD -> RoseGold
         AppTheme.ARCTIC_BLUE -> ArcticBlue
         AppTheme.GRAPHITE -> Graphite
-        AppTheme.CRIMSON -> Crimson
-        AppTheme.OCEAN -> Ocean
-        AppTheme.VIOLET -> Violet
-        AppTheme.EMERALD -> Emerald
-        AppTheme.AMBER -> Amber
-        AppTheme.ROSE -> Rose
+        AppTheme.COPPER_EMBER -> CopperEmber
+        AppTheme.CHAMPAGNE -> Champagne
+        AppTheme.SCARLET_CINEMA -> ScarletCinema
+        AppTheme.GLACIER -> Glacier
+        AppTheme.COBALT -> Cobalt
+        AppTheme.ABYSSAL_TEAL -> AbyssalTeal
+        AppTheme.CYBER_CYAN -> CyberCyan
+        AppTheme.LAVENDER_HAZE -> LavenderHaze
+        AppTheme.SAKURA -> Sakura
+        AppTheme.MATCHA -> Matcha
         AppTheme.WHITE -> White
         AppTheme.SUNSET -> Sunset
         AppTheme.AMETHYST -> Amethyst
         AppTheme.AURORA_VEIL -> AuroraVeil
         AppTheme.VELVET_ECLIPSE -> VelvetEclipse
         AppTheme.MIDNIGHT_TIDE -> MidnightTide
-        AppTheme.TITANIUM_MIST -> TitaniumMist
-        AppTheme.OBSIDIAN_BRONZE -> ObsidianBronze
         AppTheme.NORDIC_PINE -> NordicPine
-        AppTheme.DUSK_SLATE -> DuskSlate
         AppTheme.SMOKED_MERLOT -> SmokedMerlot
     }
 }

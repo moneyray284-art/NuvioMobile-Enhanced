@@ -2,6 +2,7 @@ package com.nuvio.app.features.membership
 
 import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.CustomThemeColors
+import com.nuvio.app.core.ui.isGradientTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -29,7 +30,15 @@ class ThemeAccessTest {
 
         assertEquals(AppTheme.ROSE_GOLD, themes.first())
         assertTrue(AppTheme.WHITE in themes)
-        assertTrue(AppTheme.CRIMSON in themes)
+        val newThemes = listOf(
+            AppTheme.COPPER_EMBER, AppTheme.CHAMPAGNE, AppTheme.SCARLET_CINEMA,
+            AppTheme.GLACIER, AppTheme.COBALT, AppTheme.ABYSSAL_TEAL,
+            AppTheme.CYBER_CYAN, AppTheme.LAVENDER_HAZE, AppTheme.SAKURA, AppTheme.MATCHA,
+        )
+        newThemes.forEach { theme ->
+            assertTrue(theme in themes)
+            assertTrue(theme.isGradientTheme)
+        }
         assertTrue(AppTheme.GOLD !in themes)
     }
 

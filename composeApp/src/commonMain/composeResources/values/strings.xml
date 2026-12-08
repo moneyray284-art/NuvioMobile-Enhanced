@@ -1811,22 +1811,13 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">Unknown</string>
-    <string name="theme_amber">Amber</string>
-    <string name="theme_crimson">Crimson</string>
-    <string name="theme_emerald">Emerald</string>
-    <string name="theme_ocean">Ocean</string>
-    <string name="theme_rose">Rose</string>
-    <string name="theme_violet">Violet</string>
     <string name="theme_white">White</string>
     <string name="theme_sunset">Sunset Glow</string>
     <string name="theme_amethyst">Cosmic Amethyst</string>
     <string name="theme_aurora_veil">Aurora Veil</string>
     <string name="theme_velvet_eclipse">Velvet Eclipse</string>
     <string name="theme_midnight_tide">Midnight Tide</string>
-    <string name="theme_titanium_mist">Titanium Mist</string>
-    <string name="theme_obsidian_bronze">Obsidian Bronze</string>
     <string name="theme_nordic_pine">Nordic Pine</string>
-    <string name="theme_dusk_slate">Dusk Slate</string>
     <string name="theme_smoked_merlot">Smoked Merlot</string>
     <string name="theme_custom">Custom</string>
     <string name="custom_theme_title">Your custom gradient</string>
@@ -3379,4 +3370,14 @@
     <string name="notifications_test_preview_body">Preview episode release alert.</string>
     <string name="notifications_test_send_failed">Failed to send a test notification.</string>
     <string name="notifications_test_sent_for">Test notification sent for %1$s.</string>
+    <string name="theme_copper_ember">Copper Ember</string>
+    <string name="theme_champagne">Champagne</string>
+    <string name="theme_scarlet_cinema">Scarlet Cinema</string>
+    <string name="theme_glacier">Glacier</string>
+    <string name="theme_cobalt">Cobalt</string>
+    <string name="theme_abyssal_teal">Abyssal Teal</string>
+    <string name="theme_cyber_cyan">Cyber Cyan</string>
+    <string name="theme_lavender_haze">Lavender Haze</string>
+    <string name="theme_sakura">Sakura</string>
+    <string name="theme_matcha">Matcha</string>
 </resources>

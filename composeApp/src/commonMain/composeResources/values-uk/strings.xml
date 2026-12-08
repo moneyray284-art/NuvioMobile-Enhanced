@@ -1446,12 +1446,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">Невідома</string>
-    <string name="theme_amber">Бурштинова</string>
-    <string name="theme_crimson">Малинова</string>
-    <string name="theme_emerald">Смарагдова</string>
-    <string name="theme_ocean">Океанська</string>
-    <string name="theme_rose">Трояндова</string>
-    <string name="theme_violet">Фіолетова</string>
     <string name="theme_white">Біла</string>
     <string name="theme_custom">Власна</string>
     <string name="custom_theme_title">Ваш власний градієнт</string>

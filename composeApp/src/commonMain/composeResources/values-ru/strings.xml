@@ -1309,12 +1309,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">Неизвестно</string>
-    <string name="theme_amber">Янтарь</string>
-    <string name="theme_crimson">малиновый</string>
-    <string name="theme_emerald">Изумрудный</string>
-    <string name="theme_ocean">Океан</string>
-    <string name="theme_rose">Роза</string>
-    <string name="theme_violet">Фиолетовый</string>
     <string name="theme_white">Белый</string>
     <string name="player_next_episode">Следующий эпизод</string>
     <string name="player_next_episode_finding_source">Поиск источника…</string>

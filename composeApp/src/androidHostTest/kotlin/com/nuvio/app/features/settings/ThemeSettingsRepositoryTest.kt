@@ -9,6 +9,7 @@ import com.nuvio.app.core.ui.glass.LiquidGlassEffectDefaults
 import com.nuvio.app.core.ui.glass.decodeLiquidGlassEffectSettings
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.membership.MemberAssetStorage
+import com.nuvio.app.features.profiles.ProfileRepository
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -282,5 +283,21 @@ class ThemeSettingsRepositoryTest {
         assertEquals(CustomThemeColors.solid(0x445566), ThemeSettingsRepository.customThemeColors.value)
         assertEquals(saved, ThemeSettingsRepository.customThemePreference.value)
         assertEquals(saved.encode(), ThemeSettingsStorage.exportToSyncPayload().decodeSyncString("custom_theme_colors"))
+    }
+
+    @Test
+    fun removedThemesResolveToWhiteForEveryProfile() {
+        val removedThemes = listOf(
+            "CRIMSON", "OCEAN", "VIOLET", "EMERALD", "AMBER", "ROSE",
+            "TITANIUM_MIST", "DUSK_SLATE", "OBSIDIAN_BRONZE",
+        )
+
+        removedThemes.forEach { removedTheme ->
+            ThemeSettingsStorage.saveSelectedTheme(removedTheme)
+            ThemeSettingsRepository.applyProfileTheme(ProfileRepository.activeProfileId)
+
+            assertEquals(AppTheme.WHITE, ThemeSettingsRepository.selectedThemePreference.value, removedTheme)
+            assertEquals(AppTheme.WHITE, ThemeSettingsRepository.selectedTheme.value, removedTheme)
+        }
     }
 }

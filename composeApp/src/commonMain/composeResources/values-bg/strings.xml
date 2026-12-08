@@ -1428,12 +1428,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">Неизвестен</string>
-    <string name="theme_amber">Кехлибарен</string>
-    <string name="theme_crimson">Тъмночервен</string>
-    <string name="theme_emerald">Смарагден</string>
-    <string name="theme_ocean">Океан</string>
-    <string name="theme_rose">Розов</string>
-    <string name="theme_violet">Виолетов</string>
     <string name="theme_white">Бял</string>
     <string name="theme_custom">Персонализирана</string>
     <string name="custom_theme_title">Вашият персонализиран градиент</string>

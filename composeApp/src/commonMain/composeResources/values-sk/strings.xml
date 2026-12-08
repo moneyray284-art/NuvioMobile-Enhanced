@@ -1039,12 +1039,6 @@
     <string name="source_tmdb">TMDB</string>
     <string name="source_trakt">Trakt</string>
     <string name="subtitle_language_unknown">Neznámy</string>
-    <string name="theme_amber">Jantárová</string>
-    <string name="theme_crimson">Karmínová</string>
-    <string name="theme_emerald">Smaragdová</string>
-    <string name="theme_ocean">Oceán</string>
-    <string name="theme_rose">Ružová</string>
-    <string name="theme_violet">Fialová</string>
     <string name="theme_white">Biela</string>
     <string name="player_next_episode">Ďalšia epizóda</string>
     <string name="player_next_episode_finding_source">Hľadanie zdroja…</string>

@@ -1706,12 +1706,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">Tidak Diketahui</string>
-    <string name="theme_amber">Amber</string>
-    <string name="theme_crimson">Delima</string>
-    <string name="theme_emerald">Zamrud</string>
-    <string name="theme_ocean">Samudra</string>
-    <string name="theme_rose">Mawar</string>
-    <string name="theme_violet">Lavender</string>
     <string name="theme_white">Melati</string>
     <string name="theme_custom">Kustom</string>
     <string name="custom_theme_title">Gradien kustom Anda</string>

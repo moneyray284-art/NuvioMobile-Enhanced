@@ -1429,12 +1429,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">Onbekend</string>
-    <string name="theme_amber">Amber</string>
-    <string name="theme_crimson">Karmozijn</string>
-    <string name="theme_emerald">Smaragd</string>
-    <string name="theme_ocean">Oceaan</string>
-    <string name="theme_rose">Roze</string>
-    <string name="theme_violet">Violet</string>
     <string name="theme_white">Wit</string>
     <string name="theme_custom">Aangepast</string>
     <string name="custom_theme_title">Je eigen kleurverloop</string>

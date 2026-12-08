@@ -995,17 +995,11 @@
     <string name="subtitle_outline_width">Πάχος περιγράμματος</string>
     <string name="subtitle_reset_appearance">Επαναφορά εμφάνισης</string>
     <string name="subtitle_language_unknown">Άγνωστο</string>
-    <string name="theme_amber">Κεχριμπάρι</string>
     <string name="theme_arctic_blue">Παγωμένο μπλε</string>
-    <string name="theme_crimson">Κόκκινο</string>
-    <string name="theme_emerald">Σμαράγδι</string>
     <string name="theme_gold">Χρυσό</string>
     <string name="theme_graphite">Γραφίτης</string>
     <string name="theme_jade">Νεφρίτης</string>
-    <string name="theme_ocean">Ωκεανός</string>
-    <string name="theme_rose">Τριαντάφυλλο</string>
     <string name="theme_rose_gold">Ροζ χρυσό</string>
-    <string name="theme_violet">Βιολετί</string>
     <string name="theme_white">Λευκό</string>
     <string name="theme_custom">Προσαρμοσμένο</string>
     <string name="custom_theme_title">Η προσαρμοσμένη διαβάθμισή σας</string>

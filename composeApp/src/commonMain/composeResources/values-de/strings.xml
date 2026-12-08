@@ -794,12 +794,6 @@
     <string name="source_tmdb">TMDB</string>
     <string name="source_trakt">Trakt</string>
     <string name="subtitle_language_unknown">Unbekannt</string>
-    <string name="theme_amber">Bernstein</string>
-    <string name="theme_crimson">Karminrot</string>
-    <string name="theme_emerald">Smaragd</string>
-    <string name="theme_ocean">Ozean</string>
-    <string name="theme_rose">Rose</string>
-    <string name="theme_violet">Violett</string>
     <string name="theme_white">Weiß</string>
     <string name="player_next_episode">Nächste Episode</string>
     <string name="player_next_episode_finding_source">Quelle wird gesucht…</string>

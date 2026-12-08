@@ -685,12 +685,6 @@
   <string name="source_tmdb">TMDB</string>
   <string name="source_trakt">Trakt</string>
   <string name="subtitle_language_unknown">Sconosciuta</string>
-  <string name="theme_amber">Ambra</string>
-  <string name="theme_crimson">Cremisi</string>
-  <string name="theme_emerald">Smeraldo</string>
-  <string name="theme_ocean">Oceano</string>
-  <string name="theme_rose">Rosa</string>
-  <string name="theme_violet">Viola</string>
   <string name="theme_white">Bianco</string>
   <string name="theme_color_crimson">Cremisi</string>
   <string name="theme_color_ocean">Oceano</string>

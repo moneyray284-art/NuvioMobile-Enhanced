@@ -1429,12 +1429,6 @@
     <string name="source_trakt">Trakt</string>
     <string name="source_mal">MyAnimeList</string>
     <string name="subtitle_language_unknown">不明</string>
-    <string name="theme_amber">アンバー</string>
-    <string name="theme_crimson">クリムゾン</string>
-    <string name="theme_emerald">エメラルド</string>
-    <string name="theme_ocean">オーシャン</string>
-    <string name="theme_rose">ローズ</string>
-    <string name="theme_violet">バイオレット</string>
     <string name="theme_white">ホワイト</string>
     <string name="theme_custom">カスタム</string>
     <string name="custom_theme_title">カスタムグラデーション</string>
