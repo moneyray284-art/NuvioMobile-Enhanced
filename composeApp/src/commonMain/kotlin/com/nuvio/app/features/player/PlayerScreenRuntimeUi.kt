@@ -746,6 +746,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             cinemaPauseIdleVisible = true
         }
     }
+    val displayedPositionMs = scrubbingPositionMs ?: playbackSnapshot.positionMs
     AnimatedVisibility(
         visible = (controlsVisible || folded || showParentalGuide || showCinemaInfoOverlay) && !playerControlsLocked && !isInPip &&
             !(folded && isPanelOpen && !cinemaMoreMenuOpen) && !cinemaPickerOpen,
@@ -756,7 +757,6 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         val controlsFadingOut = transition.targetState == EnterExitState.PostExit
         val shownBeforeExit = remember { booleanArrayOf(controlsVisible) }
         if (!controlsFadingOut) shownBeforeExit[0] = controlsVisible
-        val displayedPositionMs = scrubbingPositionMs ?: playbackSnapshot.positionMs
         val orientationToggleSupported = rememberPlayerOrientationToggleSupported()
         val portraitPlayback by PlayerOrientationPreference.portrait.collectAsStateWithLifecycle()
         val pipAvailable = isIos && playerSettingsUiState.miniPlayerEnabled &&
@@ -1067,6 +1067,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             episodeTitle = activeEpisodeTitle,
             detailsLine = cinemaDetailsLine,
             synopsis = cinemaSynopsis ?: activePauseDescription,
+            positionMs = displayedPositionMs,
+            durationMs = playbackSnapshot.durationMs,
             onDismiss = {
                 cinemaPauseIdleVisible = false
                 controlsVisible = true

@@ -13,21 +13,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -82,26 +86,32 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
+import com.nuvio.app.core.ui.accentBrush
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioTypeScale
+import com.nuvio.app.core.ui.themePalette
 import com.nuvio.app.features.livetv.formatLiveTvEpgTime
 import com.nuvio.app.features.details.MetaPerson
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_close
+import nuvio.composeapp.generated.resources.compose_player_chapter_remaining
 import nuvio.composeapp.generated.resources.compose_player_close
 import nuvio.composeapp.generated.resources.compose_player_ends_at
 import nuvio.composeapp.generated.resources.compose_player_episode_code_full
 import nuvio.composeapp.generated.resources.compose_player_lock_controls
+import nuvio.composeapp.generated.resources.compose_player_paused
 import nuvio.composeapp.generated.resources.compose_player_seek_back_seconds
 import nuvio.composeapp.generated.resources.compose_player_seek_forward_seconds
 import nuvio.composeapp.generated.resources.compose_player_show_elapsed_time
 import nuvio.composeapp.generated.resources.compose_player_show_remaining_time
+import nuvio.composeapp.generated.resources.compose_player_tap_to_resume
 import nuvio.composeapp.generated.resources.compose_player_tap_to_unlock
 import nuvio.composeapp.generated.resources.compose_player_unlock_controls
-import nuvio.composeapp.generated.resources.compose_player_youre_watching
+import nuvio.composeapp.generated.resources.home_continue_watching_hours_minutes_left
+import nuvio.composeapp.generated.resources.home_continue_watching_minutes_left
 import nuvio.composeapp.generated.resources.player_cast
 import nuvio.composeapp.generated.resources.player_resume_playback
 import nuvio.composeapp.generated.resources.player_show_controls
@@ -173,29 +183,56 @@ internal fun CinemaPauseIdleOverlay(
     episodeTitle: String?,
     detailsLine: String?,
     synopsis: String?,
+    positionMs: Long = 0L,
+    durationMs: Long = 0L,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var logoLoadError by remember(titleLogo) { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val accentColor = MaterialTheme.nuvio.colors.accent
+    val accentBrush = MaterialTheme.themePalette.accentBrush()
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .clickable(onClick = onDismiss),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onDismiss,
+            ),
     ) {
+        // Subtle base scrim so bright frames stay legible without darkening the whole scene.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.58f)),
+                .background(Color.Black.copy(alpha = 0.38f)),
         )
+        // Editorial horizontal gradient anchoring content on the start side.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
                         colors = listOf(
-                            Color.Black.copy(alpha = 0.78f),
-                            Color.Black.copy(alpha = 0.36f),
+                            Color.Black.copy(alpha = 0.86f),
+                            Color.Black.copy(alpha = 0.44f),
+                            Color.Black.copy(alpha = 0.06f),
+                        ),
+                    ),
+                ),
+        )
+        // Soft bottom vignette for progress bar and subtitle separation.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(160.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
                             Color.Transparent,
+                            Color.Black.copy(alpha = 0.65f),
                         ),
                     ),
                 ),
@@ -219,27 +256,71 @@ internal fun CinemaPauseIdleOverlay(
             detailsLine?.takeIf(String::isNotBlank)?.let(::add)
         }.joinToString(" · ")
 
+        val validDurationMs = durationMs.coerceAtLeast(0L)
+        val clampedPositionMs = positionMs.coerceIn(0L, validDurationMs)
+        val progressFraction = if (validDurationMs > 0L) {
+            (clampedPositionMs.toFloat() / validDurationMs.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val remainingMs = (validDurationMs - clampedPositionMs).coerceAtLeast(0L)
+
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(
                     start = safeLeft + 28.dp,
                     end = safeRight + 28.dp,
-                    bottom = safeBottom + if (compactHeight) 72.dp else 88.dp,
+                    bottom = safeBottom + if (compactHeight) 56.dp else 72.dp,
                 )
                 .widthIn(max = contentWidth),
-            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 4.dp else 6.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 8.dp),
         ) {
-            Text(
-                text = stringResource(Res.string.compose_player_youre_watching),
-                style = MaterialTheme.nuvioTypeScale.labelSm.copy(
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = Color.White.copy(alpha = 0.85f),
-                maxLines = 1,
-            )
-            Spacer(modifier = Modifier.height(if (compactHeight) 4.dp else 2.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(accentColor),
+                    )
+                    Text(
+                        text = stringResource(Res.string.compose_player_paused).uppercase(),
+                        style = MaterialTheme.nuvioTypeScale.labelSm.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.8.sp,
+                        ),
+                        color = Color.White.copy(alpha = 0.95f),
+                        maxLines = 1,
+                    )
+                }
+                if (metadataLine.isNotBlank()) {
+                    Text(
+                        text = metadataLine,
+                        style = MaterialTheme.nuvioTypeScale.bodySm.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = Color.White.copy(alpha = 0.82f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
             val logoUrl = titleLogo?.takeIf { showTitleLogo && it.isNotBlank() }
             if (logoUrl != null && !logoLoadError) {
                 AsyncImage(
@@ -248,7 +329,8 @@ internal fun CinemaPauseIdleOverlay(
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.BottomStart,
                     modifier = Modifier
-                        .height(if (compactHeight) 42.dp else 50.dp)
+                        .padding(top = 2.dp)
+                        .height(if (compactHeight) 42.dp else 52.dp)
                         .widthIn(max = contentWidth),
                     onError = { logoLoadError = true },
                 )
@@ -256,7 +338,7 @@ internal fun CinemaPauseIdleOverlay(
                 Text(
                     text = title,
                     style = MaterialTheme.nuvioTypeScale.titleLg.copy(
-                        fontSize = if (compactHeight) 25.sp else 29.sp,
+                        fontSize = if (compactHeight) 25.sp else 30.sp,
                         fontWeight = FontWeight.Bold,
                     ),
                     color = Color.White,
@@ -264,15 +346,7 @@ internal fun CinemaPauseIdleOverlay(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (metadataLine.isNotBlank()) {
-                Text(
-                    text = metadataLine,
-                    style = MaterialTheme.nuvioTypeScale.bodySm.copy(fontSize = 13.sp),
-                    color = Color.White.copy(alpha = 0.84f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+
             synopsis?.takeIf(String::isNotBlank)?.let { text ->
                 Text(
                     text = text,
@@ -280,12 +354,89 @@ internal fun CinemaPauseIdleOverlay(
                         fontSize = 13.5.sp,
                         lineHeight = 18.sp,
                     ),
-                    color = Color.White.copy(alpha = 0.88f),
+                    color = Color.White.copy(alpha = 0.82f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+
+            if (validDurationMs > 0L) {
+                val remainingLabel = formatPauseIdleRemainingLabel(remainingMs)
+                val resumeHint = stringResource(Res.string.compose_player_tap_to_resume)
+                val progressWidth = minOf(320.dp, contentWidth)
+                Column(
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .width(progressWidth),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.20f)),
+                    ) {
+                        if (progressFraction > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(progressFraction)
+                                    .clip(CircleShape)
+                                    .background(accentBrush),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = formatPlaybackTime(clampedPositionMs),
+                            style = MaterialTheme.nuvioTypeScale.labelSm.copy(
+                                fontSize = 12.sp,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = Color.White.copy(alpha = 0.72f),
+                            maxLines = 1,
+                        )
+                        Spacer(modifier = Modifier.size(12.dp))
+                        Text(
+                            text = "$remainingLabel · $resumeHint",
+                            style = MaterialTheme.nuvioTypeScale.labelSm.copy(
+                                fontSize = 12.sp,
+                            ),
+                            color = Color.White.copy(alpha = 0.60f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun formatPauseIdleRemainingLabel(remainingMs: Long): String {
+    val totalMinutes = ((remainingMs + 59_999L) / 60_000L).coerceAtLeast(0L)
+    val hours = (totalMinutes / 60L).toInt()
+    val minutes = (totalMinutes % 60L).toInt()
+    return when {
+        remainingMs in 1L..59_999L -> stringResource(
+            Res.string.compose_player_chapter_remaining,
+            formatPlaybackTime(remainingMs),
+        )
+        hours > 0 -> stringResource(
+            Res.string.home_continue_watching_hours_minutes_left,
+            hours,
+            minutes,
+        )
+        else -> stringResource(
+            Res.string.home_continue_watching_minutes_left,
+            minutes,
+        )
     }
 }
 
