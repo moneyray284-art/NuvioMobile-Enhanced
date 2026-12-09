@@ -14,6 +14,8 @@ struct NuvioSegmentedTabBarItem {
 struct NuvioSegmentedTabBar: UIViewRepresentable {
     static let barHeight: CGFloat = 62
     static let compactBarHeight: CGFloat = 44
+    static let iconBarHeight: CGFloat = 46
+    static let compactIconBarHeight: CGFloat = 42
 
     static func height(compact: Bool) -> CGFloat {
         compact ? compactBarHeight : barHeight
@@ -24,6 +26,7 @@ struct NuvioSegmentedTabBar: UIViewRepresentable {
     let selectedIndex: Int
     let isExpanded: Bool
     let isCompact: Bool
+    let usesCenteredIconBar: Bool
     let accentColor: UIColor
     let indicatorColor: UIColor
     let hapticsEnabled: () -> Bool
@@ -31,6 +34,8 @@ struct NuvioSegmentedTabBar: UIViewRepresentable {
     let onReselect: (Int) -> Void
     let onLongPress: (Int) -> Void
     let onCollapsedTap: () -> Void
+    let onCollapsedSwipeUp: () -> Void
+    let onExpandedSwipeDown: () -> Void
 
     func makeUIView(context: Context) -> NuvioSegmentedTabBarView {
         let view = NuvioSegmentedTabBarView()
@@ -55,15 +60,20 @@ struct NuvioSegmentedTabBar: UIViewRepresentable {
         control.activeTintColor = accentColor
         control.indicatorColor = indicatorColor
         view.setCompact(isCompact)
-        if view.appliedContentKey != contentKey {
-            view.appliedContentKey = contentKey
-            control.setItems(items, horizontal: isCompact)
+        view.setUsesCenteredIconBar(usesCenteredIconBar)
+        let iconOnly = usesCenteredIconBar && !isExpanded
+        let fullKey = "\(contentKey)#\(iconOnly)"
+        if view.appliedContentKey != fullKey {
+            view.appliedContentKey = fullKey
+            control.setItems(items, horizontal: isCompact, iconOnly: iconOnly)
         }
         if !control.isTrackingTouch, control.selectedSegmentIndex != selectedIndex {
             control.selectedSegmentIndex = selectedIndex
         }
         view.onCollapsedTap = onCollapsedTap
         view.onCollapsedLongPress = { onLongPress(selectedIndex) }
+        view.onCollapsedSwipeUp = onCollapsedSwipeUp
+        view.onExpandedSwipeDown = onExpandedSwipeDown
         if items.indices.contains(selectedIndex) {
             let item = items[selectedIndex]
             view.setCollapsedIcon(item.accentImage, tinted: item.tintsAccentImage, tint: accentColor)
@@ -83,11 +93,14 @@ final class NuvioSegmentedTabBarView: UIView {
     var appliedContentKey: String?
     var onCollapsedTap: () -> Void = {}
     var onCollapsedLongPress: () -> Void = {}
+    var onCollapsedSwipeUp: () -> Void = {}
+    var onExpandedSwipeDown: () -> Void = {}
 
     private let glassView: UIVisualEffectView
     private let collapsedIcon = UIImageView()
     private var isExpanded = true
     private var isCompact = false
+    private var usesCenteredIconBar = false
     private var hasLaidOut = false
     private var leadingConstraint: NSLayoutConstraint!
     private var widthConstraint: NSLayoutConstraint!
@@ -98,6 +111,16 @@ final class NuvioSegmentedTabBarView: UIView {
     private lazy var collapsedLongPress: UILongPressGestureRecognizer = {
         let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(handleCollapsedLongPress(_:)))
         recognizer.minimumPressDuration = 0.45
+        return recognizer
+    }()
+    private lazy var collapsedSwipeUp: UISwipeGestureRecognizer = {
+        let recognizer = UISwipeGestureRecognizer(target: self, action: #selector(handleCollapsedSwipeUp))
+        recognizer.direction = .up
+        return recognizer
+    }()
+    private lazy var expandedSwipeDown: UISwipeGestureRecognizer = {
+        let recognizer = UISwipeGestureRecognizer(target: self, action: #selector(handleExpandedSwipeDown))
+        recognizer.direction = .down
         return recognizer
     }()
 
@@ -142,8 +165,12 @@ final class NuvioSegmentedTabBarView: UIView {
 
         glassView.addGestureRecognizer(collapsedTap)
         glassView.addGestureRecognizer(collapsedLongPress)
+        glassView.addGestureRecognizer(collapsedSwipeUp)
+        glassView.addGestureRecognizer(expandedSwipeDown)
         collapsedTap.isEnabled = false
         collapsedLongPress.isEnabled = false
+        collapsedSwipeUp.isEnabled = false
+        expandedSwipeDown.isEnabled = false
     }
 
     @available(*, unavailable)
@@ -162,11 +189,24 @@ final class NuvioSegmentedTabBarView: UIView {
         applyState()
     }
 
+    func setUsesCenteredIconBar(_ enabled: Bool) {
+        guard enabled != usesCenteredIconBar else { return }
+        usesCenteredIconBar = enabled
+        applyState()
+    }
+
     private var expandedFrame: (leading: CGFloat, width: CGFloat) {
         let available = max(bounds.width - Self.expandedInset * 2, collapsedSize.width)
         guard isCompact else { return (Self.expandedInset, available) }
         let width = min(available, max(segmentedControl.preferredCompactWidth, collapsedSize.width))
         return ((bounds.width - width) / 2, width)
+    }
+
+    private var centeredIconBarFrame: (leading: CGFloat, width: CGFloat, height: CGFloat) {
+        let available = max(bounds.width - Self.expandedInset * 2, 160)
+        let width = min(available, max(segmentedControl.preferredIconBarWidth, 160))
+        let height = isCompact ? NuvioSegmentedTabBar.compactIconBarHeight : NuvioSegmentedTabBar.iconBarHeight
+        return ((bounds.width - width) / 2, width, height)
     }
 
     func setExpanded(_ expanded: Bool) {
@@ -192,25 +232,66 @@ final class NuvioSegmentedTabBarView: UIView {
     private func applyState() {
         let expanded = expandedFrame
         let barHeight = NuvioSegmentedTabBar.height(compact: isCompact)
-        leadingConstraint.constant = isExpanded ? expanded.leading : 0
-        widthConstraint.constant = isExpanded ? expanded.width : collapsedSize.width
-        heightConstraint.constant = isExpanded ? barHeight : collapsedSize.height
-        controlWidthConstraint.constant = expanded.width - 4
-        controlHeightConstraint.constant = barHeight - 5
-        segmentedControl.alpha = isExpanded ? 1 : 0
-        collapsedIcon.alpha = isExpanded ? 0 : 1
-        segmentedControl.isUserInteractionEnabled = isExpanded
-        collapsedTap.isEnabled = !isExpanded
-        collapsedLongPress.isEnabled = !isExpanded
+        if isExpanded {
+            leadingConstraint.constant = expanded.leading
+            widthConstraint.constant = expanded.width
+            heightConstraint.constant = barHeight
+            controlWidthConstraint.constant = expanded.width - 4
+            controlHeightConstraint.constant = barHeight - 5
+            segmentedControl.alpha = 1
+            collapsedIcon.alpha = 0
+            segmentedControl.isUserInteractionEnabled = true
+            collapsedTap.isEnabled = false
+            collapsedLongPress.isEnabled = false
+            collapsedSwipeUp.isEnabled = false
+            expandedSwipeDown.isEnabled = true
+        } else if usesCenteredIconBar {
+            let iconBar = centeredIconBarFrame
+            leadingConstraint.constant = iconBar.leading
+            widthConstraint.constant = iconBar.width
+            heightConstraint.constant = iconBar.height
+            controlWidthConstraint.constant = iconBar.width - 4
+            controlHeightConstraint.constant = iconBar.height - 4
+            segmentedControl.alpha = 1
+            collapsedIcon.alpha = 0
+            segmentedControl.isUserInteractionEnabled = true
+            collapsedTap.isEnabled = false
+            collapsedLongPress.isEnabled = false
+            collapsedSwipeUp.isEnabled = true
+            expandedSwipeDown.isEnabled = false
+        } else {
+            leadingConstraint.constant = 0
+            widthConstraint.constant = collapsedSize.width
+            heightConstraint.constant = collapsedSize.height
+            controlWidthConstraint.constant = expanded.width - 4
+            controlHeightConstraint.constant = barHeight - 5
+            segmentedControl.alpha = 0
+            collapsedIcon.alpha = 1
+            segmentedControl.isUserInteractionEnabled = false
+            collapsedTap.isEnabled = true
+            collapsedLongPress.isEnabled = true
+            collapsedSwipeUp.isEnabled = true
+            expandedSwipeDown.isEnabled = false
+        }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         glassView.cornerConfiguration = .capsule()
         let expanded = expandedFrame
+        let expectedWidth = isExpanded
+            ? expanded.width
+            : (usesCenteredIconBar ? centeredIconBarFrame.width : collapsedSize.width)
+        let expectedLeading = isExpanded
+            ? expanded.leading
+            : (usesCenteredIconBar ? centeredIconBarFrame.leading : 0)
+        let expectedControlWidth = (!isExpanded && usesCenteredIconBar)
+            ? centeredIconBarFrame.width - 4
+            : expanded.width - 4
         if !hasLaidOut
-            || (isExpanded && (widthConstraint.constant != expanded.width || leadingConstraint.constant != expanded.leading))
-            || controlWidthConstraint.constant != expanded.width - 4 {
+            || widthConstraint.constant != expectedWidth
+            || leadingConstraint.constant != expectedLeading
+            || controlWidthConstraint.constant != expectedControlWidth {
             hasLaidOut = bounds.width > 0
             applyState()
         }
@@ -227,6 +308,14 @@ final class NuvioSegmentedTabBarView: UIView {
     @objc private func handleCollapsedLongPress(_ recognizer: UILongPressGestureRecognizer) {
         guard recognizer.state == .began else { return }
         onCollapsedLongPress()
+    }
+
+    @objc private func handleCollapsedSwipeUp() {
+        onCollapsedSwipeUp()
+    }
+
+    @objc private func handleExpandedSwipeDown() {
+        onExpandedSwipeDown()
     }
 }
 
@@ -303,7 +392,11 @@ final class NuvioTabSegmentedControl: UISegmentedControl {
         return CGFloat(numberOfSegments) * (widest + 24) + 4
     }
 
-    func setItems(_ items: [NuvioSegmentedTabBarItem], horizontal: Bool) {
+    var preferredIconBarWidth: CGFloat {
+        CGFloat(max(numberOfSegments, 1)) * 52 + 8
+    }
+
+    func setItems(_ items: [NuvioSegmentedTabBarItem], horizontal: Bool, iconOnly: Bool = false) {
         let keepIndex = selectedSegmentIndex
         if numberOfSegments != items.count {
             removeAllSegments()
@@ -325,13 +418,13 @@ final class NuvioTabSegmentedControl: UISegmentedControl {
         }
         cachedLensView = nil
         baseViews = items.map {
-            let view = NuvioTabItemContentView(title: $0.title, image: $0.baseImage, tintsImage: $0.tintsBaseImage, horizontal: horizontal)
+            let view = NuvioTabItemContentView(title: $0.title, image: $0.baseImage, tintsImage: $0.tintsBaseImage, horizontal: horizontal, iconOnly: iconOnly)
             view.tintColor = .white
             view.drawsLegibilityShadow = true
             return view
         }
         accentViews = items.map {
-            let view = NuvioTabItemContentView(title: $0.title, image: $0.accentImage, tintsImage: $0.tintsAccentImage, horizontal: horizontal)
+            let view = NuvioTabItemContentView(title: $0.title, image: $0.accentImage, tintsImage: $0.tintsAccentImage, horizontal: horizontal, iconOnly: iconOnly)
             view.tintColor = activeTintColor
             return view
         }
@@ -604,17 +697,19 @@ final class NuvioTabItemContentView: UIView {
     private let image: UIImage
     private let tintsImage: Bool
     private let horizontal: Bool
+    private let iconOnly: Bool
     var drawsLegibilityShadow = false
 
     private static let iconSize: CGFloat = 24
     private static let iconArea: CGFloat = 28
     private let font = UIFont.systemFont(ofSize: 11, weight: .medium)
 
-    init(title: String, image: UIImage, tintsImage: Bool, horizontal: Bool = false) {
+    init(title: String, image: UIImage, tintsImage: Bool, horizontal: Bool = false, iconOnly: Bool = false) {
         self.title = title
         self.image = image
         self.tintsImage = tintsImage
         self.horizontal = horizontal
+        self.iconOnly = iconOnly
         super.init(frame: .zero)
         isOpaque = false
         isUserInteractionEnabled = false
@@ -626,6 +721,7 @@ final class NuvioTabItemContentView: UIView {
         image = UIImage()
         tintsImage = true
         horizontal = false
+        iconOnly = false
         super.init(coder: coder)
         isHidden = true
     }
@@ -638,6 +734,9 @@ final class NuvioTabItemContentView: UIView {
     private static let horizontalGap: CGFloat = 6
 
     override var intrinsicContentSize: CGSize {
+        if iconOnly {
+            return CGSize(width: Self.iconSize + 12, height: Self.iconSize + 4)
+        }
         let text = (title as NSString).size(withAttributes: [.font: font])
         if horizontal {
             return CGSize(
@@ -663,8 +762,16 @@ final class NuvioTabItemContentView: UIView {
         let textSize = (title as NSString).size(withAttributes: attributes)
 
         let iconRect: CGRect
-        let textOrigin: CGPoint
-        if horizontal {
+        let textOrigin: CGPoint?
+        if iconOnly {
+            iconRect = CGRect(
+                x: (bounds.width - iconSize.width) / 2,
+                y: (bounds.height - iconSize.height) / 2,
+                width: iconSize.width,
+                height: iconSize.height
+            )
+            textOrigin = nil
+        } else if horizontal {
             let contentWidth = Self.iconSize + Self.horizontalGap + textSize.width
             let startX = (bounds.width - contentWidth) / 2
             iconRect = CGRect(
@@ -693,6 +800,8 @@ final class NuvioTabItemContentView: UIView {
         } else {
             image.draw(in: iconRect)
         }
-        (title as NSString).draw(at: textOrigin, withAttributes: attributes)
+        if let textOrigin {
+            (title as NSString).draw(at: textOrigin, withAttributes: attributes)
+        }
     }
 }

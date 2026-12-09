@@ -1044,6 +1044,8 @@ final class AppNavigationCoordinator: ObservableObject {
     @Published var isProfileSwitcherPresented = false
 
     private var tabBarTransitionTask: Task<Void, Never>?
+    private var compactAutoCollapseTask: Task<Void, Never>?
+    private static let compactAutoCollapseDelayNs: UInt64 = 2_500_000_000
 
     let homeCoordinator = TabNavigationCoordinator()
     let searchCoordinator = TabNavigationCoordinator()
@@ -1056,7 +1058,7 @@ final class AppNavigationCoordinator: ObservableObject {
 
     init() {
         PlayerPictureInPictureParking.shared.appCoordinator = self
-        setTabBarVisible(true)
+        setTabBarVisible(tabBarBehavior != .compact)
         reloadTabBarBehavior()
         reloadLiveTvTabVisibility()
         NativeTabBridgeKt.observeNativePopToRoot { [weak self] tabName in
@@ -1066,11 +1068,12 @@ final class AppNavigationCoordinator: ObservableObject {
         }
         NativeTabBridgeKt.observeNativeTabBarVisible { [weak self] visible in
             guard let self else { return }
-            self.setTabBarVisible(visible.boolValue, animated: self.tabBarBehavior == .morphed)
+            self.setTabBarVisible(visible.boolValue, animated: self.tabBarBehavior.usesCompactPill)
         }
         allCoordinators.forEach { coordinator in
             coordinator.onReturnedToRoot = { [weak self] in
-                self?.setTabBarVisible(true)
+                guard let self, self.tabBarBehavior != .compact else { return }
+                self.setTabBarVisible(true)
             }
             coordinator.onPathChanged = { [weak self] _ in
                 self?.refreshSelectedTabDepth()
@@ -1104,6 +1107,10 @@ final class AppNavigationCoordinator: ObservableObject {
         tabBarBehavior = behavior
         if !behavior.respondsToScroll {
             setTabBarVisible(true)
+        } else if behavior == .compact {
+            setTabBarVisible(false, animated: true)
+        } else {
+            setTabBarVisible(true, animated: true)
         }
     }
 
@@ -1115,7 +1122,7 @@ final class AppNavigationCoordinator: ObservableObject {
     }
 
     func requestTabBarVisible(_ visible: Bool) {
-        setTabBarVisible(visible, animated: tabBarBehavior == .morphed)
+        setTabBarVisible(visible, animated: tabBarBehavior.usesCompactPill)
     }
 
     func reloadTabBarVisibility() {
@@ -1128,7 +1135,7 @@ final class AppNavigationCoordinator: ObservableObject {
         ) as? Bool else {
             return
         }
-        setTabBarVisible(visible, animated: tabBarBehavior == .morphed)
+        setTabBarVisible(visible, animated: tabBarBehavior.usesCompactPill)
     }
 
     private func setTabBarVisible(_ visible: Bool, animated: Bool = false) {
@@ -1139,6 +1146,12 @@ final class AppNavigationCoordinator: ObservableObject {
 
         tabBarTransitionTask?.cancel()
         tabBarTransitionTask = nil
+        compactAutoCollapseTask?.cancel()
+        compactAutoCollapseTask = nil
+
+        if visible && tabBarBehavior == .compact {
+            scheduleCompactAutoCollapse()
+        }
 
         guard animated else {
             isTabBarVisible = visible
@@ -1151,6 +1164,17 @@ final class AppNavigationCoordinator: ObservableObject {
         isCompactPillHidden = false
         guard isTabBarVisible != visible else { return }
         isTabBarVisible = visible
+    }
+
+    private func scheduleCompactAutoCollapse() {
+        compactAutoCollapseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.compactAutoCollapseDelayNs)
+            guard let self,
+                  !Task.isCancelled,
+                  self.tabBarBehavior == .compact,
+                  self.isTabBarVisible else { return }
+            self.setTabBarVisible(false, animated: true)
+        }
     }
 
     func reloadLiveTvTabVisibility() {

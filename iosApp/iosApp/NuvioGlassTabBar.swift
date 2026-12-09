@@ -7,6 +7,7 @@ enum NuvioTabBarBehavior: String, CaseIterable {
     case `static`
     case autoHide = "auto_hide"
     case morphed
+    case compact
 
     static let storageKey = "NuvioNativeTabBarBehavior"
     static let fallback: NuvioTabBarBehavior = .morphed
@@ -18,9 +19,11 @@ enum NuvioTabBarBehavior: String, CaseIterable {
 
     var isEnabled: Bool { self != .off }
 
-    var usesCompactPill: Bool { self == .morphed }
+    var usesCompactPill: Bool { self == .morphed || self == .compact }
 
-    var respondsToScroll: Bool { self == .autoHide || self == .morphed }
+    var usesCenteredIconBar: Bool { self == .compact }
+
+    var respondsToScroll: Bool { self == .autoHide || self == .morphed || self == .compact }
 }
 
 struct NuvioTabBarItemMetrics: Equatable {
@@ -69,8 +72,13 @@ struct NuvioGlassTabBar: View {
 
     static let portraitBottomInset: CGFloat = 20
     static let landscapeBottomInset: CGFloat = 16
+    static let compactPortraitBottomInset: CGFloat = 12
+    static let compactLandscapeBottomInset: CGFloat = 8
 
     private var bottomInset: CGFloat {
+        if appCoordinator.tabBarBehavior.usesCenteredIconBar {
+            return verticalSizeClass == .compact ? Self.compactLandscapeBottomInset : Self.compactPortraitBottomInset
+        }
         if isExpanded, let expandedMetrics { return expandedMetrics.bottomInset }
         return verticalSizeClass == .compact ? Self.landscapeBottomInset : Self.portraitBottomInset
     }
@@ -152,6 +160,7 @@ struct NuvioGlassTabBar: View {
             selectedIndex: tabs.firstIndex(of: selectedTab) ?? 0,
             isExpanded: isExpanded || hidesWhenCollapsed,
             isCompact: isCompactHeight,
+            usesCenteredIconBar: appCoordinator.tabBarBehavior.usesCenteredIconBar,
             accentColor: iconStore.accentColor,
             indicatorColor: iconStore.accentColors.isEmpty
                 ? iconStore.accentColor
@@ -160,10 +169,17 @@ struct NuvioGlassTabBar: View {
             onSelect: { index in
                 guard tabs.indices.contains(index) else { return }
                 appCoordinator.selectedTab = tabs[index]
+                if isExpanded && appCoordinator.tabBarBehavior.usesCenteredIconBar {
+                    appCoordinator.requestTabBarVisible(true)
+                }
             },
             onReselect: { index in
                 guard tabs.indices.contains(index) else { return }
-                NativeTabBridgeKt.nativeTabSelect(tabName: tabs[index].rawValue)
+                if !isExpanded && appCoordinator.tabBarBehavior.usesCenteredIconBar {
+                    appCoordinator.requestTabBarVisible(true)
+                } else {
+                    NativeTabBridgeKt.nativeTabSelect(tabName: tabs[index].rawValue)
+                }
             },
             onLongPress: { index in
                 guard tabs.indices.contains(index), tabs[index] == .settings, appCoordinator.isAppReady else { return }
@@ -175,6 +191,20 @@ struct NuvioGlassTabBar: View {
                     Self.tapFeedback.prepare()
                 }
                 appCoordinator.requestTabBarVisible(true)
+            },
+            onCollapsedSwipeUp: {
+                if Self.tapHapticsEnabled {
+                    Self.tapFeedback.impactOccurred()
+                    Self.tapFeedback.prepare()
+                }
+                appCoordinator.requestTabBarVisible(true)
+            },
+            onExpandedSwipeDown: {
+                if Self.tapHapticsEnabled {
+                    Self.tapFeedback.impactOccurred()
+                    Self.tapFeedback.prepare()
+                }
+                appCoordinator.requestTabBarVisible(false)
             }
         )
         .frame(height: NuvioSegmentedTabBar.height(compact: isCompactHeight))
