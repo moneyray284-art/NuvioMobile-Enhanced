@@ -1067,7 +1067,14 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             },
         )
     }
-    if (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA && playbackSnapshot.isLoading) {
+    val openingOverlayVisible = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null
+    if (
+        playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
+        playbackSnapshot.isLoading &&
+        !isInPip &&
+        !openingOverlayVisible &&
+        errorMessage == null
+    ) {
         CinemaBufferingIndicator()
     }
 }

@@ -132,42 +132,70 @@ internal fun CinemaBufferingIndicator() {
         ),
         label = "cinemaBufferingRotation",
     )
+    val cometBrush = remember {
+        Brush.sweepGradient(
+            0.0f to Color.Transparent,
+            0.22f to Color.Transparent,
+            0.62f to Color.White.copy(alpha = 0.45f),
+            0.91f to Color.White,
+            0.96f to Color.White,
+            1.0f to Color.Transparent,
+        )
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(
+        Box(
             modifier = Modifier
-                .size(46.dp)
-                .rotate(rotation),
+                .size(56.dp)
+                .clip(CircleShape)
+                .playerLiquidGlass(
+                    shape = CircleShape,
+                    blurRadius = 14.dp,
+                    refractionHeight = 5.dp,
+                    refractionAmount = 7.dp,
+                    tint = Color(0xFF0E0F13).copy(alpha = 0.34f),
+                    fallback = Color(0xFF0E0F13).copy(alpha = 0.46f),
+                    backdropOpacity = 1f,
+                    rim = false,
+                    isControl = false,
+                )
+                .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+            contentAlignment = Alignment.Center,
         ) {
-            val strokeWidth = 3.5.dp.toPx()
-            val diameter = size.minDimension - strokeWidth
-            val topLeft = Offset(
-                x = (size.width - diameter) / 2f,
-                y = (size.height - diameter) / 2f,
-            )
-            val arcSize = Size(diameter, diameter)
-            val arcStyle = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-            drawArc(
-                color = Color.White,
-                startAngle = 135f,
-                sweepAngle = 90f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = arcStyle,
-            )
-            drawArc(
-                color = Color.White,
-                startAngle = -45f,
-                sweepAngle = 90f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = arcStyle,
-            )
+            Canvas(
+                modifier = Modifier
+                    .size(36.dp)
+                    .rotate(rotation),
+            ) {
+                val strokeWidth = 3.dp.toPx()
+                val diameter = size.minDimension - strokeWidth
+                val topLeft = Offset(
+                    x = (size.width - diameter) / 2f,
+                    y = (size.height - diameter) / 2f,
+                )
+                val arcSize = Size(diameter, diameter)
+                drawArc(
+                    color = Color.White.copy(alpha = 0.16f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+                drawArc(
+                    brush = cometBrush,
+                    startAngle = 80f,
+                    sweepAngle = 250f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                )
+            }
         }
     }
 }
