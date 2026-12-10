@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
@@ -191,8 +190,6 @@ internal fun PlayerControlActions(
     speedPickerVisible: Boolean = false,
     onSpeedSelected: (Float) -> Unit = {},
     onSpeedPickerDismiss: () -> Unit = {},
-    nightModeEnabled: Boolean = false,
-    onNightModeClick: (() -> Unit)? = null,
     onResizeModeClick: () -> Unit,
     onResizeModeSelected: (PlayerResizeMode) -> Unit = { onResizeModeClick() },
     speedAvailable: Boolean = true,
@@ -262,16 +259,6 @@ internal fun PlayerControlActions(
             stringResource(Res.string.compose_player_audio), onAudioClick,
             painter = appIconPainter(AppIconResource.PlayerAudioFilled),
         )
-        onNightModeClick?.let {
-            this[PlayerToolbarButton.NIGHT_MODE] = PlayerControlAction(
-                "${stringResource(Res.string.player_night_mode)} ${
-                    stringResource(if (nightModeEnabled) Res.string.player_night_mode_on else Res.string.player_night_mode_off)
-                }",
-                it,
-                icon = Icons.Rounded.NightsStay,
-                tint = if (nightModeEnabled) MaterialTheme.colorScheme.primary else Color.White,
-            )
-        }
         onQualityClick?.let {
             this[PlayerToolbarButton.QUALITY] = PlayerControlAction(
                 qualityLabel?.takeIf { label -> label.isNotBlank() }
@@ -342,7 +329,6 @@ internal fun PlayerControlActions(
         val overflowSet = toolbarLayout.overflowButtons.toSet()
         val showZoomBar = PlayerToolbarButton.RESIZE in overflowSet
         val showSpeedInDock = PlayerToolbarButton.SPEED in overflowSet && speedAvailable
-        val showNightInDock = PlayerToolbarButton.NIGHT_MODE in overflowSet && onNightModeClick != null
         val qualityTitle = stringResource(Res.string.player_toolbar_button_quality)
         val rateTitle = stringResource(Res.string.user_rating_action_rate)
         val cinemaRows = buildList {
@@ -420,7 +406,6 @@ internal fun PlayerControlActions(
             }
         }
         val hasCinemaUtility = showSpeedInDock ||
-            showNightInDock ||
             onOrientationToggleClick != null ||
             onPictureInPictureClick != null ||
             onCastClick != null
@@ -484,9 +469,6 @@ internal fun PlayerControlActions(
                         showSpeedInDock = showSpeedInDock,
                         playbackSpeed = playbackSnapshot.playbackSpeed,
                         onSpeedSelected = onSpeedSelected,
-                        showNightInDock = showNightInDock,
-                        nightModeEnabled = nightModeEnabled,
-                        onNightModeClick = onNightModeClick,
                         onOrientationToggleClick = onOrientationToggleClick,
                         isPortraitPlayback = isPortraitPlayback,
                         onPictureInPictureClick = onPictureInPictureClick,

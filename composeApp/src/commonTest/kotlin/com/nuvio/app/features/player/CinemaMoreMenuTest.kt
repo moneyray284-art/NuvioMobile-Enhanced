@@ -15,7 +15,6 @@ class CinemaMoreMenuTest {
             PlayerToolbarButton.VIDEO_SETTINGS,
             PlayerToolbarButton.SPEED,
             PlayerToolbarButton.AUDIO,
-            PlayerToolbarButton.NIGHT_MODE,
             PlayerToolbarButton.PLAYBACK_INFO,
             PlayerToolbarButton.CHAPTERS,
         )

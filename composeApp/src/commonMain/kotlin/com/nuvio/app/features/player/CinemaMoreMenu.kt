@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
-import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.HorizontalDivider
@@ -53,7 +52,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.compose_player_night_mode
 import nuvio.composeapp.generated.resources.compose_player_picture_in_picture
 import nuvio.composeapp.generated.resources.compose_player_speed
 import nuvio.composeapp.generated.resources.player_cast
@@ -71,7 +69,6 @@ internal val CinemaMenuSpeedOptions: List<Float> = listOf(0.75f, 1f, 1.25f, 1.5f
 internal val CinemaInlineDockedButtons: Set<PlayerToolbarButton> = setOf(
     PlayerToolbarButton.RESIZE,
     PlayerToolbarButton.SPEED,
-    PlayerToolbarButton.NIGHT_MODE,
 )
 
 internal fun nextCinemaMenuSpeed(currentSpeed: Float): Float =
@@ -97,7 +94,6 @@ internal fun PlayerToolbarButton.opensCinemaSubPanel(): Boolean = when (this) {
     PlayerToolbarButton.SUBMIT_INTRO,
     PlayerToolbarButton.SPEED,
     PlayerToolbarButton.RESIZE,
-    PlayerToolbarButton.NIGHT_MODE,
     -> false
 }
 
@@ -140,9 +136,6 @@ internal fun CinemaMoreMenuPopup(
     showSpeedInDock: Boolean,
     playbackSpeed: Float,
     onSpeedSelected: (Float) -> Unit,
-    showNightInDock: Boolean,
-    nightModeEnabled: Boolean,
-    onNightModeClick: (() -> Unit)?,
     onOrientationToggleClick: (() -> Unit)?,
     isPortraitPlayback: Boolean,
     onPictureInPictureClick: (() -> Unit)?,
@@ -155,17 +148,6 @@ internal fun CinemaMoreMenuPopup(
 ) {
     if (!expanded) return
     val utilityIcons = buildList {
-        if (showNightInDock && onNightModeClick != null) {
-            add(
-                CinemaMoreMenuUtilityIcon(
-                    icon = Icons.Rounded.NightsStay,
-                    contentDescription = stringResource(Res.string.compose_player_night_mode),
-                    isActive = nightModeEnabled,
-                    dismissOnClick = false,
-                    onClick = onNightModeClick,
-                ),
-            )
-        }
         onOrientationToggleClick?.let { rotate ->
             add(
                 CinemaMoreMenuUtilityIcon(
