@@ -178,7 +178,7 @@ internal fun PlayerScreenRuntime.refreshTracks() {
     if (selectedAudio != null) selectedAudioIndex = selectedAudio.index
     val selectedSub = subtitleTracks.firstOrNull { it.isSelected }
     if (selectedSub != null && !useCustomSubtitles) selectedSubtitleIndex = selectedSub.index
-    if (!playbackSnapshot.isLoading) {
+    if (!playbackSnapshot.isLoading && (audioTracks.isNotEmpty() || subtitleTracks.isNotEmpty())) {
         hasScannedTextTracksOnce = true
     }
 
@@ -236,12 +236,23 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
             else -> null
         }
         val currentRank = targetRank(currentSelectedLang)
+        val bestInternalRank = subtitleTracks
+            .filter { !subtitleStyle.useForcedSubtitles || !it.isForced }
+            .minOfOrNull { track ->
+                val variant = SubtitleLanguageMatching.detectTrackLanguageVariant(
+                    language = track.language,
+                    name = track.label,
+                    trackId = track.id,
+                )
+                targetRank(variant ?: track.language)
+            } ?: Int.MAX_VALUE
         val bestAddonRank = addonSubtitles
             .filter { !subtitleStyle.useForcedSubtitles || !addonSubtitleIsForced(it) }
             .minOfOrNull { targetRank(it.language) } ?: Int.MAX_VALUE
-        if (bestAddonRank >= currentRank) return
-        // Wait for the full addon list unless it already holds a primary-language subtitle.
-        if (isLoadingAddonSubtitles && bestAddonRank > 0) return
+        val bestAvailableRank = minOf(bestInternalRank, bestAddonRank)
+        if (bestAvailableRank >= currentRank) return
+        // Wait for the full addon list unless an internal track or primary-language addon already qualifies.
+        if (bestInternalRank >= currentRank && isLoadingAddonSubtitles && bestAddonRank > 0) return
     }
 
     val selectedAudioTrack = audioTracks.firstOrNull { track -> track.index == selectedAudioIndex }

@@ -1033,7 +1033,7 @@ final class AppNavigationCoordinator: ObservableObject {
     @Published var selectedTab: NuvioAppTab = .home {
         didSet {
             if selectedTab != oldValue {
-                setTabBarVisible(true)
+                setTabBarVisible(true, animated: tabBarBehavior.usesCompactPill)
                 refreshSelectedTabDepth()
                 NativeTabBridgeKt.nativeTabVisibilityChanged(tabName: selectedTab.rawValue)
             }
@@ -1150,7 +1150,9 @@ final class AppNavigationCoordinator: ObservableObject {
 
     func reloadTabBarVisibility() {
         guard tabBarBehavior.respondsToScroll else {
-            setTabBarVisible(true)
+            if !isTabBarVisible {
+                setTabBarVisible(true)
+            }
             return
         }
         guard let visible = UserDefaults.standard.object(
@@ -1158,6 +1160,7 @@ final class AppNavigationCoordinator: ObservableObject {
         ) as? Bool else {
             return
         }
+        guard visible != isTabBarVisible else { return }
         setTabBarVisible(visible, animated: tabBarBehavior.usesCompactPill)
     }
 
@@ -1527,6 +1530,7 @@ struct TabContentView: View {
                 }
             }
         }
+        .tint(Color(uiColor: .label))
         .toolbar(
             usesNativeTabBar &&
                 appCoordinator.isMainContentVisible &&
@@ -2242,6 +2246,7 @@ struct NativeNavContentView: View {
             NotificationCenter.default.publisher(
                 for: Notification.Name("NuvioNativeTabChromeDidChange")
             )
+            .receive(on: DispatchQueue.main)
         ) { _ in
             appCoordinator.reloadTabBarBehavior()
             appCoordinator.reloadTabBarVisibility()
@@ -2250,6 +2255,7 @@ struct NativeNavContentView: View {
             NotificationCenter.default.publisher(
                 for: Notification.Name("NuvioLiveTvNavigationVisibilityDidChange")
             )
+            .receive(on: DispatchQueue.main)
         ) { _ in
             appCoordinator.reloadLiveTvTabVisibility()
         }

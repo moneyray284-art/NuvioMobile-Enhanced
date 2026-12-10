@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -191,7 +192,10 @@ internal class CinemaFocalWheelController(
 ) {
     var focusedIndex by mutableIntStateOf(initialFocusIndex.coerceAtLeast(0))
     internal var userInteracted by mutableStateOf(false)
-    internal var programmaticScrollActive by mutableStateOf(false)
+    private var programmaticScrollDepth by mutableIntStateOf(0)
+    internal val programmaticScrollActive: Boolean
+        get() = programmaticScrollDepth > 0
+    private var tapScrollJob: Job? = null
 
     fun syncInitialFocus(index: Int) {
         if (!userInteracted && index >= 0) {
@@ -202,15 +206,17 @@ internal class CinemaFocalWheelController(
     suspend fun programmaticScrollTo(index: Int, itemCount: Int, resetFocus: Boolean = false) {
         if (itemCount <= 0) return
         val target = index.coerceIn(0, itemCount - 1)
+        tapScrollJob?.cancel()
+        tapScrollJob = null
         if (resetFocus) {
             userInteracted = false
             focusedIndex = target
         }
-        programmaticScrollActive = true
+        programmaticScrollDepth += 1
         try {
             listState.scrollToItem(target)
         } finally {
-            programmaticScrollActive = false
+            programmaticScrollDepth = (programmaticScrollDepth - 1).coerceAtLeast(0)
         }
     }
 
@@ -219,6 +225,8 @@ internal class CinemaFocalWheelController(
         val target = index.coerceIn(0, itemCount - 1)
         userInteracted = true
         focusedIndex = target
+        tapScrollJob?.cancel()
+        tapScrollJob = null
         val layoutInfo = listState.layoutInfo
         val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
             ?.let { CinemaWheelItemSpan(index = it.index, offset = it.offset, size = it.size) }
@@ -229,8 +237,8 @@ internal class CinemaFocalWheelController(
             bottomReservePx = bottomReservePx,
         )
         if (delta == 0f) return
-        scope.launch {
-            programmaticScrollActive = true
+        tapScrollJob = scope.launch {
+            programmaticScrollDepth += 1
             try {
                 if (delta == null) {
                     listState.animateScrollToItem(index = target)
@@ -238,7 +246,7 @@ internal class CinemaFocalWheelController(
                     listState.animateScrollBy(delta)
                 }
             } finally {
-                programmaticScrollActive = false
+                programmaticScrollDepth = (programmaticScrollDepth - 1).coerceAtLeast(0)
             }
         }
     }

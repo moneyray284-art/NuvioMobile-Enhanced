@@ -26,6 +26,8 @@ import com.nuvio.app.features.autosync.AutoSyncPreferencesRepository
 import com.nuvio.app.features.debrid.DebridProviders
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DebridSettingsStorage
+import com.nuvio.app.features.debrid.PremiumizeUsageRepository
+import com.nuvio.app.features.debrid.TorboxUsageRepository
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsStorage
 import com.nuvio.app.features.details.OmdbSettingsRepository
@@ -255,6 +257,8 @@ internal object SettingsConfigTransfer {
         section("debrid") { value ->
             importDebridSettings(value.jsonObject)
             DebridSettingsRepository.onProfileChanged()
+            TorboxUsageRepository.onProfileChanged()
+            PremiumizeUsageRepository.onProfileChanged()
         }
         section("tmdb") { value ->
             importTmdbSettings(value.jsonObject)
@@ -970,6 +974,7 @@ internal object SettingsConfigTransfer {
 
     private fun exportThemeSettings(): JsonObject = buildJsonObject {
         ThemeSettingsStorage.loadSelectedTheme()?.let { put("selected_theme", encodeSyncString(it)) }
+        ThemeSettingsStorage.loadThemeGradientOpacity()?.let { put("theme_gradient_opacity", encodeSyncFloat(it)) }
         ThemeSettingsStorage.loadCustomThemeColors()?.let { put("custom_theme_colors", encodeSyncString(it)) }
         ThemeSettingsStorage.loadAmoledEnabled()?.let { put("amoled_enabled", encodeSyncBoolean(it)) }
         ThemeSettingsStorage.loadLiquidGlassNativeTabBarEnabled()?.let { put("liquid_glass_native_tab_bar_enabled", encodeSyncBoolean(it)) }
@@ -990,6 +995,7 @@ internal object SettingsConfigTransfer {
 
     private fun importThemeSettings(payload: JsonObject) {
         payload.decodeSyncString("selected_theme")?.let { ThemeSettingsStorage.saveSelectedTheme(it) }
+        payload.decodeSyncFloat("theme_gradient_opacity")?.let { ThemeSettingsStorage.saveThemeGradientOpacity(it) }
         payload.decodeSyncString("custom_theme_colors")?.let { ThemeSettingsStorage.saveCustomThemeColors(it) }
         payload.decodeSyncBoolean("amoled_enabled")?.let { ThemeSettingsStorage.saveAmoledEnabled(it) }
         payload.decodeSyncBoolean("liquid_glass_native_tab_bar_enabled")?.let { ThemeSettingsStorage.saveLiquidGlassNativeTabBarEnabled(it) }

@@ -357,7 +357,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 while (true) {
                     delay(1_000L)
                     val now = Clock.System.now().toEpochMilliseconds()
-                    val elapsedMs = (now - lastSampleAt).coerceAtLeast(0L)
+                    val elapsedMs = (now - lastSampleAt).coerceIn(0L, 5_000L)
                     lastSampleAt = now
                     if (playbackSnapshot.isPlaying) {
                         val resolvedUrl = playerController?.currentPlaybackUrl().orEmpty()

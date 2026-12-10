@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -27,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -190,6 +192,20 @@ private fun ThemeGradientOpacityControl(isTablet: Boolean) {
     var isDragging by remember { mutableStateOf(false) }
     LaunchedEffect(storedOpacity) {
         if (!isDragging) draftOpacity = storedOpacity
+    }
+    LaunchedEffect(isDragging, draftOpacity) {
+        if (!isDragging) return@LaunchedEffect
+        delay(600L)
+        isDragging = false
+        ThemeSettingsRepository.saveThemeGradientOpacity(draftOpacity)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (isDragging) {
+                isDragging = false
+                ThemeSettingsRepository.saveThemeGradientOpacity(draftOpacity)
+            }
+        }
     }
     val horizontalPadding = if (isTablet) 20.dp else 16.dp
 

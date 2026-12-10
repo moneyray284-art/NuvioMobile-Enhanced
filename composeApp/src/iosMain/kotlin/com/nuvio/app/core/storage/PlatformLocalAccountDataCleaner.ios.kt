@@ -34,6 +34,7 @@ internal actual object PlatformLocalAccountDataCleaner {
         "calendar_payload",
         "calendar_view_mode",
         "selected_theme",
+        "theme_gradient_opacity",
         "amoled_enabled",
         "show_loading_overlay",
         "preferred_audio_language",
@@ -98,7 +99,8 @@ internal actual object PlatformLocalAccountDataCleaner {
             val keyString = key as? String ?: continue
             if (
                 keyString.startsWith("stream_link_") ||
-                keyString.startsWith("cw_enrichment_cache_")
+                keyString.startsWith("cw_enrichment_cache_") ||
+                keyString.startsWith("debrid_")
             ) {
                 defaults.removeObjectForKey(keyString)
             }

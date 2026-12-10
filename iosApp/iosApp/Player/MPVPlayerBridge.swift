@@ -279,7 +279,7 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func getVideoHeight() -> Int32 { Int32(playerVC?.currentVideoHeight ?? 0) }
     func getErrorMessage() -> String { playerVC?.currentErrorMessage ?? "" }
     func getMediaInfoJson() -> String { playerVC?.getMediaInfoJson() ?? "{}" }
-    func getProperty(name: String) -> String { playerVC?.getString(name) ?? "" }
+    func getProperty(name: String) -> String { playerVC?.getPropertyString(name) ?? "" }
 
     func releaseForExit() {
         guard let playerVC, !playerVC.isPictureInPictureActive() else { return }
@@ -418,6 +418,11 @@ final class MPVPlayerViewController: UIViewController {
         return queue
     }()
     private static let mpvQueueKey = DispatchSpecificKey<Void>()
+    /// Tracks in-flight `mpv_terminate_destroy` calls across controller instances so a newly
+    /// opened player waits for the previous MoltenVK/Metal/VideoToolbox context to finish
+    /// tearing down instead of overlapping two `gpu-next` instances back-to-back.
+    private static let activeTeardownGroup = DispatchGroup()
+    private static let activeTeardownWaitTimeout: TimeInterval = 1.5
 
     private func onMpvQueue(_ work: @escaping () -> Void) {
         if DispatchQueue.getSpecific(key: Self.mpvQueueKey) != nil {
@@ -463,6 +468,11 @@ final class MPVPlayerViewController: UIViewController {
     private var cachedMediaInfoJson = "{}"
     private var cachedVideoWidth = 0
     private var cachedVideoHeight = 0
+    private var cachedStreamPath = ""
+    private var cachedStreamOpenFilename = ""
+    private var cachedPath = ""
+    private var cachedFileSize = ""
+    private var cachedStreamEnd = ""
     private var cachedFrameRate: Double = 30.0
     private var isMediaInfoRefreshInFlight = false
     private var lastMediaInfoRefreshTime: CFTimeInterval = 0
@@ -903,6 +913,9 @@ final class MPVPlayerViewController: UIViewController {
     // MARK: - MPV Setup
 
     private func setupMpv() {
+        if Self.activeTeardownGroup.wait(timeout: .now() + Self.activeTeardownWaitTimeout) == .timedOut {
+            InAppLogBridge.shared.warn(tag: "MPV/iOS", message: "Timed out waiting for previous mpv teardown before setup")
+        }
         mpv = mpv_create()
         guard mpv != nil else {
             print("[MPV] Failed to create mpv instance")
@@ -1616,13 +1629,16 @@ final class MPVPlayerViewController: UIViewController {
         }
         mpv = nil
         bumpMpvGeneration()
+        invalidateMediaInfoCache()
         mpv_set_wakeup_callback(ctx, nil, nil)
         pendingLoadRetryWorkItem?.cancel()
         pendingLoadRetryWorkItem = nil
         pendingLoadRequest = nil
         detachMetalLayerBeforeTeardown()
 
+        Self.activeTeardownGroup.enter()
         mpvQueue.async { [weak self, eventQueue, metalLayer] in
+            defer { Self.activeTeardownGroup.leave() }
             eventQueue.sync {}
             mpv_terminate_destroy(ctx)
             withExtendedLifetime(metalLayer) {}
@@ -1972,34 +1988,38 @@ final class MPVPlayerViewController: UIViewController {
             pendingSubtitleUrl = path
             return
         }
-        var title: String?
-        var language: String?
-        let count = getInt("track-list/count")
-        for i in stride(from: count - 1, through: 0, by: -1) {
-            guard (getString("track-list/\(i)/type") ?? "") == "sub",
-                  getFlag("track-list/\(i)/external"),
-                  getString("track-list/\(i)/external-filename") == replacedUrl else { continue }
-            title = getString("track-list/\(i)/title") ?? (replacedUrl as NSString).lastPathComponent
-            language = getString("track-list/\(i)/lang")
-            break
-        }
-        var args: [String?] = [path, "cached"]
-        if let title {
-            args.append(title)
-            if let language { args.append(language) }
-        }
-        command("sub-add", args: args, checkForErrors: false)
+        let coreGeneration = mpvGeneration
+        onMpvQueue { [weak self] in
+            guard let self, self.mpvGeneration == coreGeneration, self.mpv != nil else { return }
+            var title: String?
+            var language: String?
+            let count = self.getInt("track-list/count")
+            for i in stride(from: count - 1, through: 0, by: -1) {
+                guard (self.getString("track-list/\(i)/type") ?? "") == "sub",
+                      self.getFlag("track-list/\(i)/external"),
+                      self.getString("track-list/\(i)/external-filename") == replacedUrl else { continue }
+                title = self.getString("track-list/\(i)/title") ?? (replacedUrl as NSString).lastPathComponent
+                language = self.getString("track-list/\(i)/lang")
+                break
+            }
+            var args: [String?] = [path, "select"]
+            if let title {
+                args.append(title)
+                if let language { args.append(language) }
+            }
+            self.command("sub-add", args: args, checkForErrors: false)
 
-        let earlierCopyPrefix = (path as NSString).deletingLastPathComponent + "/autosync_"
-        let updatedCount = getInt("track-list/count")
-        for i in stride(from: updatedCount - 1, through: 0, by: -1) {
-            guard (getString("track-list/\(i)/type") ?? "") == "sub",
-                  getFlag("track-list/\(i)/external"),
-                  let filename = getString("track-list/\(i)/external-filename"),
-                  filename != path,
-                  filename == replacedUrl || filename.hasPrefix(earlierCopyPrefix) else { continue }
-            let id = getInt("track-list/\(i)/id")
-            command("sub-remove", args: ["\(id)"], checkForErrors: false)
+            let earlierCopyPrefix = (path as NSString).deletingLastPathComponent + "/autosync_"
+            let updatedCount = self.getInt("track-list/count")
+            for i in stride(from: updatedCount - 1, through: 0, by: -1) {
+                guard (self.getString("track-list/\(i)/type") ?? "") == "sub",
+                      self.getFlag("track-list/\(i)/external"),
+                      let filename = self.getString("track-list/\(i)/external-filename"),
+                      filename != path,
+                      filename == replacedUrl || filename.hasPrefix(earlierCopyPrefix) else { continue }
+                let id = self.getInt("track-list/\(i)/id")
+                self.command("sub-remove", args: ["\(id)"], checkForErrors: false)
+            }
         }
     }
 
@@ -2243,6 +2263,11 @@ final class MPVPlayerViewController: UIViewController {
         cachedVideoWidth = 0
         cachedVideoHeight = 0
         cachedFrameRate = 30.0
+        cachedStreamPath = ""
+        cachedStreamOpenFilename = ""
+        cachedPath = ""
+        cachedFileSize = ""
+        cachedStreamEnd = ""
         lastMediaInfoRefreshTime = 0
         mediaInfoGeneration &+= 1
         mediaInfoLock.unlock()
@@ -2263,13 +2288,18 @@ final class MPVPlayerViewController: UIViewController {
 
         let coreGeneration = mpvGeneration
         mpvQueue.async { [weak self] in
-            guard let self, self.mpvGeneration == coreGeneration else { return }
+            guard let self else { return }
+            defer {
+                self.mediaInfoLock.lock()
+                self.isMediaInfoRefreshInFlight = false
+                self.mediaInfoLock.unlock()
+            }
+            guard self.mpvGeneration == coreGeneration else { return }
             let json = self.computeMediaInfoJson()
             let width = self.readCurrentVideoWidth()
             let height = self.readCurrentVideoHeight()
             let frameRate = self.readCurrentFrameRate()
             self.mediaInfoLock.lock()
-            self.isMediaInfoRefreshInFlight = false
             if generation == self.mediaInfoGeneration {
                 self.cachedMediaInfoJson = json
                 self.cachedVideoWidth = width
@@ -2405,6 +2435,11 @@ final class MPVPlayerViewController: UIViewController {
         let bufferedMs: Int64
         let speed: Float
         let networkSpeedBytesPerSecond: Int64
+        let streamPath: String
+        let streamOpenFilename: String
+        let path: String
+        let fileSize: String
+        let streamEnd: String
     }
 
     func refreshPlaybackState() {
@@ -2421,14 +2456,24 @@ final class MPVPlayerViewController: UIViewController {
         let generation = playbackStateGeneration
         let coreGeneration = mpvGeneration
         mpvQueue.async { [weak self] in
-            guard let self, self.mpvGeneration == coreGeneration else { return }
+            guard let self else { return }
+            defer {
+                self.stateRefreshLock.lock()
+                self.isPlaybackStateRefreshInFlight = false
+                self.stateRefreshLock.unlock()
+            }
+            guard self.mpvGeneration == coreGeneration else { return }
             let snapshot = self.readPlaybackStateSnapshot()
 
-            self.stateRefreshLock.lock()
-            self.isPlaybackStateRefreshInFlight = false
-            self.stateRefreshLock.unlock()
-
             guard let snapshot else { return }
+            self.mediaInfoLock.lock()
+            self.cachedStreamPath = snapshot.streamPath
+            self.cachedStreamOpenFilename = snapshot.streamOpenFilename
+            self.cachedPath = snapshot.path
+            self.cachedFileSize = snapshot.fileSize
+            self.cachedStreamEnd = snapshot.streamEnd
+            self.mediaInfoLock.unlock()
+
             DispatchQueue.main.async {
                 guard generation == self.playbackStateGeneration else { return }
                 self.applyPlaybackStateSnapshot(snapshot)
@@ -2448,6 +2493,11 @@ final class MPVPlayerViewController: UIViewController {
         let seeking = getFlag("seeking")
         let bufferingCache = getFlag("paused-for-cache")
         let cacheSpeed = getCacheSpeedBytesPerSecond()
+        let streamPath = getString("stream-path") ?? ""
+        let streamOpenFilename = getString("stream-open-filename") ?? ""
+        let path = getString("path") ?? ""
+        let fileSize = getInt64("file-size").map(String.init) ?? ""
+        let streamEnd = getInt64("stream-end").map(String.init) ?? ""
 
         return PlaybackStateSnapshot(
             isLoading: (idle && !paused && !eofReached) || seeking || bufferingCache,
@@ -2457,7 +2507,12 @@ final class MPVPlayerViewController: UIViewController {
             positionMs: Int64(max(position, 0) * 1000),
             bufferedMs: Int64(max(position + cached, 0) * 1000),
             speed: Float(speed > 0 ? speed : 1.0),
-            networkSpeedBytesPerSecond: cacheSpeed
+            networkSpeedBytesPerSecond: cacheSpeed,
+            streamPath: streamPath,
+            streamOpenFilename: streamOpenFilename,
+            path: path,
+            fileSize: fileSize,
+            streamEnd: streamEnd
         )
     }
 
@@ -3031,12 +3086,45 @@ final class MPVPlayerViewController: UIViewController {
         return data
     }
 
+    fileprivate func getPropertyString(_ name: String) -> String? {
+        if DispatchQueue.getSpecific(key: Self.mpvQueueKey) != nil {
+            return getString(name)
+        }
+        switch name {
+        case "stream-path", "stream-open-filename", "path", "file-size", "stream-end":
+            mediaInfoLock.lock()
+            defer { mediaInfoLock.unlock() }
+            switch name {
+            case "stream-path": return cachedStreamPath
+            case "stream-open-filename": return cachedStreamOpenFilename
+            case "path": return cachedPath
+            case "file-size": return cachedFileSize
+            case "stream-end": return cachedStreamEnd
+            default: return nil
+            }
+        default:
+            guard mpv != nil else { return nil }
+            let coreGeneration = mpvGeneration
+            return mpvQueue.sync {
+                guard self.mpvGeneration == coreGeneration else { return nil }
+                return self.getString(name)
+            }
+        }
+    }
+
     fileprivate func getString(_ name: String) -> String? {
-        guard mpv != nil else { return nil }
-        let cstr = mpv_get_property_string(mpv, name)
+        guard let ctx = mpv else { return nil }
+        let cstr = mpv_get_property_string(ctx, name)
         let str: String? = cstr == nil ? nil : String(cString: cstr!)
         mpv_free(cstr)
         return str
+    }
+
+    private func getInt64(_ name: String) -> Int64? {
+        guard let ctx = mpv else { return nil }
+        var data = Int64()
+        let status = mpv_get_property(ctx, name, MPV_FORMAT_INT64, &data)
+        return status >= 0 ? data : nil
     }
 
     func getFlag(_ name: String) -> Bool {

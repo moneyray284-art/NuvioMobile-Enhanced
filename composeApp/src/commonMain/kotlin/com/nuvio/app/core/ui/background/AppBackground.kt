@@ -47,7 +47,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
@@ -58,8 +61,11 @@ import com.nuvio.app.core.ui.NuvioAsyncImage
 import com.nuvio.app.core.ui.NuvioThemeTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.details.components.loadedBackdropImageBitmap
+import kotlin.concurrent.Volatile
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal expect fun ImageRequest.Builder.softwareBitmap(): ImageRequest.Builder
 
@@ -119,6 +125,8 @@ internal fun AppBackgroundHost(content: @Composable () -> Unit) {
     }
     val glassStyle = if (config.glassEnabled) config.glassPreset.style() else null
     val glassUiActive = config.glassEnabled && model != null
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val isActiveScreen = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     LaunchedEffect(glassUiActive) {
         com.nuvio.app.features.settings.ThemeSettingsRepository.onGlassUiActiveChanged(glassUiActive)
     }
@@ -171,7 +179,7 @@ internal fun AppBackgroundHost(content: @Composable () -> Unit) {
                     contentDescription = "",
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
-                    animateIfPossible = true,
+                    animateIfPossible = isActiveScreen,
                 )
                 Box(
                     modifier = Modifier
@@ -363,20 +371,41 @@ private const val BlurWidthPx = 40
 private const val BlurRadiusPx = 2
 private const val BlurPasses = 3
 
+private object BlurredBackgroundCache {
+    @Volatile
+    private var entry: Pair<String, ImageBitmap>? = null
+
+    fun get(model: String?): ImageBitmap? {
+        val current = entry ?: return null
+        return if (model != null && current.first == model) current.second else null
+    }
+
+    fun put(model: String, bitmap: ImageBitmap) {
+        entry = model to bitmap
+    }
+}
+
 @Composable
 private fun rememberBlurredBackground(model: String?): ImageBitmap? {
     val context = LocalPlatformContext.current
     val density = LocalDensity.current
-    var blurred by remember(model) { mutableStateOf<ImageBitmap?>(null) }
+    var blurred by remember(model) { mutableStateOf(BlurredBackgroundCache.get(model)) }
     LaunchedEffect(model) {
-        if (model == null) return@LaunchedEffect
+        if (model == null) {
+            blurred = null
+            return@LaunchedEffect
+        }
+        BlurredBackgroundCache.get(model)?.let { cached ->
+            blurred = cached
+            return@LaunchedEffect
+        }
         val request = ImageRequest.Builder(context)
             .data(model)
             .size(BlurWidthPx * 3, BlurWidthPx * 6)
             .softwareBitmap()
             .build()
         val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult ?: return@LaunchedEffect
-        blurred = runCatching {
+        val computed = runCatching {
             val bitmap = loadedBackdropImageBitmap(result)
             if (bitmap != null) {
                 blurBitmap(density, bitmap.width.toFloat(), bitmap.height.toFloat()) { size ->
@@ -397,11 +426,15 @@ private fun rememberBlurredBackground(model: String?): ImageBitmap? {
                 }
             }
         }.getOrNull()
+        if (computed != null) {
+            BlurredBackgroundCache.put(model, computed)
+            blurred = computed
+        }
     }
     return blurred
 }
 
-private fun blurBitmap(
+private suspend fun blurBitmap(
     density: Density,
     sourceWidth: Float,
     sourceHeight: Float,
@@ -416,7 +449,9 @@ private fun blurBitmap(
 
     val pixels = IntArray(width * height)
     small.readPixels(pixels)
-    repeat(BlurPasses) { boxBlur(pixels, width, height, BlurRadiusPx) }
+    withContext(Dispatchers.Default) {
+        repeat(BlurPasses) { boxBlur(pixels, width, height, BlurRadiusPx) }
+    }
 
     val output = ImageBitmap(width, height)
     CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(output), size) {

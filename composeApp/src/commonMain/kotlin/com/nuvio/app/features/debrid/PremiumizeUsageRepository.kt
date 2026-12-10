@@ -1,5 +1,6 @@
 package com.nuvio.app.features.debrid
 
+import kotlin.concurrent.Volatile
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -44,6 +45,8 @@ internal class PremiumizeUsageStore(
 
     private val refreshMutex = Mutex()
     private val stateMutex = Mutex()
+    @Volatile
+    private var stateGeneration = 0L
     private var hasLoadedLocal = false
     private var dailyBytes: Map<String, Long> = emptyMap()
 
@@ -62,20 +65,23 @@ internal class PremiumizeUsageStore(
     private var lastPublishedDateKey: String? = null
 
     fun ensureLoaded() {
+        val generation = stateGeneration
         if (hasLoadedLocal) {
             val todayKey = localDateForEpochMs(nowMs(), timeZone()).toString()
-            if (lastPublishedDateKey != todayKey) {
+            if (lastPublishedDateKey != todayKey && stateGeneration == generation) {
                 publish()
             }
             return
         }
         val stored = runCatching { decodeDailyBytes(loadDailyBytes()) }.getOrDefault(emptyMap())
+        if (stateGeneration != generation) return
         dailyBytes = mergeMonotonicDailyBytes(stored, dailyBytes)
         hasLoadedLocal = true
         publish()
     }
 
-    fun onProfileChanged() {
+    private fun resetInMemoryState() {
+        stateGeneration += 1L
         hasLoadedLocal = false
         dailyBytes = emptyMap()
         customerId = null
@@ -92,17 +98,31 @@ internal class PremiumizeUsageStore(
         remoteLoaded = false
         lastPublishedDateKey = null
         _uiState.value = PremiumizeUsageUiState()
+    }
+
+    fun onProfileChanged() {
+        resetInMemoryState()
         ensureLoaded()
+    }
+
+    fun clearLocalState() {
+        resetInMemoryState()
     }
 
     suspend fun refresh(apiKey: String, force: Boolean = false) {
         val normalizedApiKey = apiKey.trim()
         if (normalizedApiKey.isBlank()) return
-        ensureLoaded()
+        val requestGeneration = stateGeneration
+        stateMutex.withLock {
+            if (stateGeneration != requestGeneration) return
+            ensureLoaded()
+        }
 
         refreshMutex.withLock {
-            if (lastRefreshApiKey != normalizedApiKey) {
-                stateMutex.withLock {
+            if (stateGeneration != requestGeneration) return
+            val shouldProceed = stateMutex.withLock {
+                if (stateGeneration != requestGeneration) return@withLock false
+                if (lastRefreshApiKey != normalizedApiKey) {
                     lastRefreshApiKey = normalizedApiKey
                     customerId = null
                     isActive = false
@@ -117,28 +137,30 @@ internal class PremiumizeUsageStore(
                     remoteLoaded = false
                     publish(loading = false, failed = false, error = null)
                 }
-            }
 
-            val startedAtMs = nowMs()
-            if (!force && remoteLoaded && startedAtMs - lastRefreshAtMs in 0L until DEBRID_USAGE_MIN_REFRESH_INTERVAL_MS) {
-                stateMutex.withLock {
+                val startedAtMs = nowMs()
+                if (!force && remoteLoaded && startedAtMs - lastRefreshAtMs in 0L until DEBRID_USAGE_MIN_REFRESH_INTERVAL_MS) {
                     if (lastPublishedDateKey != localDateForEpochMs(startedAtMs, timeZone()).toString()) {
                         publish()
                     }
+                    return@withLock false
                 }
-                return
-            }
-            lastRefreshAtMs = startedAtMs
-            stateMutex.withLock {
+                lastRefreshAtMs = startedAtMs
                 _uiState.value = _uiState.value.copy(isLoading = true, loadFailed = false, errorMessage = null)
+                true
             }
+            if (!shouldProceed) return
 
             var requestError: Throwable? = null
             val response = try {
                 fetchAccountInfo(normalizedApiKey)
             } catch (cancelled: CancellationException) {
                 withContext(NonCancellable) {
-                    stateMutex.withLock { publish(loading = false) }
+                    stateMutex.withLock {
+                        if (stateGeneration == requestGeneration) {
+                            publish(loading = false)
+                        }
+                    }
                 }
                 throw cancelled
             } catch (error: Exception) {
@@ -147,6 +169,7 @@ internal class PremiumizeUsageStore(
             }
 
             stateMutex.withLock {
+                if (stateGeneration != requestGeneration) return@withLock
                 val data = response?.body
                 val isSuccess = response?.isSuccessful == true &&
                     data?.status?.trim().equals("success", ignoreCase = true)
@@ -171,11 +194,17 @@ internal class PremiumizeUsageStore(
 
     suspend fun recordStreamedBytes(bytes: Long) {
         if (bytes <= 0L) return
+        val generation = stateGeneration
         val timestampMs = nowMs()
         val zone = timeZone()
         stateMutex.withLock {
+            if (stateGeneration != generation) return@withLock
             val stored = runCatching { decodeDailyBytes(loadDailyBytes()) }.getOrDefault(emptyMap())
-            val next = mergeMonotonicDailyBytes(stored, dailyBytes)
+            val next = if (hasLoadedLocal) {
+                mergeMonotonicDailyBytes(stored, dailyBytes)
+            } else {
+                stored.toMutableMap()
+            }
             val dateKey = localDateForEpochMs(timestampMs, zone).toString()
             next[dateKey] = (next[dateKey] ?: 0L).safeAdd(bytes)
             dailyBytes = pruneDailyBytes(next, timestampMs, zone)
@@ -186,8 +215,10 @@ internal class PremiumizeUsageStore(
     }
 
     suspend fun refreshUsageWindow() {
-        ensureLoaded()
-        stateMutex.withLock { publish() }
+        stateMutex.withLock {
+            ensureLoaded()
+            publish()
+        }
     }
 
     private fun parseAccount(data: PremiumizeAccountInfoDto): Boolean {
@@ -267,6 +298,8 @@ internal object PremiumizeUsageRepository {
     fun ensureLoaded() = store.ensureLoaded()
 
     fun onProfileChanged() = store.onProfileChanged()
+
+    fun clearLocalState() = store.clearLocalState()
 
     suspend fun refresh(apiKey: String, force: Boolean = false) = store.refresh(apiKey, force)
 

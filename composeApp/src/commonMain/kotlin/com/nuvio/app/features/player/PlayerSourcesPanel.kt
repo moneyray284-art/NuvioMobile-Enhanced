@@ -87,10 +87,10 @@ fun PlayerSourcesPanel(
                     streamsUiState = streamsUiState,
                     onStreamSelected = onStreamSelected,
                     modifier = Modifier.weight(1f, fill = !floating),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 72.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
                     currentStream = currentStream,
                     currentLabel = stringResource(Res.string.compose_player_playing),
-                    cinemaWheel = true,
+                    cinemaWheel = false,
                 )
             }
         } else {

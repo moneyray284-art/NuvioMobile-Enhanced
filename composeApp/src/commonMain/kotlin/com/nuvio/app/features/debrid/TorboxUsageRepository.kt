@@ -1,5 +1,6 @@
 package com.nuvio.app.features.debrid
 
+import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -85,6 +86,8 @@ internal class TorboxUsageStore(
 
     private val refreshMutex = Mutex()
     private val stateMutex = Mutex()
+    @Volatile
+    private var stateGeneration = 0L
     private var hasLoadedDailyBytes = false
     private var hasLoadedRemoteSnapshot = false
     private var dailyBytes: Map<String, Long> = emptyMap()
@@ -103,9 +106,11 @@ internal class TorboxUsageStore(
     private var lastPublishedDateKey: String? = null
 
     fun ensureLoaded() {
+        val generation = stateGeneration
         var loadedSomething = false
         if (!hasLoadedDailyBytes) {
             val stored = runCatching { decodeDailyBytes(loadDailyBytes()) }.getOrDefault(emptyMap())
+            if (stateGeneration != generation) return
             dailyBytes = mergeMonotonicDailyBytes(stored, dailyBytes)
             hasLoadedDailyBytes = true
             loadedSomething = true
@@ -114,6 +119,7 @@ internal class TorboxUsageStore(
             val persistedRemote = runCatching {
                 decodeTorboxRemoteSnapshot(loadRemoteSnapshot())
             }.getOrNull()
+            if (stateGeneration != generation) return
             val expectedFingerprint = lastRefreshApiKey?.let(::apiKeyFingerprint)
             if (persistedRemote != null && (expectedFingerprint == null || persistedRemote.apiKeyFingerprint == expectedFingerprint)) {
                 statsFingerprint = persistedRemote.apiKeyFingerprint
@@ -123,13 +129,15 @@ internal class TorboxUsageStore(
             hasLoadedRemoteSnapshot = true
             loadedSomething = true
         }
+        if (stateGeneration != generation) return
         val todayKey = localDateForEpochMs(nowMs(), timeZone()).toString()
         if (loadedSomething || lastPublishedDateKey != todayKey) {
             publish()
         }
     }
 
-    fun onProfileChanged() {
+    private fun resetInMemoryState() {
+        stateGeneration += 1L
         hasLoadedDailyBytes = false
         hasLoadedRemoteSnapshot = false
         dailyBytes = emptyMap()
@@ -146,18 +154,32 @@ internal class TorboxUsageStore(
         remoteLoaded = false
         lastPublishedDateKey = null
         _uiState.value = TorboxUsageUiState()
+    }
+
+    fun onProfileChanged() {
+        resetInMemoryState()
         ensureLoaded()
+    }
+
+    fun clearLocalState() {
+        resetInMemoryState()
     }
 
     suspend fun refresh(apiKey: String, force: Boolean = false) {
         val normalizedApiKey = apiKey.trim()
         if (normalizedApiKey.isBlank()) return
-        ensureLoaded()
+        val requestGeneration = stateGeneration
+        stateMutex.withLock {
+            if (stateGeneration != requestGeneration) return
+            ensureLoaded()
+        }
 
         refreshMutex.withLock {
+            if (stateGeneration != requestGeneration) return
             val fingerprint = apiKeyFingerprint(normalizedApiKey)
-            if (lastRefreshApiKey != normalizedApiKey) {
-                stateMutex.withLock {
+            val shouldProceed = stateMutex.withLock {
+                if (stateGeneration != requestGeneration) return@withLock false
+                if (lastRefreshApiKey != normalizedApiKey) {
                     lastRefreshApiKey = normalizedApiKey
                     plan = null
                     email = null
@@ -174,20 +196,21 @@ internal class TorboxUsageStore(
                     remoteLoaded = false
                     publish(loading = false, failed = false, error = null)
                 }
-            }
 
-            val startedAtMs = nowMs()
-            if (!force && remoteLoaded && startedAtMs - lastRefreshAtMs in 0L until DEBRID_USAGE_MIN_REFRESH_INTERVAL_MS) {
-                stateMutex.withLock {
+                val startedAtMs = nowMs()
+                if (!force && remoteLoaded && startedAtMs - lastRefreshAtMs in 0L until DEBRID_USAGE_MIN_REFRESH_INTERVAL_MS) {
                     if (lastPublishedDateKey != localDateForEpochMs(startedAtMs, timeZone()).toString()) {
                         publish()
                     }
+                    return@withLock false
                 }
-                return
-            }
-            lastRefreshAtMs = startedAtMs
-            val localBytesAtRequestStart = stateMutex.withLock {
+                lastRefreshAtMs = startedAtMs
                 _uiState.value = _uiState.value.copy(isLoading = true, loadFailed = false, errorMessage = null)
+                true
+            }
+            if (!shouldProceed) return
+            val localBytesAtRequestStart = stateMutex.withLock {
+                if (stateGeneration != requestGeneration) return
                 dailyBytes.toMap()
             }
 
@@ -209,7 +232,11 @@ internal class TorboxUsageStore(
                 }
             } catch (error: CancellationException) {
                 withContext(NonCancellable) {
-                    stateMutex.withLock { publish(loading = false) }
+                    stateMutex.withLock {
+                        if (stateGeneration == requestGeneration) {
+                            publish(loading = false)
+                        }
+                    }
                 }
                 throw error
             } catch (error: Exception) {
@@ -218,6 +245,7 @@ internal class TorboxUsageStore(
             }
 
             stateMutex.withLock {
+                if (stateGeneration != requestGeneration) return@withLock
                 var anySuccess = false
                 var userError: String? = null
                 var statsError: String? = null
@@ -257,11 +285,17 @@ internal class TorboxUsageStore(
 
     suspend fun recordStreamedBytes(bytes: Long) {
         if (bytes <= 0L) return
+        val generation = stateGeneration
         val timestampMs = nowMs()
         val zone = timeZone()
         stateMutex.withLock {
+            if (stateGeneration != generation) return@withLock
             val stored = runCatching { decodeDailyBytes(loadDailyBytes()) }.getOrDefault(emptyMap())
-            val next = mergeMonotonicDailyBytes(stored, dailyBytes)
+            val next = if (hasLoadedDailyBytes) {
+                mergeMonotonicDailyBytes(stored, dailyBytes)
+            } else {
+                stored.toMutableMap()
+            }
             val dateKey = localDateForEpochMs(timestampMs, zone).toString()
             next[dateKey] = (next[dateKey] ?: 0L).safeAdd(bytes)
             dailyBytes = pruneDailyBytes(next, timestampMs, zone)
@@ -272,8 +306,10 @@ internal class TorboxUsageStore(
     }
 
     suspend fun refreshUsageWindow() {
-        ensureLoaded()
-        stateMutex.withLock { publish() }
+        stateMutex.withLock {
+            ensureLoaded()
+            publish()
+        }
     }
 
     private fun applyRemoteStats(
@@ -407,6 +443,8 @@ internal object TorboxUsageRepository {
     fun ensureLoaded() = store.ensureLoaded()
 
     fun onProfileChanged() = store.onProfileChanged()
+
+    fun clearLocalState() = store.clearLocalState()
 
     suspend fun refresh(apiKey: String, force: Boolean = false) = store.refresh(apiKey, force)
 

@@ -37,7 +37,7 @@ final class PictureInPictureDolbyVisionConverter {
     constant float c3 = 18.6875;
 
     static float3 pqToLinear(float3 e) {
-        float3 p = pow(max(e, 0.0), 1.0 / m2);
+        float3 p = pow(clamp(e, 0.0, 1.0), 1.0 / m2);
         float3 num = max(p - c1, 0.0);
         float3 den = max(c2 - c3 * p, 1e-6);
         return pow(num / den, 1.0 / m1);
@@ -72,14 +72,14 @@ final class PictureInPictureDolbyVisionConverter {
                 float2 chroma = inC.read(min(src / 2, inCMax)).rg;
                 float3 ipt = float3((luma - p.yOffset) / p.yScale, (chroma - p.cOffset) / p.cScale);
                 float3 rgb = linearToPq(lmsToRgb * pqToLinear(iptToLms * ipt));
-                float y = dot(rgb, float3(0.2627, 0.6780, 0.0593));
-                outY.write(float4(64.0 / 1023.0 + y * (876.0 / 1023.0)), o);
-                chromaSum += float2((rgb.b - y) / 1.8814, (rgb.r - y) / 1.4746);
+                float y = clamp(dot(rgb, float3(0.2627, 0.6780, 0.0593)), 0.0, 1.0);
+                outY.write(float4((64.0 + y * 876.0) * (64.0 / 65535.0)), o);
+                chromaSum += clamp(float2((rgb.b - y) / 1.8814, (rgb.r - y) / 1.4746), -0.5, 0.5);
                 count += 1.0;
             }
         }
         float2 chroma = chromaSum / max(count, 1.0);
-        outC.write(float4(512.0 / 1023.0 + chroma * (896.0 / 1023.0), 0.0, 1.0), gid);
+        outC.write(float4((512.0 + chroma * 896.0) * (64.0 / 65535.0), 0.0, 1.0), gid);
     }
 
     static float3 reshape(float3 raw, constant float *rpu) {
@@ -160,14 +160,14 @@ final class PictureInPictureDolbyVisionConverter {
                 float3 shaped = reshape(float3(luma, chroma) * p.rawScale, rpu);
                 float3 lms = pqToLinear(rowMul(rpu + 3, shaped - offset));
                 float3 rgb = linearToPq(rowMul(rpu + 12, lms));
-                float y = dot(rgb, float3(0.2627, 0.6780, 0.0593));
-                outY.write(float4(64.0 / 1023.0 + y * (876.0 / 1023.0)), o);
-                chromaSum += float2((rgb.b - y) / 1.8814, (rgb.r - y) / 1.4746);
+                float y = clamp(dot(rgb, float3(0.2627, 0.6780, 0.0593)), 0.0, 1.0);
+                outY.write(float4((64.0 + y * 876.0) * (64.0 / 65535.0)), o);
+                chromaSum += clamp(float2((rgb.b - y) / 1.8814, (rgb.r - y) / 1.4746), -0.5, 0.5);
                 count += 1.0;
             }
         }
         float2 chroma = chromaSum / max(count, 1.0);
-        outC.write(float4(512.0 / 1023.0 + chroma * (896.0 / 1023.0), 0.0, 1.0), gid);
+        outC.write(float4((512.0 + chroma * 896.0) * (64.0 / 65535.0), 0.0, 1.0), gid);
     }
     """
 
@@ -296,9 +296,65 @@ final class PictureInPictureDolbyVisionConverter {
 
     private static func rpuCoefficients(_ data: Data) -> [Float]? {
         guard data.count == rpuFloatCount * MemoryLayout<Float>.size else { return nil }
+        var raw = [Float](repeating: 0, count: rpuFloatCount)
+        _ = raw.withUnsafeMutableBytes { data.copyBytes(to: $0) }
+
+        // Only validate and copy active RPU fields. mpv allocates pl_dovi_metadata with
+        // unzeroed av_buffer_alloc, and libplacebo only writes either poly_coeffs or mmr_*
+        // per piece; validating all 699 floats rejects valid RPUs whenever an unused slot
+        // contains NaN/Inf heap garbage, silently falling back to static IPTPQc2 decoding.
         var values = [Float](repeating: 0, count: rpuFloatCount)
-        _ = values.withUnsafeMutableBytes { data.copyBytes(to: $0) }
-        guard values.allSatisfy({ $0.isFinite }) else { return nil }
+        for i in 0..<21 {
+            guard raw[i].isFinite else { return nil }
+            values[i] = raw[i]
+        }
+
+        for c in 0..<3 {
+            let base = 21 + c * 226
+            guard raw[base].isFinite else { return nil }
+            let pivots = Int(raw[base])
+            guard pivots >= 0, pivots <= 9 else { return nil }
+            values[base] = Float(pivots)
+            if pivots < 2 { continue }
+
+            for i in 0..<pivots {
+                let p = raw[base + 1 + i]
+                guard p.isFinite else { return nil }
+                values[base + 1 + i] = p
+            }
+
+            let pieces = pivots - 1
+            for piece in 0..<pieces {
+                let method = raw[base + 10 + piece]
+                guard method.isFinite else { return nil }
+                if method < 0.5 {
+                    values[base + 10 + piece] = 0
+                    let polyBase = base + 18 + piece * 3
+                    for k in 0..<3 {
+                        let coeff = raw[polyBase + k]
+                        guard coeff.isFinite else { return nil }
+                        values[polyBase + k] = coeff
+                    }
+                } else {
+                    values[base + 10 + piece] = 1
+                    let rawOrder = raw[base + 42 + piece]
+                    let constant = raw[base + 50 + piece]
+                    guard rawOrder.isFinite, constant.isFinite else { return nil }
+                    let order = max(0, min(3, Int(rawOrder)))
+                    values[base + 42 + piece] = Float(order)
+                    values[base + 50 + piece] = constant
+                    let mmrBase = base + 58 + piece * 21
+                    for j in 0..<order {
+                        for k in 0..<7 {
+                            let coeff = raw[mmrBase + j * 7 + k]
+                            guard coeff.isFinite else { return nil }
+                            values[mmrBase + j * 7 + k] = coeff
+                        }
+                    }
+                }
+            }
+        }
+
         let linear = simd_float3x3(rows: [
             SIMD3<Float>(values[12], values[13], values[14]),
             SIMD3<Float>(values[15], values[16], values[17]),

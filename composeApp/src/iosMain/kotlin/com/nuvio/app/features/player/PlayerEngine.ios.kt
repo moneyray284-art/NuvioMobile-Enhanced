@@ -38,6 +38,7 @@ import com.nuvio.app.features.debrid.TorboxUsageRepository
 import com.nuvio.app.features.debrid.PremiumizeUsageRepository
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.NonCancellable
@@ -52,9 +53,11 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 private const val TAG = "NuvioiOSPlayer"
+private const val MAX_USAGE_SAMPLE_ELAPSED_MS = 5_000L
 
 private data class ProgressByteEstimate(
     val totalBytes: Long?,
+    val positionMs: Long?,
     val deltaBytes: Long,
 )
 
@@ -64,8 +67,11 @@ private fun estimateProgressBytes(
     streamType: String?,
     positionMs: Long,
     durationMs: Long,
+    elapsedMs: Long,
+    playbackSpeed: Float,
     contentLengthBytes: Long?,
     previousEstimate: Long?,
+    previousPositionMs: Long?,
 ): ProgressByteEstimate {
     val pathExtension = sequenceOf(url, sourceUrl)
         .map { it.substringBefore('#').substringBefore('?').substringAfterLast('/').substringAfterLast('.').lowercase() }
@@ -75,15 +81,25 @@ private fun estimateProgressBytes(
         normalizedType.contains("mp4") || normalizedType == "mkv"
     val totalBytes = contentLengthBytes?.takeIf { it > 0L }
     if (!directFileType || totalBytes == null || durationMs <= 0L) {
-        return ProgressByteEstimate(totalBytes = null, deltaBytes = 0L)
+        return ProgressByteEstimate(totalBytes = null, positionMs = null, deltaBytes = 0L)
     }
 
     val boundedPosition = positionMs.coerceIn(0L, durationMs)
     val estimate = (totalBytes.toDouble() * boundedPosition.toDouble() / durationMs.toDouble())
         .toLong()
         .coerceIn(0L, totalBytes)
-    val delta = if (previousEstimate == null) 0L else (estimate - previousEstimate).coerceAtLeast(0L)
-    return ProgressByteEstimate(totalBytes = estimate, deltaBytes = delta)
+    val maxExpectedAdvanceMs = (elapsedMs.coerceIn(0L, MAX_USAGE_SAMPLE_ELAPSED_MS).toDouble() *
+        playbackSpeed.coerceIn(0.5f, 4.0f).toDouble() * 2.5)
+        .toLong()
+        .coerceAtLeast(5_000L)
+    val positionDeltaMs = previousPositionMs?.let { boundedPosition - it }
+    val isContinuousForwardAdvance = positionDeltaMs != null && positionDeltaMs in 1L..maxExpectedAdvanceMs
+    val delta = if (previousEstimate == null || !isContinuousForwardAdvance) {
+        0L
+    } else {
+        (estimate - previousEstimate).coerceAtLeast(0L)
+    }
+    return ProgressByteEstimate(totalBytes = estimate, positionMs = boundedPosition, deltaBytes = delta)
 }
 
 private fun Long.safeAddUsageBytes(delta: Long): Long =
@@ -159,11 +175,12 @@ actual fun PlatformPlayerSurface(
         var lastSampleAt = Clock.System.now().toEpochMilliseconds()
         var lastFlushAt = lastSampleAt
         var lastProgressEstimateBytes: Long? = null
+        var lastProgressPositionMs: Long? = null
         try {
             while (isActive) {
                 delay(1_000L)
                 val now = Clock.System.now().toEpochMilliseconds()
-                val elapsedMs = (now - lastSampleAt).coerceAtLeast(0L)
+                val elapsedMs = (now - lastSampleAt).coerceIn(0L, MAX_USAGE_SAMPLE_ELAPSED_MS)
                 lastSampleAt = now
                 val resolvedUrl = sequenceOf(
                     bridge.getProperty("stream-path"),
@@ -179,6 +196,7 @@ actual fun PlatformPlayerSurface(
                     val speed = bridge.networkSpeedBytesPerSecond()
                     val sample = if (speed > 0L) {
                         lastProgressEstimateBytes = null
+                        lastProgressPositionMs = null
                         (speed * elapsedMs / 1_000L).coerceAtLeast(0L)
                     } else {
                         estimateProgressBytes(
@@ -187,11 +205,16 @@ actual fun PlatformPlayerSurface(
                             streamType = streamType,
                             positionMs = bridge.getPositionMs(),
                             durationMs = bridge.getDurationMs(),
+                            elapsedMs = elapsedMs,
+                            playbackSpeed = bridge.getPlaybackSpeed(),
                             contentLengthBytes = bridge.getProperty("file-size").toLongOrNull()
                                 ?: bridge.getProperty("stream-end").toLongOrNull(),
                             previousEstimate = lastProgressEstimateBytes,
-                        ).also { estimate -> lastProgressEstimateBytes = estimate.totalBytes }
-                            .deltaBytes
+                            previousPositionMs = lastProgressPositionMs,
+                        ).also { estimate ->
+                            lastProgressEstimateBytes = estimate.totalBytes
+                            lastProgressPositionMs = estimate.positionMs
+                        }.deltaBytes
                     }
                     when (provider) {
                         com.nuvio.app.features.debrid.DebridUsageProvider.TORBOX -> {
@@ -203,6 +226,7 @@ actual fun PlatformPlayerSurface(
                     }
                 } else if (provider == null) {
                     lastProgressEstimateBytes = null
+                    lastProgressPositionMs = null
                 }
                 if (!bridge.getIsPlaying() || now - lastFlushAt >= 10_000L) {
                     TorboxUsageRepository.recordStreamedBytes(pendingTorboxBytes)
@@ -464,10 +488,14 @@ actual fun PlatformPlayerSurface(
             }
 
             override suspend fun getMediaInfo(): PlayerMediaInfo =
-                mpvMediaInfo { name -> bridge.getProperty(name).ifBlank { null } }
+                withContext(Dispatchers.Default) {
+                    mpvMediaInfo { name -> bridge.getProperty(name).ifBlank { null } }
+                }
 
             override suspend fun getChapters(): List<PlayerChapter> =
-                mpvChapters { name -> bridge.getProperty(name).ifBlank { null } }
+                withContext(Dispatchers.Default) {
+                    mpvChapters { name -> bridge.getProperty(name).ifBlank { null } }
+                }
 
             override fun selectSubtitleTrack(index: Int) {
                 InAppLogger.info("Player/iOS", "select subtitle track index=$index")
@@ -717,7 +745,9 @@ actual fun PlatformPlayerSurface(
             val durationMs = bridge.getDurationMs()
             if (durationMs > 0L && durationMs != chaptersDurationMs) {
                 chaptersDurationMs = durationMs
-                chapters = PlayerChapters.normalize(mpvChapters { name -> bridge.getProperty(name).ifBlank { null } })
+                chapters = withContext(Dispatchers.Default) {
+                    PlayerChapters.normalize(mpvChapters { name -> bridge.getProperty(name).ifBlank { null } })
+                }
             }
             val videoWidth = bridge.getVideoWidth().coerceAtLeast(0)
             val videoHeight = bridge.getVideoHeight().coerceAtLeast(0)

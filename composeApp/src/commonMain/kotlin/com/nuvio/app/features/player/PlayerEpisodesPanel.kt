@@ -870,9 +870,9 @@ private fun EpisodeStreamsPanelContent(
             streamsUiState = streamsUiState,
             onStreamSelected = { stream -> onStreamSelected(stream, episode) },
             modifier = Modifier.weight(1f),
-            contentPadding = if (cinemaCompact) PaddingValues(top = 4.dp, bottom = 72.dp) else PaddingValues(top = 4.dp, bottom = 8.dp),
+            contentPadding = if (cinemaCompact) PaddingValues(top = 4.dp, bottom = 16.dp) else PaddingValues(top = 4.dp, bottom = 8.dp),
             sharedStream = sharedStream,
-            cinemaWheel = cinemaCompact,
+            cinemaWheel = false,
         )
     }
 }

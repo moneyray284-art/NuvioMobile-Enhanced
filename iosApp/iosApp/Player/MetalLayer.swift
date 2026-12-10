@@ -124,15 +124,87 @@ class MetalLayer: CAMetalLayer {
         return isRenderingSuspended
     }
 
-    var preferredDrawableSize: CGSize?
+    private static let pendingConfigWaitTimeout: TimeInterval = 0.15
 
-    var onPreferredDrawableSizeRestored: ((CGSize, CGSize) -> Void)?
+    private let propertyLock = NSLock()
+    private let pendingConfigGroup = DispatchGroup()
+    private var pendingMainConfigCount = 0
+    private var pendingCriticalConfigCount = 0
 
-    private func applyOnMain(_ change: @escaping () -> Void) {
+    private var storedPreferredDrawableSize: CGSize?
+    private var storedOnPreferredDrawableSizeRestored: ((CGSize, CGSize) -> Void)?
+
+    private var desiredDrawableSize: CGSize?
+    private var drawableSizeGeneration: UInt64 = 0
+    private var desiredPixelFormat: MTLPixelFormat?
+    private var pixelFormatGeneration: UInt64 = 0
+    private var desiredColorspaceSet = false
+    private var desiredColorspace: CGColorSpace?
+    private var colorspaceGeneration: UInt64 = 0
+    private var desiredFramebufferOnly: Bool?
+    private var framebufferOnlyGeneration: UInt64 = 0
+    private var desiredMaximumDrawableCount: Int?
+    private var maximumDrawableCountGeneration: UInt64 = 0
+    private var desiredEdrMetadataSet = false
+    private var desiredEdrMetadata: CAEDRMetadata?
+    private var edrMetadataGeneration: UInt64 = 0
+    private var desiredWantsExtendedDynamicRangeContent: Bool?
+    private var wantsExtendedDynamicRangeContentGeneration: UInt64 = 0
+
+    var preferredDrawableSize: CGSize? {
+        get {
+            propertyLock.lock()
+            defer { propertyLock.unlock() }
+            return storedPreferredDrawableSize
+        }
+        set {
+            propertyLock.lock()
+            storedPreferredDrawableSize = newValue
+            propertyLock.unlock()
+        }
+    }
+
+    var onPreferredDrawableSizeRestored: ((CGSize, CGSize) -> Void)? {
+        get {
+            propertyLock.lock()
+            defer { propertyLock.unlock() }
+            return storedOnPreferredDrawableSizeRestored
+        }
+        set {
+            propertyLock.lock()
+            storedOnPreferredDrawableSizeRestored = newValue
+            propertyLock.unlock()
+        }
+    }
+
+    private func applyOnMain(critical: Bool, _ change: @escaping () -> Void) {
         if Thread.isMainThread {
             change()
-        } else {
-            DispatchQueue.main.async(execute: change)
+            return
+        }
+        propertyLock.lock()
+        pendingMainConfigCount += 1
+        if critical { pendingCriticalConfigCount += 1 }
+        let group = pendingConfigGroup
+        group.enter()
+        propertyLock.unlock()
+
+        DispatchQueue.main.async { [weak self] in
+            defer {
+                if let self {
+                    self.propertyLock.lock()
+                    self.pendingMainConfigCount = max(0, self.pendingMainConfigCount - 1)
+                    if critical {
+                        self.pendingCriticalConfigCount = max(0, self.pendingCriticalConfigCount - 1)
+                    }
+                    self.propertyLock.unlock()
+                }
+                group.leave()
+            }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            change()
+            CATransaction.commit()
         }
     }
 
@@ -140,59 +212,187 @@ class MetalLayer: CAMetalLayer {
         get { return super.drawableSize }
         set {
             guard Int(newValue.width) > 1 && Int(newValue.height) > 1 else { return }
+            propertyLock.lock()
             var target = newValue
-            if let preferred = preferredDrawableSize,
+            var restoredCallback: ((CGSize, CGSize) -> Void)?
+            var preferredForCallback: CGSize?
+            if let preferred = storedPreferredDrawableSize,
                newValue.width < preferred.width || newValue.height < preferred.height {
                 target = preferred
-                onPreferredDrawableSizeRestored?(newValue, preferred)
+                restoredCallback = storedOnPreferredDrawableSizeRestored
+                preferredForCallback = preferred
             }
-            if !Thread.isMainThread && super.drawableSize == target { return }
-            applyOnMain { super.drawableSize = target }
+            let unchanged = !Thread.isMainThread && desiredDrawableSize == target
+            if unchanged {
+                propertyLock.unlock()
+                if let restoredCallback, let preferredForCallback {
+                    restoredCallback(newValue, preferredForCallback)
+                }
+                return
+            }
+            desiredDrawableSize = target
+            drawableSizeGeneration &+= 1
+            let generation = drawableSizeGeneration
+            propertyLock.unlock()
+
+            if let restoredCallback, let preferredForCallback {
+                restoredCallback(newValue, preferredForCallback)
+            }
+            applyOnMain(critical: true) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.drawableSizeGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperDrawableSize(target) }
+            }
         }
     }
+
+    private func setSuperDrawableSize(_ value: CGSize) { super.drawableSize = value }
+    private func setSuperPixelFormat(_ value: MTLPixelFormat) { super.pixelFormat = value }
+    private func setSuperColorspace(_ value: CGColorSpace?) { super.colorspace = value }
+    private func setSuperFramebufferOnly(_ value: Bool) { super.framebufferOnly = value }
+    private func setSuperMaximumDrawableCount(_ value: Int) { super.maximumDrawableCount = value }
+    private func setSuperEdrMetadata(_ value: CAEDRMetadata?) { super.edrMetadata = value }
+    private func setSuperWantsExtendedDynamicRangeContent(_ value: Bool) { super.wantsExtendedDynamicRangeContent = value }
 
     override var pixelFormat: MTLPixelFormat {
         get { return super.pixelFormat }
         set {
-            if !Thread.isMainThread && super.pixelFormat == newValue { return }
-            applyOnMain { super.pixelFormat = newValue }
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredPixelFormat == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredPixelFormat = newValue
+            pixelFormatGeneration &+= 1
+            let generation = pixelFormatGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: true) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.pixelFormatGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperPixelFormat(newValue) }
+            }
         }
     }
 
     override var colorspace: CGColorSpace? {
         get { return super.colorspace }
         set {
-            if !Thread.isMainThread && super.colorspace == newValue { return }
-            applyOnMain { super.colorspace = newValue }
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredColorspaceSet && desiredColorspace == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredColorspaceSet = true
+            desiredColorspace = newValue
+            colorspaceGeneration &+= 1
+            let generation = colorspaceGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: false) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.colorspaceGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperColorspace(newValue) }
+            }
         }
     }
 
     override var framebufferOnly: Bool {
         get { return super.framebufferOnly }
         set {
-            if !Thread.isMainThread && super.framebufferOnly == newValue { return }
-            applyOnMain { super.framebufferOnly = newValue }
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredFramebufferOnly == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredFramebufferOnly = newValue
+            framebufferOnlyGeneration &+= 1
+            let generation = framebufferOnlyGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: true) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.framebufferOnlyGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperFramebufferOnly(newValue) }
+            }
         }
     }
 
     override var maximumDrawableCount: Int {
         get { return super.maximumDrawableCount }
         set {
-            if !Thread.isMainThread && super.maximumDrawableCount == newValue { return }
-            applyOnMain { super.maximumDrawableCount = newValue }
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredMaximumDrawableCount == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredMaximumDrawableCount = newValue
+            maximumDrawableCountGeneration &+= 1
+            let generation = maximumDrawableCountGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: true) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.maximumDrawableCountGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperMaximumDrawableCount(newValue) }
+            }
         }
     }
 
     override var edrMetadata: CAEDRMetadata? {
         get { return super.edrMetadata }
-        set { applyOnMain { super.edrMetadata = newValue } }
+        set {
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredEdrMetadataSet && desiredEdrMetadata == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredEdrMetadataSet = true
+            desiredEdrMetadata = newValue
+            edrMetadataGeneration &+= 1
+            let generation = edrMetadataGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: false) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.edrMetadataGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperEdrMetadata(newValue) }
+            }
+        }
     }
 
     override var wantsExtendedDynamicRangeContent: Bool {
         get { return super.wantsExtendedDynamicRangeContent }
         set {
-            if !Thread.isMainThread && super.wantsExtendedDynamicRangeContent == newValue { return }
-            applyOnMain { super.wantsExtendedDynamicRangeContent = newValue }
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredWantsExtendedDynamicRangeContent == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredWantsExtendedDynamicRangeContent = newValue
+            wantsExtendedDynamicRangeContentGeneration &+= 1
+            let generation = wantsExtendedDynamicRangeContentGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: false) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.wantsExtendedDynamicRangeContentGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperWantsExtendedDynamicRangeContent(newValue) }
+            }
         }
     }
 
@@ -240,6 +440,21 @@ class MetalLayer: CAMetalLayer {
             }
         } else {
             captureLock.unlock()
+        }
+
+        if !Thread.isMainThread {
+            propertyLock.lock()
+            let hasPendingConfig = pendingMainConfigCount > 0
+            propertyLock.unlock()
+            if hasPendingConfig {
+                _ = pendingConfigGroup.wait(timeout: .now() + Self.pendingConfigWaitTimeout)
+                propertyLock.lock()
+                let stillPendingCritical = pendingCriticalConfigCount > 0
+                propertyLock.unlock()
+                if stillPendingCritical {
+                    return nil
+                }
+            }
         }
 
         pictureInPictureLock.lock()

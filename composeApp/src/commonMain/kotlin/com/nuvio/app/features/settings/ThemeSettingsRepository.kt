@@ -119,16 +119,21 @@ object ThemeSettingsRepository {
         _customThemeColors.value = CustomThemeColors.solid(CustomThemeColors.Default.second)
         _amoledEnabled.value = false
         _themeGradientOpacity.value = 0.85f
-        _tabBarBehavior.value = NuvioTabBarBehavior.Default
-        _liquidGlassNativeTabBarEnabled.value = NuvioTabBarBehavior.Default.isEnabled
+        val resetTabBarBehavior = if (ThemeSettingsStorage.isTabBarBehaviorDeviceLocal()) {
+            NuvioTabBarBehavior.fromKey(ThemeSettingsStorage.loadTabBarBehavior()) ?: NuvioTabBarBehavior.OFF
+        } else {
+            NuvioTabBarBehavior.Default
+        }
+        _tabBarBehavior.value = resetTabBarBehavior
+        _liquidGlassNativeTabBarEnabled.value = resetTabBarBehavior.isEnabled
         _dynamicArtworkBackgroundEnabled.value = false
         _showCatalogAccentEnabled.value = false
         NativeTabBridge.publishAccentColor(
             hexColor = AppTheme.WHITE.nativeTabAccentHex(),
             gradientHexColors = ThemeColors.getColorPalette(AppTheme.WHITE).nativeAccentGradientHex(),
         )
-        NativeTabBridge.publishTabBarBehavior(NuvioTabBarBehavior.Default)
-        NativeTabBridge.publishLiquidGlassEnabled(NuvioTabBarBehavior.Default.isEnabled)
+        NativeTabBridge.publishTabBarBehavior(resetTabBarBehavior)
+        NativeTabBridge.publishLiquidGlassEnabled(resetTabBarBehavior.isEnabled)
         _selectedAppLanguage.value = AppLanguage.DEVICE
         _navBarGlowEnabled.value = true
         _navBarDefaultIconColorEnabled.value = false
