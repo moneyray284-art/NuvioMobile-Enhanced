@@ -145,6 +145,23 @@ class MetalLayer: CAMetalLayer {
     private var framebufferOnlyGeneration: UInt64 = 0
     private var desiredMaximumDrawableCount: Int?
     private var maximumDrawableCountGeneration: UInt64 = 0
+    private var desiredDeviceSet = false
+    private var desiredDevice: MTLDevice?
+    private var deviceGeneration: UInt64 = 0
+    private var desiredPresentsWithTransaction: Bool?
+    private var presentsWithTransactionGeneration: UInt64 = 0
+    private var desiredAllowsNextDrawableTimeout: Bool?
+    private var allowsNextDrawableTimeoutGeneration: UInt64 = 0
+    private var desiredIsOpaque: Bool?
+    private var isOpaqueGeneration: UInt64 = 0
+    private var desiredContentsScale: CGFloat?
+    private var contentsScaleGeneration: UInt64 = 0
+    private var desiredContentsGravity: CALayerContentsGravity?
+    private var contentsGravityGeneration: UInt64 = 0
+    private var desiredMagnificationFilter: CALayerContentsFilter?
+    private var magnificationFilterGeneration: UInt64 = 0
+    private var desiredMinificationFilter: CALayerContentsFilter?
+    private var minificationFilterGeneration: UInt64 = 0
     private var desiredEdrMetadataSet = false
     private var desiredEdrMetadata: CAEDRMetadata?
     private var edrMetadataGeneration: UInt64 = 0
@@ -253,6 +270,14 @@ class MetalLayer: CAMetalLayer {
     private func setSuperColorspace(_ value: CGColorSpace?) { super.colorspace = value }
     private func setSuperFramebufferOnly(_ value: Bool) { super.framebufferOnly = value }
     private func setSuperMaximumDrawableCount(_ value: Int) { super.maximumDrawableCount = value }
+    private func setSuperDevice(_ value: MTLDevice?) { super.device = value }
+    private func setSuperPresentsWithTransaction(_ value: Bool) { super.presentsWithTransaction = value }
+    private func setSuperAllowsNextDrawableTimeout(_ value: Bool) { super.allowsNextDrawableTimeout = value }
+    private func setSuperIsOpaque(_ value: Bool) { super.isOpaque = value }
+    private func setSuperContentsScale(_ value: CGFloat) { super.contentsScale = value }
+    private func setSuperContentsGravity(_ value: CALayerContentsGravity) { super.contentsGravity = value }
+    private func setSuperMagnificationFilter(_ value: CALayerContentsFilter) { super.magnificationFilter = value }
+    private func setSuperMinificationFilter(_ value: CALayerContentsFilter) { super.minificationFilter = value }
     private func setSuperEdrMetadata(_ value: CAEDRMetadata?) { super.edrMetadata = value }
     private func setSuperWantsExtendedDynamicRangeContent(_ value: Bool) { super.wantsExtendedDynamicRangeContent = value }
 
@@ -345,6 +370,191 @@ class MetalLayer: CAMetalLayer {
                 let isCurrent = self.maximumDrawableCountGeneration == generation
                 self.propertyLock.unlock()
                 if isCurrent { self.setSuperMaximumDrawableCount(newValue) }
+            }
+        }
+    }
+
+    override var device: MTLDevice? {
+        get { return super.device }
+        set {
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredDeviceSet && desiredDevice === newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredDeviceSet = true
+            desiredDevice = newValue
+            deviceGeneration &+= 1
+            let generation = deviceGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: true) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.deviceGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperDevice(newValue) }
+            }
+        }
+    }
+
+    override var presentsWithTransaction: Bool {
+        get { return super.presentsWithTransaction }
+        set {
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredPresentsWithTransaction == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredPresentsWithTransaction = newValue
+            presentsWithTransactionGeneration &+= 1
+            let generation = presentsWithTransactionGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: false) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.presentsWithTransactionGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperPresentsWithTransaction(newValue) }
+            }
+        }
+    }
+
+    override var allowsNextDrawableTimeout: Bool {
+        get { return super.allowsNextDrawableTimeout }
+        set {
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredAllowsNextDrawableTimeout == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredAllowsNextDrawableTimeout = newValue
+            allowsNextDrawableTimeoutGeneration &+= 1
+            let generation = allowsNextDrawableTimeoutGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: false) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.allowsNextDrawableTimeoutGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperAllowsNextDrawableTimeout(newValue) }
+            }
+        }
+    }
+
+    override var isOpaque: Bool {
+        get { return super.isOpaque }
+        set {
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredIsOpaque == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredIsOpaque = newValue
+            isOpaqueGeneration &+= 1
+            let generation = isOpaqueGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: false) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.isOpaqueGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperIsOpaque(newValue) }
+            }
+        }
+    }
+
+    override var contentsScale: CGFloat {
+        get { return super.contentsScale }
+        set {
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredContentsScale == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredContentsScale = newValue
+            contentsScaleGeneration &+= 1
+            let generation = contentsScaleGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: false) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.contentsScaleGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperContentsScale(newValue) }
+            }
+        }
+    }
+
+    override var contentsGravity: CALayerContentsGravity {
+        get { return super.contentsGravity }
+        set {
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredContentsGravity == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredContentsGravity = newValue
+            contentsGravityGeneration &+= 1
+            let generation = contentsGravityGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: false) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.contentsGravityGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperContentsGravity(newValue) }
+            }
+        }
+    }
+
+    override var magnificationFilter: CALayerContentsFilter {
+        get { return super.magnificationFilter }
+        set {
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredMagnificationFilter == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredMagnificationFilter = newValue
+            magnificationFilterGeneration &+= 1
+            let generation = magnificationFilterGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: false) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.magnificationFilterGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperMagnificationFilter(newValue) }
+            }
+        }
+    }
+
+    override var minificationFilter: CALayerContentsFilter {
+        get { return super.minificationFilter }
+        set {
+            propertyLock.lock()
+            if !Thread.isMainThread && desiredMinificationFilter == newValue {
+                propertyLock.unlock()
+                return
+            }
+            desiredMinificationFilter = newValue
+            minificationFilterGeneration &+= 1
+            let generation = minificationFilterGeneration
+            propertyLock.unlock()
+
+            applyOnMain(critical: false) { [weak self] in
+                guard let self else { return }
+                self.propertyLock.lock()
+                let isCurrent = self.minificationFilterGeneration == generation
+                self.propertyLock.unlock()
+                if isCurrent { self.setSuperMinificationFilter(newValue) }
             }
         }
     }
