@@ -308,7 +308,7 @@ private fun CinemaControlCenterHeroRow(
             CinemaControlCenterTile(
                 label = stringResource(Res.string.player_toolbar_button_resize),
                 value = stringResource(resizeMode.labelRes),
-                isActive = resizeMode != PlayerResizeMode.Fit,
+                isActive = false,
                 onClick = onCycleResize,
                 modifier = Modifier.weight(1f),
             )
