@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +41,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -51,10 +51,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import kotlin.math.abs
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_player_picture_in_picture
 import nuvio.composeapp.generated.resources.compose_player_speed
 import nuvio.composeapp.generated.resources.player_cast
+import nuvio.composeapp.generated.resources.player_toolbar_button_orientation
+import nuvio.composeapp.generated.resources.player_toolbar_button_resize
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -73,6 +76,11 @@ internal val CinemaInlineDockedButtons: Set<PlayerToolbarButton> = setOf(
 
 internal fun nextCinemaMenuSpeed(currentSpeed: Float): Float =
     CinemaMenuSpeedOptions.firstOrNull { it > currentSpeed + 0.01f } ?: CinemaMenuSpeedOptions.first()
+
+internal fun nextCinemaResizeMode(currentMode: PlayerResizeMode): PlayerResizeMode {
+    val entries = PlayerResizeMode.entries
+    return entries[(entries.indexOf(currentMode) + 1) % entries.size]
+}
 
 internal fun cinemaListOverflowButtons(overflowButtons: List<PlayerToolbarButton>): List<PlayerToolbarButton> =
     overflowButtons.filterNot { it in CinemaInlineDockedButtons }
@@ -120,6 +128,7 @@ internal data class CinemaMoreMenuRow(
 
 internal data class CinemaMoreMenuUtilityIcon(
     val icon: ImageVector,
+    val label: String,
     val contentDescription: String,
     val isActive: Boolean = false,
     val dismissOnClick: Boolean = true,
@@ -152,6 +161,7 @@ internal fun CinemaMoreMenuPopup(
             add(
                 CinemaMoreMenuUtilityIcon(
                     icon = playerOrientationToggleIcon(isPortraitPlayback),
+                    label = stringResource(Res.string.player_toolbar_button_orientation),
                     contentDescription = stringResource(playerOrientationToggleLabel(isPortraitPlayback)),
                     dismissOnClick = true,
                     onClick = rotate,
@@ -162,6 +172,7 @@ internal fun CinemaMoreMenuPopup(
             add(
                 CinemaMoreMenuUtilityIcon(
                     icon = Icons.Rounded.PictureInPictureAlt,
+                    label = "PiP",
                     contentDescription = stringResource(Res.string.compose_player_picture_in_picture),
                     dismissOnClick = true,
                     onClick = pip,
@@ -169,10 +180,12 @@ internal fun CinemaMoreMenuPopup(
             )
         }
         onCastClick?.let { cast ->
+            val castLabel = stringResource(Res.string.player_cast)
             add(
                 CinemaMoreMenuUtilityIcon(
                     icon = if (isCasting) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
-                    contentDescription = stringResource(Res.string.player_cast),
+                    label = castLabel,
+                    contentDescription = castLabel,
                     isActive = isCasting,
                     dismissOnClick = true,
                     onClick = cast,
@@ -200,7 +213,7 @@ internal fun CinemaMoreMenuPopup(
             dismissOnClickOutside = true,
         ),
     ) {
-        val cardShape = RoundedCornerShape(20.dp)
+        val cardShape = RoundedCornerShape(22.dp)
         // Keep the menu surface dense and readable regardless of the control glass toggle;
         // that preference applies to HUD buttons, not this panel.
         Column(
@@ -219,15 +232,22 @@ internal fun CinemaMoreMenuPopup(
                 .shadow(16.dp, cardShape)
                 .cinemaDenseFrostedSurface(cardShape)
                 .border(1.dp, Color.White.copy(alpha = 0.16f), cardShape)
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (showZoomBar) {
-                CinemaZoomSegmentedBar(
-                    selectedMode = resizeMode,
-                    onSelectMode = { mode ->
+            if (showZoomBar || showSpeedInDock) {
+                CinemaControlCenterHeroRow(
+                    showResizeCard = showZoomBar,
+                    resizeMode = resizeMode,
+                    onCycleResize = {
                         onInteraction()
-                        onResizeModeSelected(mode)
+                        onResizeModeSelected(nextCinemaResizeMode(resizeMode))
+                    },
+                    showSpeedCard = showSpeedInDock,
+                    playbackSpeed = playbackSpeed,
+                    onCycleSpeed = {
+                        onInteraction()
+                        onSpeedSelected(nextCinemaMenuSpeed(playbackSpeed))
                     },
                 )
             }
@@ -250,20 +270,14 @@ internal fun CinemaMoreMenuPopup(
                 }
             }
 
-            if (showSpeedInDock || utilityIcons.isNotEmpty()) {
-                if (showZoomBar || rows.isNotEmpty()) {
+            if (utilityIcons.isNotEmpty()) {
+                if (showZoomBar || showSpeedInDock || rows.isNotEmpty()) {
                     HorizontalDivider(
                         thickness = 0.75.dp,
                         color = Color.White.copy(alpha = 0.10f),
                     )
                 }
-                CinemaUtilityDock(
-                    showSpeedPill = showSpeedInDock,
-                    playbackSpeed = playbackSpeed,
-                    onSpeedCycle = {
-                        onInteraction()
-                        onSpeedSelected(nextCinemaMenuSpeed(playbackSpeed))
-                    },
+                CinemaControlCenterUtilityStrip(
                     utilityIcons = utilityIcons,
                     onIconClick = { item ->
                         if (item.dismissOnClick) onDismiss()
@@ -277,42 +291,82 @@ internal fun CinemaMoreMenuPopup(
 }
 
 @Composable
-private fun CinemaZoomSegmentedBar(
-    selectedMode: PlayerResizeMode,
-    onSelectMode: (PlayerResizeMode) -> Unit,
+private fun CinemaControlCenterHeroRow(
+    showResizeCard: Boolean,
+    resizeMode: PlayerResizeMode,
+    onCycleResize: () -> Unit,
+    showSpeedCard: Boolean,
+    playbackSpeed: Float,
+    onCycleSpeed: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.07f))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlayerResizeMode.entries.forEach { mode ->
-            val selected = mode == selectedMode
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (selected) Color.White else Color.Transparent)
-                    .clickable(role = Role.Button) { onSelectMode(mode) }
-                    .padding(vertical = 6.dp, horizontal = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(mode.labelRes),
-                    color = if (selected) Color.Black else Color.White.copy(alpha = 0.78f),
-                    fontSize = 12.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        if (showResizeCard) {
+            CinemaControlCenterTile(
+                label = stringResource(Res.string.player_toolbar_button_resize),
+                value = stringResource(resizeMode.labelRes),
+                isActive = resizeMode != PlayerResizeMode.Fit,
+                onClick = onCycleResize,
+                modifier = Modifier.weight(1f),
+            )
         }
+        if (showSpeedCard) {
+            CinemaControlCenterTile(
+                label = stringResource(Res.string.compose_player_speed),
+                value = formatPlaybackSpeedLabel(playbackSpeed),
+                isActive = abs(playbackSpeed - 1f) > 0.01f,
+                onClick = onCycleSpeed,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CinemaControlCenterTile(
+    label: String,
+    value: String,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    val containerColor = if (isActive) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.09f)
+    val borderColor = if (isActive) Color.White.copy(alpha = 0.95f) else Color.White.copy(alpha = 0.10f)
+    val labelColor = if (isActive) Color(0xFF090B10).copy(alpha = 0.62f) else Color.White.copy(alpha = 0.56f)
+    val valueColor = if (isActive) Color(0xFF090B10) else Color.White
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(containerColor)
+            .border(0.75.dp, borderColor, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            color = labelColor,
+            fontSize = 10.5.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = value,
+            color = valueColor,
+            fontSize = 13.5.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -378,62 +432,26 @@ private fun CinemaMoreMenuItemRow(
 }
 
 @Composable
-private fun CinemaUtilityDock(
-    showSpeedPill: Boolean,
-    playbackSpeed: Float,
-    onSpeedCycle: () -> Unit,
+private fun CinemaControlCenterUtilityStrip(
     utilityIcons: List<CinemaMoreMenuUtilityIcon>,
     onIconClick: (CinemaMoreMenuUtilityIcon) -> Unit,
 ) {
     val activeAccent = MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showSpeedPill) {
+        utilityIcons.forEach { item ->
+            val shape = RoundedCornerShape(12.dp)
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .clickable(role = Role.Button, onClick = onSpeedCycle)
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Speed,
-                    contentDescription = stringResource(Res.string.compose_player_speed),
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text = formatPlaybackSpeedLabel(playbackSpeed),
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
-        utilityIcons.forEach { item ->
-            val shape = RoundedCornerShape(11.dp)
-            val buttonModifier = if (showSpeedPill) {
-                Modifier.width(36.dp)
-            } else {
-                Modifier.weight(1f)
-            }
-            Box(
-                modifier = buttonModifier
-                    .height(34.dp)
                     .clip(shape)
                     .background(
                         if (item.isActive) activeAccent.copy(alpha = 0.22f)
-                        else Color.White.copy(alpha = 0.08f),
+                        else Color.White.copy(alpha = 0.07f),
                     )
                     .then(
                         if (item.isActive) {
@@ -442,14 +460,27 @@ private fun CinemaUtilityDock(
                             Modifier
                         },
                     )
-                    .clickable(role = Role.Button) { onIconClick(item) },
-                contentAlignment = Alignment.Center,
+                    .semantics { contentDescription = item.contentDescription }
+                    .clickable(role = Role.Button) { onIconClick(item) }
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = item.icon,
-                    contentDescription = item.contentDescription,
-                    tint = if (item.isActive) activeAccent else Color.White,
-                    modifier = Modifier.size(17.dp),
+                    contentDescription = null,
+                    tint = if (item.isActive) activeAccent else Color.White.copy(alpha = 0.88f),
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = item.label,
+                    color = if (item.isActive) activeAccent else Color.White.copy(alpha = 0.88f),
+                    fontSize = 11.5.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

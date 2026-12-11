@@ -55,6 +55,13 @@ class CinemaMoreMenuTest {
     }
 
     @Test
+    fun `next cinema resize mode cycles Fit to Fill to Zoom and wraps`() {
+        assertEquals(PlayerResizeMode.Fill, nextCinemaResizeMode(PlayerResizeMode.Fit))
+        assertEquals(PlayerResizeMode.Zoom, nextCinemaResizeMode(PlayerResizeMode.Fill))
+        assertEquals(PlayerResizeMode.Fit, nextCinemaResizeMode(PlayerResizeMode.Zoom))
+    }
+
+    @Test
     fun `chapter and playback info subtitles format live state`() {
         val chapters = listOf(
             PlayerChapter(startMs = 10_000L, title = "Intro"),
