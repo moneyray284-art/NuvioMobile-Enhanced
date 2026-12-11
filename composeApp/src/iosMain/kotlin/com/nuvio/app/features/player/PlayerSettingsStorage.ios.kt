@@ -22,6 +22,8 @@ actual object PlayerSettingsStorage {
     private const val playbackBrightnessKey = "playback_brightness"
     private const val useLegacyPlayerLayoutKey = "use_legacy_player_layout"
     private const val playerLayoutModeKey = "player_layout_mode"
+    private const val cinemaBadgeModeKey = "cinema_badge_mode"
+    private const val cinemaBadgeLimitKey = "cinema_badge_limit"
     private const val showPlayerTitleLogoKey = "show_player_title_logo"
     private const val showLoadingOverlayKey = "show_loading_overlay"
     private const val showPlayerLoadingStatusKey = "show_player_loading_status"
@@ -155,6 +157,8 @@ actual object PlayerSettingsStorage {
     private const val useLibassKey = "use_libass"
     private const val useLibmpvAssKey = "use_libmpv_ass"
     private val syncKeys = listOf(
+        cinemaBadgeModeKey,
+        cinemaBadgeLimitKey,
         showPlayerTitleLogoKey,
         showLoadingOverlayKey,
         showPlayerLoadingStatusKey,
@@ -326,6 +330,20 @@ actual object PlayerSettingsStorage {
 
     actual fun savePlayerLayoutMode(mode: String) {
         NSUserDefaults.standardUserDefaults.setObject(mode, forKey = ProfileScopedKey.of(playerLayoutModeKey))
+    }
+
+    actual fun loadCinemaBadgeMode(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(cinemaBadgeModeKey))
+
+    actual fun saveCinemaBadgeMode(mode: String) {
+        NSUserDefaults.standardUserDefaults.setObject(mode, forKey = ProfileScopedKey.of(cinemaBadgeModeKey))
+    }
+
+    actual fun loadCinemaBadgeLimit(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(cinemaBadgeLimitKey))
+
+    actual fun saveCinemaBadgeLimit(limit: String) {
+        NSUserDefaults.standardUserDefaults.setObject(limit, forKey = ProfileScopedKey.of(cinemaBadgeLimitKey))
     }
 
     actual fun loadShowPlayerTitleLogo(): Boolean? {
@@ -1580,6 +1598,8 @@ actual object PlayerSettingsStorage {
     }
 
     actual fun exportToSyncPayload(): JsonObject = buildJsonObject {
+        loadCinemaBadgeMode()?.let { put(cinemaBadgeModeKey, encodeSyncString(it)) }
+        loadCinemaBadgeLimit()?.let { put(cinemaBadgeLimitKey, encodeSyncString(it)) }
         loadShowPlayerTitleLogo()?.let { put(showPlayerTitleLogoKey, encodeSyncBoolean(it)) }
         loadShowLoadingOverlay()?.let { put(showLoadingOverlayKey, encodeSyncBoolean(it)) }
         loadShowPlayerLoadingStatus()?.let { put(showPlayerLoadingStatusKey, encodeSyncBoolean(it)) }
@@ -1681,6 +1701,8 @@ actual object PlayerSettingsStorage {
             NSUserDefaults.standardUserDefaults.removeObjectForKey(ProfileScopedKey.of(key))
         }
 
+        payload.decodeSyncString(cinemaBadgeModeKey)?.let(::saveCinemaBadgeMode)
+        payload.decodeSyncString(cinemaBadgeLimitKey)?.let(::saveCinemaBadgeLimit)
         payload.decodeSyncBoolean(showPlayerTitleLogoKey)?.let(::saveShowPlayerTitleLogo)
         payload.decodeSyncBoolean(showLoadingOverlayKey)?.let(::saveShowLoadingOverlay)
         payload.decodeSyncBoolean(showPlayerLoadingStatusKey)?.let(::saveShowPlayerLoadingStatus)

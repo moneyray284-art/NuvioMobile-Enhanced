@@ -24,6 +24,8 @@ actual object PlayerSettingsStorage {
     private const val playbackBrightnessKey = "playback_brightness"
     private const val useLegacyPlayerLayoutKey = "use_legacy_player_layout"
     private const val playerLayoutModeKey = "player_layout_mode"
+    private const val cinemaBadgeModeKey = "cinema_badge_mode"
+    private const val cinemaBadgeLimitKey = "cinema_badge_limit"
     private const val showPlayerTitleLogoKey = "show_player_title_logo"
     private const val showLoadingOverlayKey = "show_loading_overlay"
     private const val showPlayerLoadingStatusKey = "show_player_loading_status"
@@ -169,6 +171,8 @@ actual object PlayerSettingsStorage {
     private const val vodDiskCacheEnabledKey = "vod_disk_cache_enabled"
     private const val vodDiskCacheSizeMbKey = "vod_disk_cache_size_mb"
     private val syncKeys = listOf(
+        cinemaBadgeModeKey,
+        cinemaBadgeLimitKey,
         showPlayerTitleLogoKey,
         showLoadingOverlayKey,
         showPlayerLoadingStatusKey,
@@ -337,6 +341,20 @@ actual object PlayerSettingsStorage {
 
     actual fun savePlayerLayoutMode(mode: String) {
         preferences?.edit()?.putString(ProfileScopedKey.of(playerLayoutModeKey), mode)?.apply()
+    }
+
+    actual fun loadCinemaBadgeMode(): String? =
+        preferences?.getString(ProfileScopedKey.of(cinemaBadgeModeKey), null)
+
+    actual fun saveCinemaBadgeMode(mode: String) {
+        preferences?.edit()?.putString(ProfileScopedKey.of(cinemaBadgeModeKey), mode)?.apply()
+    }
+
+    actual fun loadCinemaBadgeLimit(): String? =
+        preferences?.getString(ProfileScopedKey.of(cinemaBadgeLimitKey), null)
+
+    actual fun saveCinemaBadgeLimit(limit: String) {
+        preferences?.edit()?.putString(ProfileScopedKey.of(cinemaBadgeLimitKey), limit)?.apply()
     }
 
     actual fun loadShowPlayerTitleLogo(): Boolean? =
@@ -2186,6 +2204,8 @@ actual object PlayerSettingsStorage {
     }
 
     actual fun exportToSyncPayload(): JsonObject = buildJsonObject {
+        loadCinemaBadgeMode()?.let { put(cinemaBadgeModeKey, encodeSyncString(it)) }
+        loadCinemaBadgeLimit()?.let { put(cinemaBadgeLimitKey, encodeSyncString(it)) }
         loadShowPlayerTitleLogo()?.let { put(showPlayerTitleLogoKey, encodeSyncBoolean(it)) }
         loadShowLoadingOverlay()?.let { put(showLoadingOverlayKey, encodeSyncBoolean(it)) }
         loadShowPlayerLoadingStatus()?.let { put(showPlayerLoadingStatusKey, encodeSyncBoolean(it)) }
@@ -2288,6 +2308,8 @@ actual object PlayerSettingsStorage {
             syncKeys.forEach { remove(ProfileScopedKey.of(it)) }
         }?.apply()
 
+        payload.decodeSyncString(cinemaBadgeModeKey)?.let(::saveCinemaBadgeMode)
+        payload.decodeSyncString(cinemaBadgeLimitKey)?.let(::saveCinemaBadgeLimit)
         payload.decodeSyncBoolean(showPlayerTitleLogoKey)?.let(::saveShowPlayerTitleLogo)
         payload.decodeSyncBoolean(showLoadingOverlayKey)?.let(::saveShowLoadingOverlay)
         payload.decodeSyncBoolean(showPlayerLoadingStatusKey)?.let(::saveShowPlayerLoadingStatus)

@@ -36,6 +36,8 @@ import com.nuvio.app.features.player.formatPlaybackSpeedLabel
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.features.player.PlayerSettingsUiState
+import com.nuvio.app.features.player.CinemaBadgeLimit
+import com.nuvio.app.features.player.CinemaBadgeMode
 import com.nuvio.app.features.player.PlayerLayoutMode
 import com.nuvio.app.core.ui.nuvio
 
@@ -94,6 +96,99 @@ internal fun PlaybackInterfaceSettings(
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
                                 )
+                            }
+                        }
+                    }
+                }
+                if (settings.playerLayoutMode == PlayerLayoutMode.CINEMA) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsChipRow(
+                        title = stringResource(Res.string.settings_playback_cinema_badges),
+                        description = cinemaBadgeModeDescription(settings.cinemaBadgeMode),
+                        isTablet = isTablet,
+                    ) {
+                        val tokens = MaterialTheme.nuvio
+                        val badgeModeOptions = listOf(
+                            CinemaBadgeMode.AUTO to stringResource(Res.string.settings_playback_cinema_badges_auto),
+                            CinemaBadgeMode.TEXT_PILLS to stringResource(Res.string.settings_playback_cinema_badges_text),
+                            CinemaBadgeMode.FUSION to stringResource(Res.string.settings_playback_cinema_badges_fusion),
+                            CinemaBadgeMode.OFF to stringResource(Res.string.settings_playback_cinema_badges_off),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(tokens.colors.surfaceCard.copy(alpha = 0.72f))
+                                .border(1.dp, tokens.colors.textPrimary.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                                .padding(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            badgeModeOptions.forEach { (mode, label) ->
+                                val selected = settings.cinemaBadgeMode == mode
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                        .clickable { PlayerSettingsRepository.setCinemaBadgeMode(mode) }
+                                        .padding(horizontal = 6.dp, vertical = 9.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.colors.textSecondary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (settings.cinemaBadgeMode != CinemaBadgeMode.OFF) {
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsChipRow(
+                            title = stringResource(Res.string.settings_playback_cinema_badges_max),
+                            description = stringResource(Res.string.settings_playback_cinema_badges_max_description),
+                            isTablet = isTablet,
+                        ) {
+                            val tokens = MaterialTheme.nuvio
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(tokens.colors.surfaceCard.copy(alpha = 0.72f))
+                                    .border(1.dp, tokens.colors.textPrimary.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                                    .padding(2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CinemaBadgeLimit.entries.forEach { limit ->
+                                    val selected = settings.cinemaBadgeLimit == limit
+                                    val label = if (limit == CinemaBadgeLimit.ALL) {
+                                        stringResource(Res.string.settings_playback_cinema_badges_max_all)
+                                    } else {
+                                        limit.storageId
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                            .clickable { PlayerSettingsRepository.setCinemaBadgeLimit(limit) }
+                                            .padding(horizontal = 4.dp, vertical = 9.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.colors.textSecondary,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -427,4 +522,12 @@ private fun SkipSecondsDialog(
             )
         }
     }
+}
+
+@Composable
+private fun cinemaBadgeModeDescription(mode: CinemaBadgeMode): String = when (mode) {
+    CinemaBadgeMode.AUTO -> stringResource(Res.string.settings_playback_cinema_badges_auto_description)
+    CinemaBadgeMode.TEXT_PILLS -> stringResource(Res.string.settings_playback_cinema_badges_text_description)
+    CinemaBadgeMode.FUSION -> stringResource(Res.string.settings_playback_cinema_badges_fusion_description)
+    CinemaBadgeMode.OFF -> stringResource(Res.string.settings_playback_cinema_badges_off_description)
 }

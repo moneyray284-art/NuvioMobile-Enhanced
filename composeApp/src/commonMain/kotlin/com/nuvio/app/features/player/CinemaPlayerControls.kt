@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.only
@@ -47,7 +46,6 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -87,7 +85,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
 import com.nuvio.app.core.ui.accentBrush
-import com.nuvio.app.core.ui.glass.ambientLiquidGlass
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioTypeScale
 import com.nuvio.app.core.ui.themePalette
@@ -1094,7 +1091,7 @@ private fun CinemaSynopsisOverlay(
     onDismiss: () -> Unit,
     safeHorizontalPadding: Dp,
 ) {
-    var selectedCastPerson by remember(metadataKey) { mutableStateOf<MetaPerson?>(null) }
+    val glassEnabled = LocalPlayerControlGlassEnabled.current
 
     BoxWithConstraints(
         modifier = Modifier
@@ -1107,21 +1104,21 @@ private fun CinemaSynopsisOverlay(
             .clickable(onClick = onDismiss),
     ) {
         val safeTop = WindowInsets.safeContent.asPaddingValues().calculateTopPadding()
-        val selectedCastScrollState = rememberScrollState()
-        val selectedCastMaxHeight = (maxHeight - safeTop - 56.dp).coerceAtLeast(0.dp)
+        val contentScrollState = rememberScrollState()
+        val castScrollState = rememberScrollState()
+        LaunchedEffect(metadataKey) {
+            contentScrollState.scrollTo(0)
+            castScrollState.scrollTo(0)
+        }
+        val contentMaxHeight = (maxHeight - safeTop - 24.dp).coerceAtLeast(0.dp)
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .then(
-                    if (selectedCastPerson != null) {
-                        Modifier.heightIn(max = selectedCastMaxHeight).verticalScroll(selectedCastScrollState)
-                    } else {
-                        Modifier
-                    },
-                )
+                .heightIn(max = contentMaxHeight)
+                .verticalScroll(contentScrollState)
                 .padding(horizontal = safeHorizontalPadding, vertical = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(if (selectedCastPerson != null) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PlayerTitleArtwork(
                 title = title,
@@ -1154,42 +1151,25 @@ private fun CinemaSynopsisOverlay(
                 )
             }
             if (castPeople.isNotEmpty()) {
-                selectedCastPerson?.let { person ->
-                    CinemaCastPersonCard(
-                        person = person,
-                        onDismiss = { selectedCastPerson = null },
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(Res.string.player_cast),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White.copy(alpha = 0.82f),
                     )
-                }
-                Text(
-                    text = stringResource(Res.string.player_cast),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    castPeople.take(12).forEach { person ->
-                        val selected = selectedCastPerson == person
-                        val pillShape = RoundedCornerShape(18.dp)
-                        Text(
-                            text = person.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            modifier = Modifier
-                                .clip(pillShape)
-                                .background(Color.White.copy(alpha = if (selected) 0.3f else 0.14f))
-                                .border(
-                                    width = 1.dp,
-                                    color = if (selected) Color.White.copy(alpha = 0.8f) else Color.Transparent,
-                                    shape = pillShape,
-                                )
-                                .clickable {
-                                    selectedCastPerson = if (selected) null else person
-                                }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                            maxLines = 1,
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(castScrollState),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        castPeople.take(15).forEach { person ->
+                            CinemaCastAvatarChip(
+                                person = person,
+                                glassEnabled = glassEnabled,
+                            )
+                        }
                     }
                 }
             }
@@ -1202,42 +1182,52 @@ private fun CinemaSynopsisOverlay(
 }
 
 @Composable
-private fun CinemaCastPersonCard(
+private fun CinemaCastAvatarChip(
     person: MetaPerson,
-    onDismiss: () -> Unit,
+    glassEnabled: Boolean,
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    var portraitFailed by remember(person) { mutableStateOf(false) }
+    var portraitFailed by remember(person.photo) { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val roleText = person.role?.trim()?.takeIf(String::isNotBlank)
 
     Row(
         modifier = Modifier
-            .wrapContentWidth()
-            .widthIn(min = 220.dp, max = 360.dp)
-            .clip(shape)
-            .ambientLiquidGlass(
-                shape = shape,
-                tint = Color(0xD91A1B20),
-                fallback = Color(0xF21A1B20),
-                blurRadius = 18.dp,
-                refractionHeight = 8.dp,
+            .then(
+                if (glassEnabled) {
+                    Modifier.playerLiquidGlass(
+                        shape = CircleShape,
+                        refractionHeight = 6.dp,
+                        refractionAmount = 8.dp,
+                    )
+                } else {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(Color(0xD91A1B20))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                },
             )
-            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
-            .clickable(onClick = {})
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {},
+            )
+            .padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(36.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.14f)),
+                .background(Color.White.copy(alpha = 0.14f))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = person.name.cinemaCastInitials(),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = Color.White,
+                maxLines = 1,
             )
             val photo = person.photo?.takeIf(String::isNotBlank)
             if (photo != null && !portraitFailed) {
@@ -1250,30 +1240,26 @@ private fun CinemaCastPersonCard(
                 )
             }
         }
-        Column(modifier = Modifier.widthIn(max = 204.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            modifier = Modifier.widthIn(max = 180.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
             Text(
                 text = person.name,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = person.role?.takeIf(String::isNotBlank)
-                    ?: stringResource(Res.string.player_cast),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.76f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(onClick = onDismiss) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = stringResource(Res.string.action_close),
-                tint = Color.White.copy(alpha = 0.86f),
-                modifier = Modifier.size(20.dp),
-            )
+            if (roleText != null) {
+                Text(
+                    text = roleText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -1370,14 +1356,6 @@ internal fun cinemaPlaybackQualityPills(
         else -> null
     }
 
-    val channels = liveInt("audioChannels") ?: mediaInfo.audioChannels
-    val channelBadge = when {
-        channels == 8 || Regex("\\b7[.]1\\b").containsMatchIn(upper) -> "7.1"
-        channels == 6 || Regex("\\b5[.]1\\b").containsMatchIn(upper) -> "5.1"
-        channels == 2 || Regex("\\b2[.]0\\b").containsMatchIn(upper) -> "2.0"
-        else -> null
-    }
-
     val source = when {
         Regex("\\bREMUX\\b").containsMatchIn(upper) -> "REMUX"
         Regex("\\bBLU[ ._-]?RAY\\b").containsMatchIn(upper) -> "BLURAY"
@@ -1387,7 +1365,20 @@ internal fun cinemaPlaybackQualityPills(
         else -> null
     }
 
-    return listOfNotNull(resolution, dynamicRange, audioCodec, channelBadge, source).take(5)
+    val videoCodecText = listOfNotNull(
+        mediaInfo.videoCodec?.takeIf { it.isNotBlank() },
+        liveValue("videoCodec").takeIf { it.isNotBlank() },
+        upper,
+    ).joinToString(" ").uppercase()
+    val videoCodec = when {
+        Regex("\\bAV1\\b").containsMatchIn(videoCodecText) -> "AV1"
+        Regex("\\b(HEVC|H\\.?265|X265)\\b").containsMatchIn(videoCodecText) -> "HEVC"
+        Regex("\\bVP9\\b").containsMatchIn(videoCodecText) -> "VP9"
+        Regex("\\b(AVC|H\\.?264|X264)\\b").containsMatchIn(videoCodecText) -> "AVC"
+        else -> null
+    }
+
+    return listOfNotNull(resolution, dynamicRange, audioCodec, source, videoCodec).take(5)
 }
 
 private fun String.isMeaningfulDolbyVisionProfile(): Boolean =

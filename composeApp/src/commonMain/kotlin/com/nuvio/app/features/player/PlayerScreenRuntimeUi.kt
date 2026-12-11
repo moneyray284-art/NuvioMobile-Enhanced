@@ -693,10 +693,17 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             playbackInfoJson = playbackSnapshot.mediaInfoJson,
         )
     }
-    val cinemaFusionPlayerBadges = remember(playerBadges, cinemaQualityPills) {
-        filterCinemaFusionBadges(
-            badges = playerBadges,
-            liveDolbyVision = cinemaQualityPills.any { it.equals("Dolby Vision", ignoreCase = true) },
+    val cinemaResolvedBadges = remember(
+        playerSettingsUiState.cinemaBadgeMode,
+        playerSettingsUiState.cinemaBadgeLimit,
+        playerBadges,
+        cinemaQualityPills,
+    ) {
+        resolveCinemaBadges(
+            mode = playerSettingsUiState.cinemaBadgeMode,
+            limit = playerSettingsUiState.cinemaBadgeLimit,
+            playerBadges = playerBadges,
+            qualityPills = cinemaQualityPills,
         )
     }
     // Live TV channel artwork is not a title logo; retain the program title text instead.
@@ -780,7 +787,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             cinemaDetailsLine = cinemaDetailsLine,
             cinemaCastPeople = cinemaCastPeople,
             cinemaMetadataKey = cinemaMetadataKey,
-            cinemaQualityPills = if (cinemaFusionPlayerBadges.isNotEmpty()) emptyList() else cinemaQualityPills,
+            cinemaQualityPills = cinemaResolvedBadges.qualityPills,
             cinemaInfoOverlayVisible = showCinemaInfoOverlay,
             onCinemaInfoOverlayOpen = {
                 showCinemaInfoOverlay = true
@@ -802,7 +809,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             onRuntimeClick = { showRemainingTime = !showRemainingTime },
             releaseInfo = metaUiState.meta?.takeIf { it.matchesPlaybackMetadata(parentMetaType, parentMetaId) }?.releaseInfo,
             badges = if (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA) {
-                cinemaFusionPlayerBadges
+                cinemaResolvedBadges.badges
             } else {
                 playerBadges
             },

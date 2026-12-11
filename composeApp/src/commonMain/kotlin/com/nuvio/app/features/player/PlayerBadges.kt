@@ -53,8 +53,8 @@ private enum class CinemaFusionBadgeCategory {
     RESOLUTION,
     DYNAMIC_RANGE,
     AUDIO_CODEC,
-    CHANNELS,
     SOURCE,
+    VIDEO_CODEC,
 }
 
 private data class RankedCinemaFusionBadge(
@@ -63,11 +63,55 @@ private data class RankedCinemaFusionBadge(
     val badge: StreamBadge,
 )
 
+internal data class CinemaResolvedBadges(
+    val qualityPills: List<String>,
+    val badges: List<StreamBadge>,
+)
+
+internal fun resolveCinemaBadges(
+    mode: CinemaBadgeMode,
+    limit: CinemaBadgeLimit,
+    playerBadges: List<StreamBadge>,
+    qualityPills: List<String>,
+): CinemaResolvedBadges {
+    val liveDolbyVision = qualityPills.any { it.equals("Dolby Vision", ignoreCase = true) }
+    val maxCount = limit.maxCount
+    val limitedTextPills = if (maxCount != null) qualityPills.take(maxCount) else qualityPills
+    val resolvedFusionBadges = if (maxCount == null) {
+        playerBadges
+    } else {
+        filterCinemaFusionBadges(playerBadges, liveDolbyVision, maxBadges = maxCount)
+    }
+    return when (mode) {
+        CinemaBadgeMode.AUTO -> {
+            if (resolvedFusionBadges.isNotEmpty()) {
+                CinemaResolvedBadges(qualityPills = emptyList(), badges = resolvedFusionBadges)
+            } else {
+                CinemaResolvedBadges(qualityPills = limitedTextPills, badges = emptyList())
+            }
+        }
+        CinemaBadgeMode.TEXT_PILLS -> CinemaResolvedBadges(
+            qualityPills = limitedTextPills,
+            badges = emptyList(),
+        )
+        CinemaBadgeMode.FUSION -> CinemaResolvedBadges(
+            qualityPills = emptyList(),
+            badges = resolvedFusionBadges,
+        )
+        CinemaBadgeMode.OFF -> CinemaResolvedBadges(
+            qualityPills = emptyList(),
+            badges = emptyList(),
+        )
+    }
+}
+
 /** Cinema-only badge selection; Modern continues to render the full configured Fusion match list. */
 internal fun filterCinemaFusionBadges(
     badges: List<StreamBadge>,
     liveDolbyVision: Boolean,
+    maxBadges: Int = 5,
 ): List<StreamBadge> {
+    if (maxBadges <= 0) return emptyList()
     val selected = linkedMapOf<CinemaFusionBadgeCategory, RankedCinemaFusionBadge>()
     badges.forEach { badge ->
         val ranked = badge.rankForCinemaFusion()
@@ -92,7 +136,7 @@ internal fun filterCinemaFusionBadges(
         }
     }
 
-    return CinemaFusionBadgeCategory.entries.mapNotNull { selected[it]?.badge }.take(5)
+    return CinemaFusionBadgeCategory.entries.mapNotNull { selected[it]?.badge }.take(maxBadges)
 }
 
 private fun StreamBadge.rankForCinemaFusion(): RankedCinemaFusionBadge? {
@@ -121,15 +165,16 @@ private fun StreamBadge.rankForCinemaFusion(): RankedCinemaFusionBadge? {
         matches("\\bDD\\b|\\bAC-?3\\b|DOLBY DIGITAL") -> CinemaFusionBadgeCategory.AUDIO_CODEC to 2
         matches("\\bAAC\\b") -> CinemaFusionBadgeCategory.AUDIO_CODEC to 1
 
-        matches("\\b7[ .]1\\b") -> CinemaFusionBadgeCategory.CHANNELS to 3
-        matches("\\b5[ .]1\\b") -> CinemaFusionBadgeCategory.CHANNELS to 2
-        matches("\\b2[ .]0\\b") -> CinemaFusionBadgeCategory.CHANNELS to 1
-
         matches("\\bREMUX\\b") -> CinemaFusionBadgeCategory.SOURCE to 5
         matches("\\bBLU[ ._-]*RAY\\b|\\bBLURAY\\b") -> CinemaFusionBadgeCategory.SOURCE to 4
         matches("\\bWEB[ ._-]*DL\\b") -> CinemaFusionBadgeCategory.SOURCE to 3
         matches("\\bWEB[ ._-]*RIP\\b") -> CinemaFusionBadgeCategory.SOURCE to 2
         matches("\\bHDTV\\b") -> CinemaFusionBadgeCategory.SOURCE to 1
+
+        matches("\\bAV1\\b") -> CinemaFusionBadgeCategory.VIDEO_CODEC to 4
+        matches("\\b(HEVC|H\\.?265|X265)\\b") -> CinemaFusionBadgeCategory.VIDEO_CODEC to 3
+        matches("\\bVP9\\b") -> CinemaFusionBadgeCategory.VIDEO_CODEC to 2
+        matches("\\b(AVC|H\\.?264|X264)\\b") -> CinemaFusionBadgeCategory.VIDEO_CODEC to 1
         else -> return null
     }
     return RankedCinemaFusionBadge(category, priority, this)

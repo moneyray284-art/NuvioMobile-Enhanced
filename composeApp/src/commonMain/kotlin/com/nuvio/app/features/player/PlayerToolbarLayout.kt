@@ -11,6 +11,35 @@ enum class PlayerLayoutMode(val storageId: String) {
     }
 }
 
+enum class CinemaBadgeMode(val storageId: String) {
+    AUTO("auto"),
+    TEXT_PILLS("text_pills"),
+    FUSION("fusion"),
+    OFF("off");
+
+    companion object {
+        fun fromStorageId(value: String?): CinemaBadgeMode {
+            val normalized = value?.trim()?.lowercase() ?: return AUTO
+            if (normalized == "fusion_compact" || normalized == "fusion_all") return FUSION
+            return entries.firstOrNull { it.storageId == normalized } ?: AUTO
+        }
+    }
+}
+
+enum class CinemaBadgeLimit(val storageId: String, val maxCount: Int?) {
+    ONE("1", 1),
+    TWO("2", 2),
+    THREE("3", 3),
+    FOUR("4", 4),
+    FIVE("5", 5),
+    ALL("all", null);
+
+    companion object {
+        fun fromStorageId(value: String?): CinemaBadgeLimit =
+            entries.firstOrNull { it.storageId.equals(value?.trim(), ignoreCase = true) } ?: FOUR
+    }
+}
+
 enum class PlayerToolbarButton(val storageId: String) {
     NEXT_EPISODE("next_episode"),
     SPEED("speed"),

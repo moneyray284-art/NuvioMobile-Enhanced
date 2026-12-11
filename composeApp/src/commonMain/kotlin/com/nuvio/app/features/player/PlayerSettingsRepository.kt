@@ -36,6 +36,8 @@ fun snapToAllowedTimeout(value: Int): Int {
 
 data class PlayerSettingsUiState(
     val playerLayoutMode: PlayerLayoutMode = PlayerLayoutMode.MODERN,
+    val cinemaBadgeMode: CinemaBadgeMode = CinemaBadgeMode.AUTO,
+    val cinemaBadgeLimit: CinemaBadgeLimit = CinemaBadgeLimit.FOUR,
     val showPlayerTitleLogo: Boolean = false,
     val showLoadingOverlay: Boolean = true,
     val showPlayerLoadingStatus: Boolean = true,
@@ -183,6 +185,8 @@ object PlayerSettingsRepository {
 
     private var hasLoaded = false
     private var playerLayoutMode = PlayerLayoutMode.MODERN
+    private var cinemaBadgeMode = CinemaBadgeMode.AUTO
+    private var cinemaBadgeLimit = CinemaBadgeLimit.FOUR
     private var showPlayerTitleLogo = false
     private var showLoadingOverlay = true
     private var showPlayerLoadingStatus = true
@@ -315,6 +319,8 @@ object PlayerSettingsRepository {
     fun clearLocalState() {
         hasLoaded = false
         playerLayoutMode = PlayerLayoutMode.MODERN
+        cinemaBadgeMode = CinemaBadgeMode.AUTO
+        cinemaBadgeLimit = CinemaBadgeLimit.FOUR
         showPlayerTitleLogo = false
         showLoadingOverlay = true
         showPlayerLoadingStatus = true
@@ -448,6 +454,8 @@ object PlayerSettingsRepository {
                 if (legacyChoice != null) PlayerSettingsStorage.savePlayerLayoutMode(migrated.storageId)
             }
         }
+        cinemaBadgeMode = CinemaBadgeMode.fromStorageId(PlayerSettingsStorage.loadCinemaBadgeMode())
+        cinemaBadgeLimit = CinemaBadgeLimit.fromStorageId(PlayerSettingsStorage.loadCinemaBadgeLimit())
         showPlayerTitleLogo = PlayerSettingsStorage.loadShowPlayerTitleLogo() ?: false
         showLoadingOverlay = PlayerSettingsStorage.loadShowLoadingOverlay() ?: true
         showPlayerLoadingStatus = PlayerSettingsStorage.loadShowPlayerLoadingStatus() ?: true
@@ -671,6 +679,22 @@ object PlayerSettingsRepository {
         playerLayoutMode = mode
         publish()
         PlayerSettingsStorage.savePlayerLayoutMode(mode.storageId)
+    }
+
+    fun setCinemaBadgeMode(mode: CinemaBadgeMode) {
+        ensureLoaded()
+        if (cinemaBadgeMode == mode) return
+        cinemaBadgeMode = mode
+        publish()
+        PlayerSettingsStorage.saveCinemaBadgeMode(mode.storageId)
+    }
+
+    fun setCinemaBadgeLimit(limit: CinemaBadgeLimit) {
+        ensureLoaded()
+        if (cinemaBadgeLimit == limit) return
+        cinemaBadgeLimit = limit
+        publish()
+        PlayerSettingsStorage.saveCinemaBadgeLimit(limit.storageId)
     }
 
     fun setShowPlayerTitleLogo(enabled: Boolean) {
@@ -1726,6 +1750,8 @@ object PlayerSettingsRepository {
     private fun publish() {
         _uiState.value = PlayerSettingsUiState(
             playerLayoutMode = playerLayoutMode,
+            cinemaBadgeMode = cinemaBadgeMode,
+            cinemaBadgeLimit = cinemaBadgeLimit,
             showPlayerTitleLogo = showPlayerTitleLogo,
             showLoadingOverlay = showLoadingOverlay,
             showPlayerLoadingStatus = showPlayerLoadingStatus,

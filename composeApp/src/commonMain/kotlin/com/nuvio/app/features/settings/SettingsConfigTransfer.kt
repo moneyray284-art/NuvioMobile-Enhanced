@@ -61,6 +61,8 @@ import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.p2p.P2pSettingsStorage
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.PlayerSettingsStorage
+import com.nuvio.app.features.player.CinemaBadgeLimit
+import com.nuvio.app.features.player.CinemaBadgeMode
 import com.nuvio.app.features.player.PlayerLayoutMode
 import com.nuvio.app.features.player.SubtitleDevicePreferencesRepository
 import com.nuvio.app.features.player.SubtitleStyleState
@@ -735,6 +737,12 @@ internal object SettingsConfigTransfer {
         } ?: PlayerSettingsStorage.loadUseLegacyPlayerLayout()?.let {
             put("use_legacy_player_layout", encodeSyncBoolean(it))
         }
+        PlayerSettingsStorage.loadCinemaBadgeMode()?.let { mode ->
+            put("cinema_badge_mode", encodeSyncString(CinemaBadgeMode.fromStorageId(mode).storageId))
+        }
+        PlayerSettingsStorage.loadCinemaBadgeLimit()?.let { limit ->
+            put("cinema_badge_limit", encodeSyncString(CinemaBadgeLimit.fromStorageId(limit).storageId))
+        }
         PlayerSettingsStorage.loadShowLoadingOverlay()?.let { put("show_loading_overlay", encodeSyncBoolean(it)) }
         PlayerSettingsStorage.loadShowPlayerLoadingStatus()?.let { put("show_player_loading_status", encodeSyncBoolean(it)) }
         PlayerSettingsStorage.loadPauseOverlayEnabled()?.let { put("pause_overlay_enabled", encodeSyncBoolean(it)) }
@@ -877,6 +885,12 @@ internal object SettingsConfigTransfer {
                 if (legacy) PlayerLayoutMode.LEGACY else PlayerLayoutMode.MODERN
             }
         importedPlayerLayoutMode?.let { PlayerSettingsStorage.savePlayerLayoutMode(it.storageId) }
+        payload.decodeSyncString("cinema_badge_mode")
+            ?.let(CinemaBadgeMode::fromStorageId)
+            ?.let { PlayerSettingsStorage.saveCinemaBadgeMode(it.storageId) }
+        payload.decodeSyncString("cinema_badge_limit")
+            ?.let(CinemaBadgeLimit::fromStorageId)
+            ?.let { PlayerSettingsStorage.saveCinemaBadgeLimit(it.storageId) }
         payload.decodeSyncBoolean("show_loading_overlay")?.let { PlayerSettingsStorage.saveShowLoadingOverlay(it) }
         payload.decodeSyncBoolean("show_player_loading_status")?.let { PlayerSettingsStorage.saveShowPlayerLoadingStatus(it) }
         payload.decodeSyncBoolean("pause_overlay_enabled")?.let { PlayerSettingsStorage.savePauseOverlayEnabled(it) }

@@ -9,6 +9,10 @@ internal expect object PlayerSettingsStorage {
     fun savePlaybackBrightness(level: Float)
     fun loadPlayerLayoutMode(): String?
     fun savePlayerLayoutMode(mode: String)
+    fun loadCinemaBadgeMode(): String?
+    fun saveCinemaBadgeMode(mode: String)
+    fun loadCinemaBadgeLimit(): String?
+    fun saveCinemaBadgeLimit(limit: String)
     /** Read only for migration from profiles created before player layout modes existed. */
     fun loadUseLegacyPlayerLayout(): Boolean?
     fun loadShowPlayerTitleLogo(): Boolean?
