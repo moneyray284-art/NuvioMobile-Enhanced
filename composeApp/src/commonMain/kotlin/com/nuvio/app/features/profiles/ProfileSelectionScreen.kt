@@ -1,14 +1,21 @@
 package com.nuvio.app.features.profiles
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,16 +31,17 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
@@ -56,9 +64,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -66,18 +76,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.core.ui.LocalVerticalBarPadding
 import com.nuvio.app.core.ui.NuvioAsyncImage
 import com.nuvio.app.core.ui.NuvioBackButton
 import com.nuvio.app.core.ui.NuvioToastHost
-import com.nuvio.app.core.ui.LocalVerticalBarPadding
-import com.nuvio.app.isIos
-import com.nuvio.app.isReducedMotionEnabled
-import com.nuvio.app.features.membership.CosmeticEntitlement
 import com.nuvio.app.features.settings.AppBrandWordmark
 import com.nuvio.app.features.settings.SupporterBadgeIfPresent
+import com.nuvio.app.isIos
+import com.nuvio.app.isReducedMotionEnabled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -85,6 +95,10 @@ import kotlinx.coroutines.launch
 import kotlin.random.Random
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+
+private val RailSlotSize = 46.dp
+private val RailSlotSpacing = 8.dp
+private val RailPadding = 8.dp
 
 @Composable
 fun ProfileSelectionScreen(
@@ -100,40 +114,69 @@ fun ProfileSelectionScreen(
     modifier: Modifier = Modifier,
 ) {
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
+    val avatars by AvatarRepository.avatars.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val greetings = remember {
-        listOf(
-            "Welcome back",
-            "Good to see you",
-            "Hey there",
-            "Back again",
-            "Glad you're here",
-            "Hello again",
-            "Ready to jump in?",
-            "Nice to see you",
-        )
+    val hapticFeedback = LocalHapticFeedback.current
+
+    val greetings = remember(reloginKey) {
+        profileSelectionGreetingsForHour(currentLocalHour())
     }
-    var greetingIndex by remember { mutableStateOf(Random.nextInt(greetings.size)) }
-    val greetingText = greetings[greetingIndex]
-    // Paired with the tapped avatar's on-screen center at the moment of the tap, so once the PIN
-    // is verified the caller can still glide the transition emblem out from that exact spot.
+    var greetingIndex by remember(reloginKey, greetings) {
+        mutableIntStateOf(Random.nextInt(greetings.size))
+    }
+    val greetingText = greetings[greetingIndex.coerceIn(0, greetings.lastIndex)]
+
+    val profiles = profileState.profiles
+    val initialFocusedProfileIndex = remember(profiles, activeProfileIndex, profileState.activeProfile?.profileIndex) {
+        val preferred = activeProfileIndex ?: profileState.activeProfile?.profileIndex
+        val match = preferred?.let { idx -> profiles.indexOfFirst { it.profileIndex == idx } } ?: -1
+        if (match >= 0) match else 0
+    }
+    var focusedIndex by remember { mutableIntStateOf(initialFocusedProfileIndex) }
+    var hasInitializedFocus by remember { mutableStateOf(false) }
+
+    LaunchedEffect(profiles, activeProfileIndex, profileState.activeProfile?.profileIndex) {
+        if (profiles.isEmpty()) {
+            focusedIndex = 0
+            return@LaunchedEffect
+        }
+        if (!hasInitializedFocus) {
+            focusedIndex = initialFocusedProfileIndex.coerceIn(0, profiles.lastIndex)
+            hasInitializedFocus = true
+        } else if (focusedIndex !in profiles.indices) {
+            focusedIndex = focusedIndex.coerceIn(0, profiles.lastIndex)
+        }
+    }
+
+    val focusedProfile = profiles.getOrNull(focusedIndex)
+        ?: profileState.activeProfile
+        ?: profiles.firstOrNull()
+
+    // Paired with the focused hero avatar's on-screen center at the moment of launch, so once the
+    // PIN is verified the caller can still glide the transition emblem out from that exact spot.
     var pendingPinSelection by remember { mutableStateOf<Pair<NuvioProfile, Offset>?>(null) }
-    var isEditMode by remember { mutableStateOf(false) }
     var biometricAuthenticating by remember { mutableStateOf(false) }
+    var launchPending by remember { mutableStateOf(false) }
+    var heroAvatarCenterInWindow by remember { mutableStateOf(Offset.Zero) }
 
     val titleAlpha = remember { Animatable(0f) }
     val titleOffset = remember { Animatable(20f) }
-    val manageAlpha = remember { Animatable(0f) }
-    // Drives the fade-out of everything below the header once a profile is tapped (Netflix-style
-    // transition into AppLoadingContent). A plain Animatable rather than AnimatedVisibility's
-    // built-in enter/exit so the supporter badge next to the wordmark — rendered as a sibling, not
-    // a descendant, of whatever this is applied to — can sit outside it and stay fully visible.
+    val chromeAlpha = remember { Animatable(0f) }
+    // Drives the fade-out of everything below the centered wordmark once a profile is launched
+    // (tap-to-center transition into AppLoadingContent).
     val contentFadeAlpha = remember { Animatable(1f) }
-    val onProfileClick: (NuvioProfile, Offset) -> Unit = onProfileClick@{ profile, tapCenter ->
-        if (!interactionEnabled || biometricAuthenticating) return@onProfileClick
+
+    val performProfileHaptic: () -> Unit = {
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (isIos) {
+            ProfileHoverHapticFeedback.perform()
+        }
+    }
+
+    val onProfileLaunch: (NuvioProfile, Offset) -> Unit = onProfileLaunch@{ profile, tapCenter ->
+        if (!interactionEnabled || biometricAuthenticating || launchPending) return@onProfileLaunch
 
         if (
-            !isEditMode &&
             profile.profileIndex != activeProfileIndex &&
             profile.profileIndex == 1 &&
             profile.pinEnabled
@@ -146,7 +189,6 @@ fun ProfileSelectionScreen(
                     biometricAuthenticating = false
                     throw e
                 } catch (_: Exception) {
-                    // A platform failure is not authentication. Follow the existing PIN fallback.
                     ProfileBiometricResult.Failed
                 }
                 when (result) {
@@ -154,22 +196,10 @@ fun ProfileSelectionScreen(
                         biometricAuthenticating = false
                         onProfileSelected(profile, tapCenter)
                     }
-                    ProfileBiometricResult.FallbackRequested -> {
-                        biometricAuthenticating = false
-                        pendingPinSelection = profile to tapCenter
-                    }
+                    ProfileBiometricResult.FallbackRequested,
                     ProfileBiometricResult.Invalidated,
-                    -> {
-                        biometricAuthenticating = false
-                        pendingPinSelection = profile to tapCenter
-                    }
                     ProfileBiometricResult.Unavailable,
                     ProfileBiometricResult.NotConfigured,
-                    -> {
-                        biometricAuthenticating = false
-                        pendingPinSelection = profile to tapCenter
-                    }
-
                     ProfileBiometricResult.Failed,
                     -> {
                         biometricAuthenticating = false
@@ -181,15 +211,38 @@ fun ProfileSelectionScreen(
                 }
             }
         } else {
-            routeProfileSelection(
-                profile = profile,
-                isEditMode = isEditMode,
-                activeProfileIndex = activeProfileIndex,
-                onEditProfile = onEditProfile,
-                onActiveProfileSelected = { scope.launch { showAlreadyActiveProfileToast(it) } },
-                onPinRequired = { pendingPinSelection = it to tapCenter },
-                onProfileSelected = { onProfileSelected(it, tapCenter) },
-            )
+            launchPending = true
+            performProfileHaptic()
+            scope.launch {
+                delay(120)
+                routeProfileSelection(
+                    profile = profile,
+                    isEditMode = false,
+                    activeProfileIndex = activeProfileIndex,
+                    onEditProfile = onEditProfile,
+                    onActiveProfileSelected = { scope.launch { showAlreadyActiveProfileToast(it) } },
+                    onPinRequired = { pendingPinSelection = it to tapCenter },
+                    onProfileSelected = { onProfileSelected(it, tapCenter) },
+                )
+                launchPending = false
+            }
+        }
+    }
+
+    val focusProfileAt: (Int) -> Unit = { targetIndex ->
+        if (interactionEnabled && targetIndex in profiles.indices && targetIndex != focusedIndex) {
+            focusedIndex = targetIndex
+            performProfileHaptic()
+        }
+    }
+
+    val onRailItemTap: (Int) -> Unit = { index ->
+        if (interactionEnabled && index in profiles.indices) {
+            if (index == focusedIndex) {
+                onProfileLaunch(profiles[index], heroAvatarCenterInWindow)
+            } else {
+                focusProfileAt(index)
+            }
         }
     }
 
@@ -197,19 +250,22 @@ fun ProfileSelectionScreen(
         AvatarRepository.refreshAvatars()
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reloginKey, greetings) {
         val previousIndex = ProfileStorage.loadLastSelectionGreetingIndex()
-        if (previousIndex == greetingIndex) {
-            greetingIndex = (greetingIndex + Random.nextInt(1, greetings.size)) % greetings.size
-        }
-        ProfileStorage.saveLastSelectionGreetingIndex(greetingIndex)
+        val picked = pickNextGreetingIndex(
+            poolSize = greetings.size,
+            previousIndex = previousIndex,
+            initialIndex = greetingIndex,
+        )
+        greetingIndex = picked
+        ProfileStorage.saveLastSelectionGreetingIndex(picked)
     }
 
     LaunchedEffect(Unit) {
         launch { titleAlpha.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
         launch { titleOffset.animateTo(0f, tween(600, easing = FastOutSlowInEasing)) }
-        delay(300)
-        manageAlpha.animateTo(1f, tween(500))
+        delay(220)
+        chromeAlpha.animateTo(1f, tween(450))
     }
 
     LaunchedEffect(contentVisible) {
@@ -217,50 +273,50 @@ fun ProfileSelectionScreen(
     }
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val backgroundProfile = profileState.activeProfile ?: profileState.profiles.firstOrNull()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
     ) {
         val isTabletLayout = maxWidth >= 768.dp
+
         ProfileBackgroundBackdrop(
-            profile = backgroundProfile,
+            profile = focusedProfile,
             modifier = Modifier.fillMaxSize(),
         )
 
-        run {
-            Column(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    top = statusBarTop + 12.dp,
+                    bottom = navBarBottom + 16.dp,
+                    start = 24.dp,
+                    end = 24.dp,
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Top bar: back button sits in outer TopStart overlay; wordmark stays centered and
+            // outside `contentFadeAlpha` so it remains visible during the tap->center launch.
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = statusBarTop)
-                    .then(
-                        if (isTabletLayout) {
-                            Modifier
-                        } else {
-                            Modifier.verticalScroll(rememberScrollState())
-                        },
-                    )
-                    .padding(horizontal = 24.dp),
-                verticalArrangement = if (isTabletLayout) Arrangement.Center else Arrangement.Top,
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .fillMaxWidth()
+                    .height(44.dp),
             ) {
-                Spacer(modifier = Modifier.height(if (isTabletLayout) 0.dp else 60.dp))
-
-                // Not wrapped in `contentFadeAlpha` like the rest of this screen below: the
-                // wordmark and the Supporter badge next to it both stay fully visible through the
-                // tap→center transition, while everything underneath fades away.
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.align(Alignment.Center),
+                ) {
                     AppBrandWordmark(
                         modifier = Modifier
-                            .height(if (isTabletLayout) 42.dp else 34.dp)
+                            .height(if (isTabletLayout) 40.dp else 32.dp)
                             .graphicsLayer {
                                 alpha = titleAlpha.value
                                 translationY = titleOffset.value
                             },
                     )
                     SupporterBadgeIfPresent(
-                        height = if (isTabletLayout) 42.dp else 34.dp,
+                        height = if (isTabletLayout) 40.dp else 32.dp,
                         modifier = Modifier.graphicsLayer {
                             alpha = titleAlpha.value
                             translationY = titleOffset.value
@@ -268,157 +324,168 @@ fun ProfileSelectionScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(if (isTabletLayout) 22.dp else 18.dp))
+                if (focusedProfile != null) {
+                    GlassCircleIconButton(
+                        icon = Icons.Rounded.Edit,
+                        contentDescription = stringResource(Res.string.profile_edit_accessibility),
+                        enabled = interactionEnabled,
+                        onClick = { onEditProfile(focusedProfile) },
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .graphicsLayer { alpha = chromeAlpha.value * contentFadeAlpha.value },
+                    )
+                }
+            }
 
-              Column(
+            Column(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
                     .graphicsLayer { alpha = contentFadeAlpha.value },
                 horizontalAlignment = Alignment.CenterHorizontally,
-              ) {
-                CascadingGreetingText(
-                    greetingText = greetingText,
-                    reloginKey = reloginKey,
-                )
+            ) {
+                val soloPhone = !isTabletLayout && profiles.size <= 1
+                val centerHeader = isTabletLayout || soloPhone
 
-                Text(
-                    text = stringResource(Res.string.profile_who_is_watching),
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
-                )
+                Spacer(modifier = Modifier.height(if (isTabletLayout) 18.dp else 22.dp))
 
-                Spacer(modifier = Modifier.height(if (isTabletLayout) 28.dp else 48.dp))
-
-                val profiles = profileState.profiles
-                val items = profiles.size + if (isEditMode && profiles.size < MAX_PROFILES) 1 else 0
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = if (centerHeader) Alignment.CenterHorizontally else Alignment.Start,
+                ) {
+                    CascadingGreetingText(
+                        greetingText = greetingText,
+                        reloginKey = reloginKey,
+                        horizontalArrangement = if (centerHeader) Arrangement.Center else Arrangement.Start,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(Res.string.profile_who_is_watching),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
+                        textAlign = if (centerHeader) TextAlign.Center else TextAlign.Start,
+                    )
+                }
 
                 if (isTabletLayout) {
+                    // Adaptive tablet layout: centered side-by-side Hero + horizontal glass dock
                     Box(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        ) {
-                            for (currentIndex in 0 until items) {
-                                if (currentIndex < profiles.size) {
-                                    val profile = profiles[currentIndex]
-                                    ProfileAvatarCard(
-                                        profile = profile,
-                                        isEditMode = isEditMode,
-                                        animDelay = currentIndex * 80,
-                                        enabled = interactionEnabled,
-                                        onClick = { tapCenter ->
-                                            onProfileClick(profile, tapCenter)
-                                        },
-                                    )
-                                } else {
-                                    AddProfileCard(
-                                        animDelay = currentIndex * 80,
-                                        enabled = interactionEnabled,
-                                        onClick = onAddProfile,
-                                    )
-                                }
-                            }
+                        if (focusedProfile != null) {
+                            TabletProfileHero(
+                                profile = focusedProfile,
+                                avatars = avatars,
+                                enabled = interactionEnabled,
+                                onAvatarPositioned = { heroAvatarCenterInWindow = it },
+                                onContinue = { onProfileLaunch(focusedProfile, heroAvatarCenterInWindow) },
+                            )
+                        } else if (profiles.isEmpty()) {
+                            EmptyProfilesAddButton(
+                                enabled = interactionEnabled,
+                                onClick = onAddProfile,
+                            )
                         }
+                    }
+
+                    if (profiles.size > 1 || (profiles.isNotEmpty() && profiles.size < MAX_PROFILES)) {
+                        HorizontalProfileGlassDock(
+                            profiles = profiles,
+                            avatars = avatars,
+                            focusedIndex = focusedIndex,
+                            canAddProfile = profiles.size < MAX_PROFILES,
+                            enabled = interactionEnabled,
+                            onProfileTap = onRailItemTap,
+                            onAddProfile = onAddProfile,
+                            modifier = Modifier.graphicsLayer { alpha = chromeAlpha.value },
+                        )
                     }
                 } else {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.fillMaxWidth(),
+                    // Phone layout: Hero stage on left + Liquid Glass Thumb Wheel rail on right edge
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        var index = 0
-                        while (index < items) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                for (col in 0..1) {
-                                    if (index < items) {
-                                        val currentIndex = index
-                                        if (currentIndex < profiles.size) {
-                                            val profile = profiles[currentIndex]
-                                            ProfileAvatarCard(
-                                                profile = profile,
-                                                isEditMode = isEditMode,
-                                                animDelay = currentIndex * 80,
-                                                enabled = interactionEnabled,
-                                                onClick = { tapCenter ->
-                                                    onProfileClick(profile, tapCenter)
-                                                },
-                                            )
-                                        } else {
-                                            AddProfileCard(
-                                                animDelay = currentIndex * 80,
-                                                enabled = interactionEnabled,
-                                                onClick = onAddProfile,
-                                            )
-                                        }
-                                        index++
-                                    } else {
-                                        if (profiles.isNotEmpty()) {
-                                            Spacer(modifier = Modifier.width(150.dp))
-                                        }
-                                    }
-                                }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = if (soloPhone) Alignment.Center else Alignment.CenterStart,
+                        ) {
+                            if (focusedProfile != null) {
+                                PhoneProfileHero(
+                                    profile = focusedProfile,
+                                    avatars = avatars,
+                                    centered = soloPhone,
+                                    enabled = interactionEnabled,
+                                    onAvatarPositioned = { heroAvatarCenterInWindow = it },
+                                    onContinue = { onProfileLaunch(focusedProfile, heroAvatarCenterInWindow) },
+                                )
+                            } else {
+                                EmptyProfilesAddButton(
+                                    enabled = interactionEnabled,
+                                    onClick = onAddProfile,
+                                )
                             }
+                        }
+
+                        if (profiles.size > 1) {
+                            VerticalThumbWheelRail(
+                                profiles = profiles,
+                                avatars = avatars,
+                                focusedIndex = focusedIndex,
+                                canAddProfile = profiles.size < MAX_PROFILES,
+                                enabled = interactionEnabled,
+                                onScrubIndex = focusProfileAt,
+                                onItemTap = onRailItemTap,
+                                onAddProfile = onAddProfile,
+                                modifier = Modifier.graphicsLayer { alpha = chromeAlpha.value },
+                            )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(if (isTabletLayout) 28.dp else 48.dp))
-
-                Box(
+                // Quiet footer: solo-profile Add shortcut + optional Sign in with account
+                Row(
                     modifier = Modifier
-                        .graphicsLayer { alpha = manageAlpha.value }
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            if (isEditMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                            else Color.Transparent,
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = if (isEditMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                            shape = RoundedCornerShape(24.dp),
-                        )
-                        .clickable(enabled = interactionEnabled) { isEditMode = !isEditMode }
-                        .padding(horizontal = 24.dp, vertical = 10.dp),
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .graphicsLayer { alpha = chromeAlpha.value },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = if (isEditMode) {
-                            stringResource(Res.string.action_done)
-                        } else {
-                            stringResource(Res.string.profile_manage_profiles)
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (isEditMode) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                    if (!isTabletLayout && profiles.size == 1 && profiles.size < MAX_PROFILES) {
+                        Text(
+                            text = "+ ${stringResource(Res.string.compose_profile_add_profile)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable(enabled = interactionEnabled, onClick = onAddProfile)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
 
-                if (onSignInWithAccount != null) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = stringResource(Res.string.settings_account_sign_in_with_account),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .graphicsLayer { alpha = manageAlpha.value }
-                            .clip(RoundedCornerShape(24.dp))
-                            .clickable(enabled = interactionEnabled, onClick = onSignInWithAccount)
-                            .padding(horizontal = 24.dp, vertical = 10.dp),
-                    )
+                    if (onSignInWithAccount != null) {
+                        Text(
+                            text = stringResource(Res.string.settings_account_sign_in_with_account),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable(enabled = interactionEnabled, onClick = onSignInWithAccount)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
                 }
-
-                Spacer(modifier = Modifier.height(if (isTabletLayout) 0.dp else 32.dp))
-              }
             }
         }
 
@@ -450,11 +517,661 @@ fun ProfileSelectionScreen(
     }
 }
 
+@Composable
+private fun PhoneProfileHero(
+    profile: NuvioProfile,
+    avatars: List<AvatarCatalogItem>,
+    centered: Boolean,
+    enabled: Boolean,
+    onAvatarPositioned: (Offset) -> Unit,
+    onContinue: () -> Unit,
+) {
+    val reducedMotion = isReducedMotionEnabled()
+    AnimatedContent(
+        targetState = profile,
+        transitionSpec = {
+            if (reducedMotion) {
+                fadeIn(tween(120)) togetherWith fadeOut(tween(100))
+            } else {
+                (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 16 })
+                    .togetherWith(fadeOut(tween(140)))
+            }
+        },
+        label = "phone_profile_hero",
+    ) { currentProfile ->
+        val displayName = currentProfile.name.ifBlank {
+            stringResource(Res.string.profile_label_number, currentProfile.profileIndex)
+        }
+        Column(
+            horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            ProfileHeroAvatar(
+                profile = currentProfile,
+                avatars = avatars,
+                size = if (centered) 114.dp else 98.dp,
+                enabled = enabled,
+                onAvatarPositioned = onAvatarPositioned,
+                onClick = onContinue,
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = displayName,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+            )
+
+            if (currentProfile.pinEnabled || currentProfile.profileIndex == 1) {
+                Spacer(modifier = Modifier.height(8.dp))
+                ProfileStatusChip(profile = currentProfile)
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            ContinueGlassPill(
+                label = stringResource(Res.string.action_continue),
+                enabled = enabled,
+                onClick = onContinue,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TabletProfileHero(
+    profile: NuvioProfile,
+    avatars: List<AvatarCatalogItem>,
+    enabled: Boolean,
+    onAvatarPositioned: (Offset) -> Unit,
+    onContinue: () -> Unit,
+) {
+    val reducedMotion = isReducedMotionEnabled()
+    AnimatedContent(
+        targetState = profile,
+        transitionSpec = {
+            if (reducedMotion) {
+                fadeIn(tween(120)) togetherWith fadeOut(tween(100))
+            } else {
+                (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 16 })
+                    .togetherWith(fadeOut(tween(140)))
+            }
+        },
+        label = "tablet_profile_hero",
+    ) { currentProfile ->
+        val displayName = currentProfile.name.ifBlank {
+            stringResource(Res.string.profile_label_number, currentProfile.profileIndex)
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(32.dp),
+        ) {
+            ProfileHeroAvatar(
+                profile = currentProfile,
+                avatars = avatars,
+                size = 118.dp,
+                enabled = enabled,
+                onAvatarPositioned = onAvatarPositioned,
+                onClick = onContinue,
+            )
+
+            Column(
+                horizontalAlignment = Alignment.Start,
+                modifier = Modifier.widthIn(max = 300.dp),
+            ) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                if (currentProfile.pinEnabled || currentProfile.profileIndex == 1) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ProfileStatusChip(profile = currentProfile)
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                ContinueGlassPill(
+                    label = stringResource(Res.string.action_continue),
+                    enabled = enabled,
+                    onClick = onContinue,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileHeroAvatar(
+    profile: NuvioProfile,
+    avatars: List<AvatarCatalogItem>,
+    size: Dp,
+    enabled: Boolean,
+    onAvatarPositioned: (Offset) -> Unit,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.93f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "hero_avatar_press_scale",
+    )
+
+    Box(
+        modifier = Modifier
+            .size(size + 8.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(CircleShape)
+            .border(1.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClickLabel = stringResource(Res.string.profile_select_accessibility),
+                onClick = onClick,
+            )
+            .semantics { role = Role.Button }
+            .onGloballyPositioned { coordinates ->
+                onAvatarPositioned(
+                    coordinates.positionInWindow() + Offset(
+                        coordinates.size.width / 2f,
+                        coordinates.size.height / 2f,
+                    ),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        ProfileAvatarCircle(
+            profile = profile,
+            avatars = avatars,
+            size = size,
+            initialFontSize = (size.value * 0.36f).sp,
+        )
+
+        if (profile.pinEnabled) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(4.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF0B0D14))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = stringResource(Res.string.profile_locked_accessibility),
+                    tint = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerticalThumbWheelRail(
+    profiles: List<NuvioProfile>,
+    avatars: List<AvatarCatalogItem>,
+    focusedIndex: Int,
+    canAddProfile: Boolean,
+    enabled: Boolean,
+    onScrubIndex: (Int) -> Unit,
+    onItemTap: (Int) -> Unit,
+    onAddProfile: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val slotPitchPx = with(density) { (RailSlotSize + RailSlotSpacing).toPx() }
+    val topPaddingPx = with(density) { RailPadding.toPx() }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color(0xFF12141C).copy(alpha = 0.58f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+            .pointerInput(profiles.size, enabled) {
+                if (!enabled || profiles.size <= 1) return@pointerInput
+                detectVerticalDragGestures { change, _ ->
+                    change.consume()
+                    val relativeY = (change.position.y - topPaddingPx).coerceAtLeast(0f)
+                    val idx = (relativeY / slotPitchPx).toInt().coerceIn(0, profiles.lastIndex)
+                    onScrubIndex(idx)
+                }
+            }
+            .padding(RailPadding),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(RailSlotSpacing),
+        ) {
+            profiles.forEachIndexed { index, profile ->
+                val isFocused = index == focusedIndex
+                val slotScale by animateFloatAsState(
+                    targetValue = if (isFocused) 1f else 0.92f,
+                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                    label = "rail_slot_scale",
+                )
+                val slotAlpha by animateFloatAsState(
+                    targetValue = if (isFocused) 1f else 0.72f,
+                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                    label = "rail_slot_alpha",
+                )
+                Box(
+                    modifier = Modifier
+                        .size(RailSlotSize)
+                        .clip(CircleShape)
+                        .clickable(
+                            enabled = enabled,
+                            onClickLabel = stringResource(Res.string.profile_select_accessibility),
+                            onClick = { onItemTap(index) },
+                        )
+                        .graphicsLayer {
+                            scaleX = slotScale
+                            scaleY = slotScale
+                            alpha = slotAlpha
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AnimatedContent(
+                        targetState = isFocused,
+                        transitionSpec = {
+                            fadeIn(tween(180, easing = FastOutSlowInEasing))
+                                .togetherWith(fadeOut(tween(140)))
+                        },
+                        label = "rail_slot_content",
+                    ) { active ->
+                        if (active) {
+                            RailActiveColorDot(profile = profile)
+                        } else {
+                            ProfileAvatarCircle(
+                                profile = profile,
+                                avatars = avatars,
+                                size = 38.dp,
+                                initialFontSize = 14.sp,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (canAddProfile) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .clickable(
+                            enabled = enabled,
+                            onClickLabel = stringResource(Res.string.compose_profile_add_profile),
+                            onClick = onAddProfile,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = stringResource(Res.string.compose_profile_add_profile),
+                        tint = Color.White.copy(alpha = 0.82f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HorizontalProfileGlassDock(
+    profiles: List<NuvioProfile>,
+    avatars: List<AvatarCatalogItem>,
+    focusedIndex: Int,
+    canAddProfile: Boolean,
+    enabled: Boolean,
+    onProfileTap: (Int) -> Unit,
+    onAddProfile: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color(0xFF12141C).copy(alpha = 0.58f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        profiles.forEachIndexed { index, profile ->
+            val isFocused = index == focusedIndex
+            val slotScale by animateFloatAsState(
+                targetValue = if (isFocused) 1f else 0.92f,
+                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                label = "dock_slot_scale",
+            )
+            val slotAlpha by animateFloatAsState(
+                targetValue = if (isFocused) 1f else 0.72f,
+                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                label = "dock_slot_alpha",
+            )
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .graphicsLayer {
+                        scaleX = slotScale
+                        scaleY = slotScale
+                        alpha = slotAlpha
+                    }
+                    .clip(CircleShape)
+                    .clickable(
+                        enabled = enabled,
+                        onClickLabel = stringResource(Res.string.profile_select_accessibility),
+                        onClick = { onProfileTap(index) },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                AnimatedContent(
+                    targetState = isFocused,
+                    transitionSpec = {
+                        fadeIn(tween(180, easing = FastOutSlowInEasing))
+                            .togetherWith(fadeOut(tween(140)))
+                    },
+                    label = "dock_slot_content",
+                ) { active ->
+                    if (active) {
+                        RailActiveColorDot(profile = profile)
+                    } else {
+                        ProfileAvatarCircle(
+                            profile = profile,
+                            avatars = avatars,
+                            size = 40.dp,
+                            initialFontSize = 15.sp,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (canAddProfile) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                    .clickable(
+                        enabled = enabled,
+                        onClickLabel = stringResource(Res.string.compose_profile_add_profile),
+                        onClick = onAddProfile,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = stringResource(Res.string.compose_profile_add_profile),
+                    tint = Color.White.copy(alpha = 0.82f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailActiveColorDot(
+    profile: NuvioProfile,
+) {
+    val dotColor = remember(profile.avatarColorHex) {
+        parseHexColor(profile.avatarColorHex)
+    }
+    Box(
+        modifier = Modifier
+            .size(14.dp)
+            .clip(CircleShape)
+            .background(dotColor)
+            .border(2.dp, Color.White, CircleShape),
+    )
+}
+
+@Composable
+private fun ProfileAvatarCircle(
+    profile: NuvioProfile,
+    avatars: List<AvatarCatalogItem>,
+    size: Dp,
+    initialFontSize: androidx.compose.ui.unit.TextUnit,
+) {
+    val avatarColor = remember(profile.avatarColorHex) {
+        parseHexColor(profile.avatarColorHex)
+    }
+    val avatarItem = remember(profile.avatarId, avatars) {
+        profile.avatarId?.let { id -> avatars.find { it.id == id } }
+    }
+    val avatarImageUrl = remember(profile.avatarUrl, avatarItem) {
+        profileAvatarImageUrl(profile, avatarItem)
+    }
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(
+                if (avatarItem != null) {
+                    avatarItem.bgColor?.let { parseHexColor(it) } ?: avatarColor
+                } else {
+                    avatarColor.copy(alpha = 0.22f)
+                },
+            )
+            .then(
+                if (avatarImageUrl == null) {
+                    Modifier.border(1.5.dp, avatarColor.copy(alpha = 0.45f), CircleShape)
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (avatarImageUrl != null) {
+            NuvioAsyncImage(
+                imageUrl = avatarImageUrl,
+                contentDescription = avatarItem?.displayName ?: profile.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                animateIfPossible = true,
+            )
+        } else if (profile.name.isNotBlank()) {
+            Text(
+                text = profile.name.take(1).uppercase(),
+                style = MaterialTheme.typography.headlineMedium.copy(fontSize = initialFontSize),
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = null,
+                tint = avatarColor,
+                modifier = Modifier.size(size * 0.46f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileStatusChip(
+    profile: NuvioProfile,
+) {
+    val label = when {
+        profile.profileIndex == 1 && profile.pinEnabled -> "Primary • PIN"
+        profile.pinEnabled -> "PIN Protected"
+        else -> "Primary"
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.White.copy(alpha = 0.1f))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    ) {
+        if (profile.pinEnabled) {
+            Icon(
+                imageVector = Icons.Rounded.Lock,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.82f),
+                modifier = Modifier.size(12.dp),
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White.copy(alpha = 0.82f),
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun ContinueGlassPill(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "continue_pill_scale",
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.White.copy(alpha = 0.14f))
+            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(999.dp))
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .semantics { role = Role.Button }
+            .padding(horizontal = 22.dp, vertical = 12.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun GlassCircleIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.09f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+            .clickable(
+                enabled = enabled,
+                onClickLabel = contentDescription,
+                onClick = onClick,
+            )
+            .semantics { role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun EmptyProfilesAddButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.White.copy(alpha = 0.12f))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Add,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = stringResource(Res.string.compose_profile_add_profile),
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CascadingGreetingText(
     greetingText: String,
     reloginKey: Any,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Center,
 ) {
     val reducedMotion = isReducedMotionEnabled()
     var revealedCharacterCount by remember(reloginKey, greetingText) {
@@ -474,7 +1191,7 @@ private fun CascadingGreetingText(
         }.toList()
     }
     val greetingStyle = MaterialTheme.typography.headlineLarge.copy(
-        fontSize = 30.sp,
+        fontSize = 28.sp,
         letterSpacing = 0.sp,
     )
 
@@ -499,7 +1216,7 @@ private fun CascadingGreetingText(
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
+        horizontalArrangement = horizontalArrangement,
         verticalArrangement = Arrangement.Center,
     ) {
         words.forEachIndexed { wordIndex, (word, startIndex) ->
@@ -560,316 +1277,4 @@ private fun CascadingGreetingCharacter(
             scaleY = scale
         },
     )
-}
-
-@Composable
-private fun ProfileAvatarCard(
-    profile: NuvioProfile,
-    isEditMode: Boolean,
-    animDelay: Int,
-    enabled: Boolean,
-    onClick: (Offset) -> Unit,
-) {
-    val avatarColor = remember(profile.avatarColorHex) {
-        parseHexColor(profile.avatarColorHex)
-    }
-    val avatars by AvatarRepository.avatars.collectAsStateWithLifecycle()
-    val avatarItem = remember(profile.avatarId, avatars) {
-        profile.avatarId?.let { id -> avatars.find { it.id == id } }
-    }
-    val avatarImageUrl = remember(profile.avatarUrl, avatarItem) {
-        profileAvatarImageUrl(profile, avatarItem)
-    }
-
-    val animAlpha = remember { Animatable(0f) }
-    val animScale = remember { Animatable(0.85f) }
-    val animOffset = remember { Animatable(30f) }
-
-    LaunchedEffect(Unit) {
-        delay(animDelay.toLong() + 150)
-        launch { animAlpha.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
-        launch { animScale.animateTo(1f, tween(500, easing = FastOutSlowInEasing)) }
-        launch { animOffset.animateTo(0f, tween(500, easing = FastOutSlowInEasing)) }
-    }
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.91f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "profile_avatar_press_scale",
-    )
-    val pulseProgress = remember { Animatable(1f) }
-    val clickScope = rememberCoroutineScope()
-    val hapticFeedback = LocalHapticFeedback.current
-    var tapPending by remember { mutableStateOf(false) }
-
-    // Kept up to date on every layout pass so the tap handler below can hand back exactly where
-    // on screen this avatar sits — that's where AppLoadingContent glides its emblem in from.
-    var avatarCenterInWindow by remember { mutableStateOf(Offset.Zero) }
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(150.dp)
-            .graphicsLayer {
-                alpha = animAlpha.value
-                scaleX = animScale.value * pressScale
-                scaleY = animScale.value * pressScale
-                translationY = animOffset.value
-            }
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(
-                enabled = enabled && !tapPending,
-                interactionSource = interactionSource,
-                indication = null,
-                onClickLabel = stringResource(
-                    if (isEditMode) {
-                        Res.string.profile_edit_accessibility
-                    } else {
-                        Res.string.profile_select_accessibility
-                    },
-                ),
-                onClick = {
-                    tapPending = true
-                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (isIos) {
-                        // iOS already has a platform profile-feedback helper; use it as the light
-                        // tactile counterpart to Compose's cross-platform tick.
-                        ProfileHoverHapticFeedback.perform()
-                    }
-                    clickScope.launch {
-                        launch {
-                            pulseProgress.snapTo(0f)
-                            pulseProgress.animateTo(
-                                targetValue = 1f,
-                                animationSpec = tween(300, easing = FastOutSlowInEasing),
-                            )
-                        }
-                        // Let the press spring release before the selection transition begins.
-                        delay(180)
-                        onClick(avatarCenterInWindow)
-                        tapPending = false
-                    }
-                },
-            )
-            .semantics {
-                role = Role.Button
-            }
-            .padding(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(110.dp)
-                .onGloballyPositioned { coordinates ->
-                    avatarCenterInWindow = coordinates.positionInWindow() + Offset(
-                        coordinates.size.width / 2f,
-                        coordinates.size.height / 2f,
-                    )
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            val pulseAlpha = 0.75f * (1f - pulseProgress.value)
-            val pulseScale = 0.94f + (0.28f * pulseProgress.value)
-            if (pulseAlpha > 0f) {
-                Box(
-                    modifier = Modifier
-                        .size(100.dp)
-                        .graphicsLayer {
-                            alpha = pulseAlpha
-                            scaleX = pulseScale
-                            scaleY = pulseScale
-                        }
-                        .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                )
-            }
-
-            if (avatarImageUrl != null) {
-                val bgColor = avatarItem?.bgColor?.let { parseHexColor(it) } ?: avatarColor
-                Box(
-                    modifier = Modifier
-                        .size(110.dp)
-                        .clip(CircleShape)
-                        .background(bgColor.copy(alpha = 0.2f)),
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(100.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (avatarItem != null) {
-                            avatarItem.bgColor?.let { parseHexColor(it) } ?: avatarColor
-                        } else {
-                            avatarColor.copy(alpha = 0.15f)
-                        },
-                    )
-                    .then(
-                        when {
-                            isPressed -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                            avatarImageUrl == null -> Modifier.border(2.dp, avatarColor.copy(alpha = 0.4f), CircleShape)
-                            else -> Modifier
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (avatarImageUrl != null) {
-                    NuvioAsyncImage(
-                        imageUrl = avatarImageUrl,
-                        contentDescription = avatarItem?.displayName ?: profile.name,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                        animateIfPossible = true,
-                    )
-                } else if (profile.name.isNotBlank()) {
-                    Text(
-                        text = profile.name.take(1).uppercase(),
-                        style = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp),
-                        color = avatarColor,
-                        fontWeight = FontWeight.Bold,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Person,
-                        contentDescription = null,
-                        tint = avatarColor,
-                        modifier = Modifier.size(46.dp),
-                    )
-                }
-            }
-
-            if (isEditMode) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-
-            if (profile.pinEnabled && !isEditMode) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = stringResource(Res.string.profile_locked_accessibility),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = profile.name.ifBlank {
-                stringResource(Res.string.profile_label_number, profile.profileIndex)
-            },
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun AddProfileCard(
-    animDelay: Int,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val animAlpha = remember { Animatable(0f) }
-    val animScale = remember { Animatable(0.85f) }
-    val animOffset = remember { Animatable(30f) }
-
-    LaunchedEffect(Unit) {
-        delay(animDelay.toLong() + 150)
-        launch { animAlpha.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
-        launch { animScale.animateTo(1f, tween(500, easing = FastOutSlowInEasing)) }
-        launch { animOffset.animateTo(0f, tween(500, easing = FastOutSlowInEasing)) }
-    }
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale = if (isPressed) 0.95f else 1f
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(150.dp)
-            .graphicsLayer {
-                alpha = animAlpha.value
-                scaleX = animScale.value * pressScale
-                scaleY = animScale.value * pressScale
-                translationY = animOffset.value
-            }
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(8.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(110.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(100.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    .border(
-                        2.dp,
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
-                        CircleShape,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = stringResource(Res.string.compose_profile_add_profile),
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
-    }
 }

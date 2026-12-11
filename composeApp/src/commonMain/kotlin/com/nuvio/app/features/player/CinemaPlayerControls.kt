@@ -112,6 +112,8 @@ import nuvio.composeapp.generated.resources.compose_player_tap_to_unlock
 import nuvio.composeapp.generated.resources.compose_player_unlock_controls
 import nuvio.composeapp.generated.resources.home_continue_watching_hours_minutes_left
 import nuvio.composeapp.generated.resources.home_continue_watching_minutes_left
+import nuvio.composeapp.generated.resources.mini_player_pause
+import nuvio.composeapp.generated.resources.mini_player_play
 import nuvio.composeapp.generated.resources.player_cast
 import nuvio.composeapp.generated.resources.player_resume_playback
 import nuvio.composeapp.generated.resources.player_show_controls
@@ -715,34 +717,50 @@ internal fun CinemaPlayerControls(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CinemaPlaybackButton(
-                        isPlaying = playbackSnapshot.isPlaying,
-                        onClick = {
-                            onInteraction()
-                            onTogglePlayback()
-                        },
-                    )
-                    if (showSkipButtons) {
-                        CinemaSkipButton(
-                            label = "-${skipBackwardSeconds}s",
-                            contentDescription = stringResource(Res.string.compose_player_seek_back_seconds, skipBackwardSeconds),
-                            icon = Icons.Rounded.FastRewind,
-                            glassEnabled = glassEnabled,
+                    Row(
+                        modifier = Modifier
+                            .playerLiquidGlass(
+                                shape = PlayerGlassCapsule,
+                                refractionHeight = 6.dp,
+                                refractionAmount = 8.dp,
+                            )
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (showSkipButtons) {
+                            CinemaTransportIconButton(
+                                contentDescription = stringResource(
+                                    Res.string.compose_player_seek_back_seconds,
+                                    skipBackwardSeconds,
+                                ),
+                                icon = Icons.Rounded.FastRewind,
+                                onClick = {
+                                    onInteraction()
+                                    onSeekBack()
+                                },
+                            )
+                        }
+                        CinemaPlaybackButton(
+                            isPlaying = playbackSnapshot.isPlaying,
                             onClick = {
                                 onInteraction()
-                                onSeekBack()
+                                onTogglePlayback()
                             },
                         )
-                        CinemaSkipButton(
-                            label = "+${skipForwardSeconds}s",
-                            contentDescription = stringResource(Res.string.compose_player_seek_forward_seconds, skipForwardSeconds),
-                            icon = Icons.Rounded.FastForward,
-                            glassEnabled = glassEnabled,
-                            onClick = {
-                                onInteraction()
-                                onSeekForward()
-                            },
-                        )
+                        if (showSkipButtons) {
+                            CinemaTransportIconButton(
+                                contentDescription = stringResource(
+                                    Res.string.compose_player_seek_forward_seconds,
+                                    skipForwardSeconds,
+                                ),
+                                icon = Icons.Rounded.FastForward,
+                                onClick = {
+                                    onInteraction()
+                                    onSeekForward()
+                                },
+                            )
+                        }
                     }
                     PlayerControlActions(
                         playbackSnapshot = playbackSnapshot,
@@ -965,11 +983,12 @@ private fun CinemaPlaybackButton(
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(24.dp))
+            .height(36.dp)
+            .clip(CircleShape)
             .background(Color.White)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+            .padding(horizontal = 13.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -979,7 +998,7 @@ private fun CinemaPlaybackButton(
             modifier = Modifier.size(18.dp),
         )
         Text(
-            text = if (isPlaying) "Pause" else "Play",
+            text = stringResource(if (isPlaying) Res.string.mini_player_pause else Res.string.mini_player_play),
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
             color = Color.Black,
         )
@@ -987,27 +1006,21 @@ private fun CinemaPlaybackButton(
 }
 
 @Composable
-private fun CinemaSkipButton(
-    label: String,
+private fun CinemaTransportIconButton(
     contentDescription: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    glassEnabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(22.dp))
-            .then(
-                if (glassEnabled) Modifier.playerLiquidGlass(CircleShape, refractionHeight = 5.dp, refractionAmount = 7.dp)
-                else Modifier
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(36.dp),
     ) {
-        Icon(imageVector = icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(17.dp))
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(19.dp),
+        )
     }
 }
 

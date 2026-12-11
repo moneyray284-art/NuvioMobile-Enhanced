@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +34,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.SkipNext
@@ -55,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -421,67 +423,113 @@ internal fun PlayerControlActions(
                 onMoreMenuOpenChange(false)
             }
         }
-        Row(
+        Box(
             modifier = modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            contentAlignment = Alignment.CenterEnd,
         ) {
-            Row(
-                modifier = Modifier.weight(1f).horizontalScroll(scrollState),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                primaryActions.forEach { action ->
-                    Box {
-                        PlayerAction(
-                            description = action.description,
-                            onClick = {
-                                onInteraction()
-                                action.onClick()
-                            },
-                            icon = action.icon,
-                            painter = action.painter,
-                            iconSize = 20.dp,
-                            tint = action.tint,
-                            circularGlass = true,
+            if (primaryActions.isNotEmpty() || hasCinemaMenuContent) {
+                Row(
+                    modifier = Modifier
+                        .playerLiquidGlass(
+                            shape = PlayerGlassCapsule,
+                            refractionHeight = 6.dp,
+                            refractionAmount = 8.dp,
                         )
-                        action.popup?.invoke()
+                        .padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (primaryActions.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .horizontalScroll(scrollState),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            primaryActions.forEach { action ->
+                                Box {
+                                    IconButton(
+                                        onClick = {
+                                            onInteraction()
+                                            action.onClick()
+                                        },
+                                        modifier = Modifier.size(36.dp),
+                                    ) {
+                                        if (action.painter != null) {
+                                            Icon(
+                                                painter = action.painter,
+                                                contentDescription = action.description,
+                                                tint = action.tint,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        } else if (action.icon != null) {
+                                            Icon(
+                                                imageVector = action.icon,
+                                                contentDescription = action.description,
+                                                tint = action.tint,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                    action.popup?.invoke()
+                                }
+                            }
+                        }
                     }
-                }
-            }
-            if (hasCinemaMenuContent) {
-                Box {
-                    PlayerAction(
-                        description = stringResource(Res.string.compose_player_more_actions),
-                        onClick = {
-                            expanded = !expanded
-                            onMoreMenuOpenChange(expanded)
-                            onInteraction()
-                        },
-                        icon = Icons.Rounded.MoreVert,
-                        circularGlass = true,
-                    )
-                    CinemaMoreMenuPopup(
-                        expanded = expanded,
-                        showZoomBar = showZoomBar,
-                        resizeMode = resizeMode,
-                        onResizeModeSelected = onResizeModeSelected,
-                        rows = cinemaRows,
-                        showSpeedInDock = showSpeedInDock,
-                        playbackSpeed = playbackSnapshot.playbackSpeed,
-                        onSpeedSelected = onSpeedSelected,
-                        onOrientationToggleClick = onOrientationToggleClick,
-                        isPortraitPlayback = isPortraitPlayback,
-                        onPictureInPictureClick = onPictureInPictureClick,
-                        onCastClick = onCastClick,
-                        isCasting = isCasting,
-                        maxWidth = cinemaPopoverMaxWidth,
-                        maxHeight = cinemaPopoverMaxHeight,
-                        onInteraction = onInteraction,
-                        onDismiss = {
-                            expanded = false
-                            onMoreMenuOpenChange(false)
-                        },
-                    )
+                    if (primaryActions.isNotEmpty() && hasCinemaMenuContent) {
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 3.dp)
+                                .width(1.dp)
+                                .height(18.dp)
+                                .background(Color.White.copy(alpha = 0.16f)),
+                        )
+                    }
+                    if (hasCinemaMenuContent) {
+                        Box {
+                            IconButton(
+                                onClick = {
+                                    expanded = !expanded
+                                    onMoreMenuOpenChange(expanded)
+                                    onInteraction()
+                                },
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .then(if (expanded) Modifier.background(Color.White) else Modifier),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreHoriz,
+                                    contentDescription = stringResource(Res.string.compose_player_more_actions),
+                                    tint = if (expanded) Color(0xFF090B10) else Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            CinemaMoreMenuPopup(
+                                expanded = expanded,
+                                showZoomBar = showZoomBar,
+                                resizeMode = resizeMode,
+                                onResizeModeSelected = onResizeModeSelected,
+                                rows = cinemaRows,
+                                showSpeedInDock = showSpeedInDock,
+                                playbackSpeed = playbackSnapshot.playbackSpeed,
+                                onSpeedSelected = onSpeedSelected,
+                                onOrientationToggleClick = onOrientationToggleClick,
+                                isPortraitPlayback = isPortraitPlayback,
+                                onPictureInPictureClick = onPictureInPictureClick,
+                                onCastClick = onCastClick,
+                                isCasting = isCasting,
+                                maxWidth = cinemaPopoverMaxWidth,
+                                maxHeight = cinemaPopoverMaxHeight,
+                                onInteraction = onInteraction,
+                                onDismiss = {
+                                    expanded = false
+                                    onMoreMenuOpenChange(false)
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }

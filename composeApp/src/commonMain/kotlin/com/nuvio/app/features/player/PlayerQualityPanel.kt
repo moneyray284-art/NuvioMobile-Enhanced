@@ -45,8 +45,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import nuvio.composeapp.generated.resources.Res
@@ -71,110 +73,149 @@ internal fun PlayerQualityPanel(
     val tokens = MaterialTheme.nuvio
 
     if (cinemaDenseSurface) {
-        PlayerSidePanel(
+        PlatformBackHandler(enabled = visible, onBack = onDismiss)
+        AnimatedVisibility(
             visible = visible,
-            onDismiss = onDismiss,
-            floating = floating,
-            cinemaDenseSurface = true,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(120)),
             modifier = modifier,
         ) {
-            Column(
+            val backdropInteraction = remember { MutableInteractionSource() }
+            val panelInteraction = remember { MutableInteractionSource() }
+            val layoutDirection = LocalLayoutDirection.current
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .clickable(
+                        interactionSource = backdropInteraction,
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
             ) {
-                CinemaCompactPanelHeader(
-                    title = "Quality",
-                    closeContentDescription = stringResource(Res.string.action_close),
-                    onDismiss = onDismiss,
-                )
+                val safePadding = WindowInsets.safeContent.asPaddingValues()
+                val safeTop = safePadding.calculateTopPadding()
+                val safeBottom = safePadding.calculateBottomPadding()
+                val safeLeft = safePadding.calculateLeftPadding(layoutDirection)
+                val safeRight = safePadding.calculateRightPadding(layoutDirection)
+                val popoverWidth = minOf(264.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
+                val popoverMaxHeight = (maxHeight - safeTop - safeBottom - 32.dp).coerceAtLeast(0.dp)
+                val cardShape = RoundedCornerShape(22.dp)
 
-                Spacer(Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(
+                            end = safeRight + 16.dp,
+                            top = safeTop + 16.dp,
+                            bottom = safeBottom + 16.dp,
+                        )
+                        .width(popoverWidth)
+                        .heightIn(max = popoverMaxHeight)
+                        .shadow(16.dp, cardShape)
+                        .cinemaDenseFrostedSurface(cardShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), cardShape)
+                        .clickable(
+                            interactionSource = panelInteraction,
+                            indication = null,
+                            onClick = {},
+                        )
+                        .padding(12.dp),
+                ) {
+                    CinemaCompactPanelHeader(
+                        title = "Quality",
+                        closeContentDescription = stringResource(Res.string.action_close),
+                        onDismiss = onDismiss,
+                    )
 
-                when {
-                    state.isLoading -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                color = tokens.colors.accent,
-                                strokeWidth = tokens.borders.medium,
-                                modifier = Modifier.size(tokens.icons.lg + NuvioTokens.Space.s4),
-                            )
-                        }
-                    }
+                    Spacer(Modifier.height(8.dp))
 
-                    !state.hasSelectableQualities -> {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            val currentQualityTitle = currentResolutionLabel
-                                ?.takeIf { it.isNotBlank() }
-                                ?: "Current quality"
-                            CinemaQualityOptionRow(
-                                title = currentQualityTitle,
-                                subtitle = "Currently playing",
-                                isSelected = true,
-                                hasWarning = false,
-                                enabled = false,
-                                onClick = {},
-                            )
-                            Text(
-                                text = state.errorMessage
-                                    ?: "This stream does not expose selectable quality variants.",
-                                color = Color.White.copy(alpha = 0.62f),
-                                fontSize = 12.5.sp,
-                                lineHeight = 17.sp,
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                            )
-                        }
-                    }
-
-                    else -> {
-                        val variants = state.variants
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                        ) {
-                            item(key = "auto") {
-                                val autoSelected = selectedQualityId == null
-                                CinemaQualityOptionRow(
-                                    title = state.labelFor(null)?.let { "Auto ($it)" } ?: "Auto",
-                                    subtitle = "Recommended compatible quality",
-                                    isSelected = autoSelected,
-                                    hasWarning = false,
-                                    onClick = { onQualitySelected(null) },
+                    when {
+                        state.isLoading -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(72.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    color = tokens.colors.accent,
+                                    strokeWidth = tokens.borders.medium,
+                                    modifier = Modifier.size(tokens.icons.lg),
                                 )
-                                if (!autoSelected && variants.isNotEmpty() && variants.first().id != selectedQualityId) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 12.dp),
-                                        color = Color.White.copy(alpha = 0.06f),
-                                    )
-                                }
                             }
-                            itemsIndexed(
-                                items = variants,
-                                key = { _, variant -> variant.id },
-                            ) { index, variant ->
-                                val isSelected = selectedQualityId == variant.id
+                        }
+
+                        !state.hasSelectableQualities -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val currentQualityTitle = currentResolutionLabel
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: "Current quality"
                                 CinemaQualityOptionRow(
-                                    title = variant.qualityName,
-                                    subtitle = variant.displayLabel.removePrefix(variant.qualityName).trimStart(' ', '·'),
-                                    isSelected = isSelected,
-                                    hasWarning = !variant.isLikelyHardwareDecodable,
-                                    onClick = { onQualitySelected(variant.id) },
+                                    title = currentQualityTitle,
+                                    subtitle = "Currently playing",
+                                    isSelected = true,
+                                    hasWarning = false,
+                                    enabled = false,
+                                    onClick = {},
                                 )
-                                val nextSelected = variants.getOrNull(index + 1)?.id == selectedQualityId
-                                if (!isSelected && index < variants.lastIndex && !nextSelected) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 12.dp),
-                                        color = Color.White.copy(alpha = 0.06f),
+                                Text(
+                                    text = state.errorMessage
+                                        ?: "This stream does not expose selectable quality variants.",
+                                    color = Color.White.copy(alpha = 0.62f),
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
+                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                )
+                            }
+                        }
+
+                        else -> {
+                            val variants = state.variants
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                contentPadding = PaddingValues(vertical = 2.dp),
+                            ) {
+                                item(key = "auto") {
+                                    val autoSelected = selectedQualityId == null
+                                    CinemaQualityOptionRow(
+                                        title = state.labelFor(null)?.let { "Auto ($it)" } ?: "Auto",
+                                        subtitle = "Recommended compatible quality",
+                                        isSelected = autoSelected,
+                                        hasWarning = false,
+                                        onClick = { onQualitySelected(null) },
                                     )
+                                    if (!autoSelected && variants.isNotEmpty() && variants.first().id != selectedQualityId) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 10.dp),
+                                            color = Color.White.copy(alpha = 0.06f),
+                                        )
+                                    }
+                                }
+                                itemsIndexed(
+                                    items = variants,
+                                    key = { _, variant -> variant.id },
+                                ) { index, variant ->
+                                    val isSelected = selectedQualityId == variant.id
+                                    CinemaQualityOptionRow(
+                                        title = variant.qualityName,
+                                        subtitle = variant.displayLabel.removePrefix(variant.qualityName).trimStart(' ', '·'),
+                                        isSelected = isSelected,
+                                        hasWarning = !variant.isLikelyHardwareDecodable,
+                                        onClick = { onQualitySelected(variant.id) },
+                                    )
+                                    val nextSelected = variants.getOrNull(index + 1)?.id == selectedQualityId
+                                    if (!isSelected && index < variants.lastIndex && !nextSelected) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 10.dp),
+                                            color = Color.White.copy(alpha = 0.06f),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -381,31 +422,32 @@ private fun CinemaQualityOptionRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     color = if (isSelected) Color.White else Color.White.copy(alpha = 0.88f),
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                 )
                 if (subtitle.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(1.dp))
                     Text(
                         text = subtitle,
-                        color = if (hasWarning) tokens.colors.danger else Color.White.copy(alpha = 0.58f),
-                        fontSize = 11.5.sp,
+                        color = if (hasWarning) tokens.colors.danger else Color.White.copy(alpha = 0.56f),
+                        fontSize = 11.sp,
                     )
                 }
             }
             if (isSelected) {
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     tint = Color.White,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
