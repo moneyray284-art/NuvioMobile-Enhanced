@@ -19,6 +19,11 @@ internal val AppIconOption.labelResource: StringResource
         AppIconOption.SWISS_GRID -> Res.string.settings_appearance_app_icon_swiss_grid
         AppIconOption.MONOLITH_DUO -> Res.string.settings_appearance_app_icon_monolith_duo
         AppIconOption.MEMPHIS_VECTOR -> Res.string.settings_appearance_app_icon_memphis_vector
+        AppIconOption.PUFFY_CLAY -> Res.string.settings_appearance_app_icon_puffy_clay
+        AppIconOption.TOON_STICKER -> Res.string.settings_appearance_app_icon_toon_sticker
+        AppIconOption.VIP_TICKET -> Res.string.settings_appearance_app_icon_vip_ticket
+        AppIconOption.STAINED_GLASS -> Res.string.settings_appearance_app_icon_stained_glass
+        AppIconOption.PAPER_FOLD -> Res.string.settings_appearance_app_icon_paper_fold
     }
 
 internal val AppIconOption.previewResource: DrawableResource
@@ -35,6 +40,11 @@ internal val AppIconOption.previewResource: DrawableResource
         AppIconOption.SWISS_GRID -> Res.drawable.app_icon_swiss_grid
         AppIconOption.MONOLITH_DUO -> Res.drawable.app_icon_monolith_duo
         AppIconOption.MEMPHIS_VECTOR -> Res.drawable.app_icon_memphis_vector
+        AppIconOption.PUFFY_CLAY -> Res.drawable.app_icon_puffy_clay
+        AppIconOption.TOON_STICKER -> Res.drawable.app_icon_toon_sticker
+        AppIconOption.VIP_TICKET -> Res.drawable.app_icon_vip_ticket
+        AppIconOption.STAINED_GLASS -> Res.drawable.app_icon_stained_glass
+        AppIconOption.PAPER_FOLD -> Res.drawable.app_icon_paper_fold
     }
 
 internal val AppIconOption.wordmarkResource: DrawableResource
@@ -51,6 +61,11 @@ internal val AppIconOption.wordmarkResource: DrawableResource
         AppIconOption.SWISS_GRID -> Res.drawable.app_logo_wordmark_swiss_grid
         AppIconOption.MONOLITH_DUO -> Res.drawable.app_logo_wordmark_monolith_duo
         AppIconOption.MEMPHIS_VECTOR -> Res.drawable.app_logo_wordmark_memphis_vector
+        AppIconOption.PUFFY_CLAY -> Res.drawable.app_logo_wordmark_puffy_clay
+        AppIconOption.TOON_STICKER -> Res.drawable.app_logo_wordmark_toon_sticker
+        AppIconOption.VIP_TICKET -> Res.drawable.app_logo_wordmark_vip_ticket
+        AppIconOption.STAINED_GLASS -> Res.drawable.app_logo_wordmark_stained_glass
+        AppIconOption.PAPER_FOLD -> Res.drawable.app_logo_wordmark_paper_fold
     }
 
 internal fun AppTheme.wordmarkResource(fallback: AppIconOption): DrawableResource =

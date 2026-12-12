@@ -537,6 +537,11 @@
 					AppIconSwissGrid,
 					AppIconMonolithDuo,
 					AppIconMemphisVector,
+					AppIconPuffyClay,
+					AppIconToonSticker,
+					AppIconVipTicket,
+					AppIconStainedGlass,
+					AppIconPaperFold,
 					AppIconGold,
 				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -592,6 +597,11 @@
 					AppIconSwissGrid,
 					AppIconMonolithDuo,
 					AppIconMemphisVector,
+					AppIconPuffyClay,
+					AppIconToonSticker,
+					AppIconVipTicket,
+					AppIconStainedGlass,
+					AppIconPaperFold,
 					AppIconGold,
 				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;

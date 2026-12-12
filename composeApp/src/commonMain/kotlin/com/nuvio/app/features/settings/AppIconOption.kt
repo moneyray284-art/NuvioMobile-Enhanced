@@ -69,6 +69,36 @@ internal enum class AppIconOption(
         iosOnly = true,
         wordmarkFollowsSelection = true,
     ),
+    PUFFY_CLAY(
+        key = "puffy_clay",
+        platformName = "AppIconPuffyClay",
+        iosOnly = true,
+        wordmarkFollowsSelection = true,
+    ),
+    TOON_STICKER(
+        key = "toon_sticker",
+        platformName = "AppIconToonSticker",
+        iosOnly = true,
+        wordmarkFollowsSelection = true,
+    ),
+    VIP_TICKET(
+        key = "vip_ticket",
+        platformName = "AppIconVipTicket",
+        iosOnly = true,
+        wordmarkFollowsSelection = true,
+    ),
+    STAINED_GLASS(
+        key = "stained_glass",
+        platformName = "AppIconStainedGlass",
+        iosOnly = true,
+        wordmarkFollowsSelection = true,
+    ),
+    PAPER_FOLD(
+        key = "paper_fold",
+        platformName = "AppIconPaperFold",
+        iosOnly = true,
+        wordmarkFollowsSelection = true,
+    ),
     ;
 
     val isAvailableOnCurrentPlatform: Boolean

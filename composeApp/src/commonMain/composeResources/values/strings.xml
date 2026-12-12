@@ -780,6 +780,11 @@
     <string name="settings_appearance_app_icon_swiss_grid">Swiss Grid</string>
     <string name="settings_appearance_app_icon_monolith_duo">Monolith Duo</string>
     <string name="settings_appearance_app_icon_memphis_vector">Memphis Vector</string>
+    <string name="settings_appearance_app_icon_puffy_clay">Puffy Clay</string>
+    <string name="settings_appearance_app_icon_toon_sticker">Toon Sticker</string>
+    <string name="settings_appearance_app_icon_vip_ticket">VIP Ticket</string>
+    <string name="settings_appearance_app_icon_stained_glass">Stained Glass</string>
+    <string name="settings_appearance_app_icon_paper_fold">Paper Fold</string>
     <string name="settings_appearance_app_icon_original">Original</string>
     <string name="settings_appearance_app_icon_rose_gold">Rose Gold</string>
     <string name="settings_appearance_app_icon_sheet_title">Choose App Icon</string>

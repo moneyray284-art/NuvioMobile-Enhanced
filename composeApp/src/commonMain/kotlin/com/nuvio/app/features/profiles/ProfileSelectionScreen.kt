@@ -124,6 +124,9 @@ fun ProfileSelectionScreen(
     var greetingIndex by remember(reloginKey, greetings) {
         mutableIntStateOf(Random.nextInt(greetings.size))
     }
+    var greetingReady by remember(reloginKey, greetings) {
+        mutableStateOf(false)
+    }
     val greetingText = greetings[greetingIndex.coerceIn(0, greetings.lastIndex)]
 
     val profiles = profileState.profiles
@@ -258,6 +261,7 @@ fun ProfileSelectionScreen(
             initialIndex = greetingIndex,
         )
         greetingIndex = picked
+        greetingReady = true
         ProfileStorage.saveLastSelectionGreetingIndex(picked)
     }
 
@@ -349,23 +353,13 @@ fun ProfileSelectionScreen(
 
                 Spacer(modifier = Modifier.height(if (isTabletLayout) 18.dp else 22.dp))
 
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = if (centerHeader) Alignment.CenterHorizontally else Alignment.Start,
-                ) {
-                    CascadingGreetingText(
-                        greetingText = greetingText,
-                        reloginKey = reloginKey,
-                        horizontalArrangement = if (centerHeader) Arrangement.Center else Arrangement.Start,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(Res.string.profile_who_is_watching),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
-                        textAlign = if (centerHeader) TextAlign.Center else TextAlign.Start,
-                    )
-                }
+                CascadingGreetingHeader(
+                    greetingText = greetingText,
+                    subtitleText = stringResource(Res.string.profile_who_is_watching),
+                    reloginKey = reloginKey,
+                    ready = greetingReady,
+                    centered = centerHeader,
+                )
 
                 if (isTabletLayout) {
                     // Adaptive tablet layout: centered side-by-side Hero + horizontal glass dock
@@ -1168,110 +1162,144 @@ private fun EmptyProfilesAddButton(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CascadingGreetingText(
+private fun CascadingGreetingHeader(
     greetingText: String,
+    subtitleText: String,
     reloginKey: Any,
-    horizontalArrangement: Arrangement.Horizontal = Arrangement.Center,
+    ready: Boolean,
+    centered: Boolean,
 ) {
     val reducedMotion = isReducedMotionEnabled()
-    var revealedCharacterCount by remember(reloginKey, greetingText) {
-        mutableIntStateOf(if (reducedMotion) greetingText.length else 0)
+    val words = remember(greetingText) {
+        Regex("\\S+").findAll(greetingText).map { it.value }.toList()
     }
-    val characterStaggerMs = remember(greetingText) {
-        if (greetingText.length <= 1) {
+    var revealedWordCount by remember(reloginKey, greetingText) {
+        mutableIntStateOf(if (reducedMotion && ready) words.size else 0)
+    }
+    var subtitleRevealed by remember(reloginKey, greetingText) {
+        mutableStateOf(reducedMotion && ready)
+    }
+    val wordStaggerMs = remember(words.size) {
+        if (words.size <= 1) {
             0L
         } else {
-            // Leave the 360ms character animation enough room to finish inside ~900ms.
-            minOf(38L, 540L / (greetingText.length - 1))
+            minOf(45L, 200L / (words.size - 1))
         }
-    }
-    val words = remember(greetingText) {
-        Regex("\\S+").findAll(greetingText).map { match ->
-            match.value to match.range.first
-        }.toList()
     }
     val greetingStyle = MaterialTheme.typography.headlineLarge.copy(
         fontSize = 28.sp,
         letterSpacing = 0.sp,
     )
 
-    // This coroutine has a finite set of delayed updates. Once the last character settles there
-    // is no running transition or frame work left behind on the profile screen.
-    LaunchedEffect(reloginKey, greetingText) {
+    // Wait for `ready` so the greeting never starts animating with an initial random index
+    // and then restarts when the persisted previous-greeting index resolves from storage.
+    LaunchedEffect(reloginKey, greetingText, ready) {
+        if (!ready) return@LaunchedEffect
         if (reducedMotion) {
-            revealedCharacterCount = greetingText.length
+            revealedWordCount = words.size
+            subtitleRevealed = true
             return@LaunchedEffect
         }
 
-        revealedCharacterCount = 0
+        revealedWordCount = 0
+        subtitleRevealed = false
         coroutineScope {
-            greetingText.indices.forEach { characterIndex ->
+            words.indices.forEach { wordIndex ->
                 launch {
-                    delay(characterIndex * characterStaggerMs)
-                    revealedCharacterCount = maxOf(revealedCharacterCount, characterIndex + 1)
+                    delay(wordIndex * wordStaggerMs)
+                    revealedWordCount = maxOf(revealedWordCount, wordIndex + 1)
                 }
+            }
+            launch {
+                val subtitleDelayMs = minOf(220L, words.size * wordStaggerMs)
+                delay(subtitleDelayMs)
+                subtitleRevealed = true
             }
         }
     }
 
-    FlowRow(
+    val subtitleAlpha by animateFloatAsState(
+        targetValue = if (subtitleRevealed) 0.68f else 0f,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "greeting_subtitle_alpha",
+    )
+    val subtitleTranslationY by animateFloatAsState(
+        targetValue = if (subtitleRevealed) 0f else 5f,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "greeting_subtitle_translation_y",
+    )
+
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = horizontalArrangement,
-        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
     ) {
-        words.forEachIndexed { wordIndex, (word, startIndex) ->
-            // A whole word is one FlowRow item, so a wrap never separates its letters.
-            Row {
-                word.forEachIndexed { indexInWord, character ->
-                    CascadingGreetingCharacter(
-                        character = character,
-                        revealed = reducedMotion || startIndex + indexInWord < revealedCharacterCount,
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            words.forEachIndexed { wordIndex, word ->
+                Row {
+                    CascadingGreetingWord(
+                        word = word,
+                        revealed = (reducedMotion && ready) || wordIndex < revealedWordCount,
                         style = greetingStyle,
                     )
-                }
-                if (wordIndex < words.lastIndex) {
-                    // Keep each word's space inside the same FlowRow item so it cannot orphan on
-                    // the next visual line.
-                    Text(
-                        text = " ",
-                        style = greetingStyle,
-                        color = Color.Transparent,
-                    )
+                    if (wordIndex < words.lastIndex) {
+                        // Keep each word's trailing space inside the same FlowRow item so it
+                        // cannot orphan on the next visual line.
+                        Text(
+                            text = " ",
+                            style = greetingStyle,
+                            color = Color.Transparent,
+                        )
+                    }
                 }
             }
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = subtitleText,
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+            modifier = Modifier.graphicsLayer {
+                alpha = subtitleAlpha
+                translationY = subtitleTranslationY * density
+            },
+        )
     }
 }
 
 @Composable
-private fun CascadingGreetingCharacter(
-    character: Char,
+private fun CascadingGreetingWord(
+    word: String,
     revealed: Boolean,
     style: androidx.compose.ui.text.TextStyle,
 ) {
     val alpha by animateFloatAsState(
         targetValue = if (revealed) 1f else 0f,
-        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-        label = "greeting_character_alpha",
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "greeting_word_alpha",
     )
     val translationYValue by animateFloatAsState(
-        targetValue = if (revealed) 0f else 4f,
-        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-        label = "greeting_character_translation_y",
+        targetValue = if (revealed) 0f else 7f,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "greeting_word_translation_y",
     )
     val scale by animateFloatAsState(
-        targetValue = if (revealed) 1f else 0.92f,
-        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-        label = "greeting_character_scale",
+        targetValue = if (revealed) 1f else 0.985f,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "greeting_word_scale",
     )
     Text(
-        text = character.toString(),
+        text = word,
         style = style,
         color = MaterialTheme.colorScheme.onBackground,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.graphicsLayer {
             this.alpha = alpha
-            // The initial 4.dp rise is converted by Compose's layer density at draw time.
+            // The initial 7.dp rise is converted by Compose's layer density at draw time.
             translationY = translationYValue * density
             scaleX = scale
             scaleY = scale
