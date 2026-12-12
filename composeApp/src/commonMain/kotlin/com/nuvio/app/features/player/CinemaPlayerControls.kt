@@ -231,11 +231,11 @@ internal fun CinemaPauseIdleOverlay(
         val safeBottom = safeInsets.calculateBottomPadding()
         val contentMaxWidth = minOf(560.dp, (maxWidth - safeLeft - safeRight - 48.dp).coerceAtLeast(0.dp) * 0.78f)
 
-        // Gentle ambient full-frame dim so bright paused frames soften cleanly.
+        // Theater-dark ambient full-frame dim so idle pause is clearly distinct from active pause.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.34f)),
+                .background(Color.Black.copy(alpha = 0.72f)),
         )
 
         // Smooth multi-stop bottom vignette anchoring Pure Cinema Slate metadata.

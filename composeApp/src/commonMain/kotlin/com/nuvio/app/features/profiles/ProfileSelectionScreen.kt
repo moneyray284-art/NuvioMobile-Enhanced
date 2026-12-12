@@ -109,7 +109,7 @@ fun ProfileSelectionScreen(
     interactionEnabled: Boolean = true,
     activeProfileIndex: Int? = null,
     contentVisible: Boolean = true,
-    reloginKey: Any = contentVisible,
+    reloginKey: Any = Unit,
     onSignInWithAccount: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
