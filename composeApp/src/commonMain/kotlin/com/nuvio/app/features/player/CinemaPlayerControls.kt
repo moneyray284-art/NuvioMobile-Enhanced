@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -77,9 +76,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,21 +96,16 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_close
-import nuvio.composeapp.generated.resources.compose_player_chapter_remaining
 import nuvio.composeapp.generated.resources.compose_player_close
 import nuvio.composeapp.generated.resources.compose_player_ends_at
 import nuvio.composeapp.generated.resources.compose_player_episode_code_full
 import nuvio.composeapp.generated.resources.compose_player_lock_controls
-import nuvio.composeapp.generated.resources.compose_player_paused
 import nuvio.composeapp.generated.resources.compose_player_seek_back_seconds
 import nuvio.composeapp.generated.resources.compose_player_seek_forward_seconds
 import nuvio.composeapp.generated.resources.compose_player_show_elapsed_time
 import nuvio.composeapp.generated.resources.compose_player_show_remaining_time
-import nuvio.composeapp.generated.resources.compose_player_tap_to_resume
 import nuvio.composeapp.generated.resources.compose_player_tap_to_unlock
 import nuvio.composeapp.generated.resources.compose_player_unlock_controls
-import nuvio.composeapp.generated.resources.home_continue_watching_hours_minutes_left
-import nuvio.composeapp.generated.resources.home_continue_watching_minutes_left
 import nuvio.composeapp.generated.resources.mini_player_pause
 import nuvio.composeapp.generated.resources.mini_player_play
 import nuvio.composeapp.generated.resources.player_cast
@@ -210,15 +207,12 @@ internal fun CinemaPauseIdleOverlay(
     episodeTitle: String?,
     detailsLine: String?,
     synopsis: String?,
-    positionMs: Long = 0L,
-    durationMs: Long = 0L,
+    qualityPills: List<String> = emptyList(),
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var logoLoadError by remember(titleLogo) { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
-    val accentColor = MaterialTheme.nuvio.colors.accent
-    val accentBrush = MaterialTheme.themePalette.accentBrush()
 
     BoxWithConstraints(
         modifier = modifier
@@ -229,123 +223,103 @@ internal fun CinemaPauseIdleOverlay(
                 onClick = onDismiss,
             ),
     ) {
-        // Subtle base scrim so bright frames stay legible without darkening the whole scene.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.38f)),
-        )
-        // Editorial horizontal gradient anchoring content on the start side.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.86f),
-                            Color.Black.copy(alpha = 0.44f),
-                            Color.Black.copy(alpha = 0.06f),
-                        ),
-                    ),
-                ),
-        )
-        // Soft bottom vignette for progress bar and subtitle separation.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(160.dp)
-                .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.65f),
-                        ),
-                    ),
-                ),
-        )
-
         val compactHeight = maxHeight < 420.dp
         val safeInsets = WindowInsets.safeContent.asPaddingValues()
         val layoutDirection = LocalLayoutDirection.current
         val safeLeft = safeInsets.calculateLeftPadding(layoutDirection)
         val safeRight = safeInsets.calculateRightPadding(layoutDirection)
         val safeBottom = safeInsets.calculateBottomPadding()
-        val contentWidth = minOf(500.dp, (maxWidth - safeLeft - safeRight - 56.dp).coerceAtLeast(0.dp) * 0.56f)
-        val metadataLine = buildList {
+        val contentMaxWidth = minOf(560.dp, (maxWidth - safeLeft - safeRight - 48.dp).coerceAtLeast(0.dp) * 0.78f)
+
+        // Gentle ambient full-frame dim so bright paused frames soften cleanly.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.34f)),
+        )
+
+        // Smooth multi-stop bottom vignette anchoring Pure Cinema Slate metadata.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (compactHeight) 210.dp else 250.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.45f to Color.Black.copy(alpha = 0.50f),
+                        1.0f to Color.Black.copy(alpha = 0.92f),
+                    ),
+                ),
+        )
+
+        val eyebrowParts = buildList {
             if (isEpisode && seasonNumber != null && episodeNumber != null) {
                 add("S$seasonNumber E$episodeNumber")
             }
-            localizedEpisodeTitle(episodeTitle, episodeNumber)
-                ?.takeIf { isEpisode }
-                ?.let(::add)
-                ?: episodeTitle?.takeIf { isEpisode && it.isNotBlank() }?.let(::add)
-            detailsLine?.takeIf(String::isNotBlank)?.let(::add)
-        }.joinToString(" · ")
-
-        val validDurationMs = durationMs.coerceAtLeast(0L)
-        val clampedPositionMs = positionMs.coerceIn(0L, validDurationMs)
-        val progressFraction = if (validDurationMs > 0L) {
-            (clampedPositionMs.toFloat() / validDurationMs.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
+            if (isEpisode) {
+                val resolvedEpTitle = localizedEpisodeTitle(episodeTitle, episodeNumber)
+                    ?: episodeTitle?.takeIf { it.isNotBlank() }
+                resolvedEpTitle?.let(::add)
+            } else {
+                detailsLine?.takeIf(String::isNotBlank)?.let(::add)
+            }
         }
-        val remainingMs = (validDurationMs - clampedPositionMs).coerceAtLeast(0L)
+        val eyebrowText = eyebrowParts.joinToString(" · ")
+        val badgesText = qualityPills
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(" · ")
 
+        // Bottom-start editorial stack: Eyebrow + Badges, Title Logo/Text, Responsive Synopsis
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(
-                    start = safeLeft + 28.dp,
-                    end = safeRight + 28.dp,
-                    bottom = safeBottom + if (compactHeight) 56.dp else 72.dp,
+                    start = safeLeft + 24.dp,
+                    end = safeRight + 24.dp,
+                    bottom = safeBottom + if (compactHeight) 22.dp else 28.dp,
                 )
-                .widthIn(max = contentWidth),
-            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 8.dp),
+                .widthIn(max = contentMaxWidth),
+            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 4.dp else 6.dp),
         ) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(accentColor),
-                    )
-                    Text(
-                        text = stringResource(Res.string.compose_player_paused).uppercase(),
-                        style = MaterialTheme.nuvioTypeScale.labelSm.copy(
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.8.sp,
-                        ),
-                        color = Color.White.copy(alpha = 0.95f),
-                        maxLines = 1,
-                    )
+            if (eyebrowText.isNotEmpty() || badgesText.isNotEmpty()) {
+                val headerAnnotated = buildAnnotatedString {
+                    if (eyebrowText.isNotEmpty()) {
+                        withStyle(
+                            SpanStyle(
+                                color = Color.White.copy(alpha = 0.74f),
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        ) {
+                            append(eyebrowText.uppercase())
+                        }
+                    }
+                    if (eyebrowText.isNotEmpty() && badgesText.isNotEmpty()) {
+                        withStyle(SpanStyle(color = Color.White.copy(alpha = 0.35f))) {
+                            append("  ·  ")
+                        }
+                    }
+                    if (badgesText.isNotEmpty()) {
+                        withStyle(
+                            SpanStyle(
+                                color = Color.White.copy(alpha = 0.58f),
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        ) {
+                            append(badgesText.uppercase())
+                        }
+                    }
                 }
-                if (metadataLine.isNotBlank()) {
-                    Text(
-                        text = metadataLine,
-                        style = MaterialTheme.nuvioTypeScale.bodySm.copy(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = Color.White.copy(alpha = 0.82f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = headerAnnotated,
+                    style = MaterialTheme.nuvioTypeScale.labelSm.copy(
+                        fontSize = 11.5.sp,
+                        letterSpacing = 0.8.sp,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             val logoUrl = titleLogo?.takeIf { showTitleLogo && it.isNotBlank() }
@@ -357,16 +331,17 @@ internal fun CinemaPauseIdleOverlay(
                     alignment = Alignment.BottomStart,
                     modifier = Modifier
                         .padding(top = 2.dp)
-                        .height(if (compactHeight) 42.dp else 52.dp)
-                        .widthIn(max = contentWidth),
+                        .height(if (compactHeight) 36.dp else 46.dp)
+                        .widthIn(max = 320.dp),
                     onError = { logoLoadError = true },
                 )
             } else {
                 Text(
-                    text = title,
+                    text = title.uppercase(),
                     style = MaterialTheme.nuvioTypeScale.titleLg.copy(
-                        fontSize = if (compactHeight) 25.sp else 30.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = if (compactHeight) 22.sp else 26.sp,
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = 2.4.sp,
                     ),
                     color = Color.White,
                     maxLines = 1,
@@ -378,92 +353,15 @@ internal fun CinemaPauseIdleOverlay(
                 Text(
                     text = text,
                     style = MaterialTheme.nuvioTypeScale.bodyMd.copy(
-                        fontSize = 13.5.sp,
-                        lineHeight = 18.sp,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
                     ),
-                    color = Color.White.copy(alpha = 0.82f),
-                    maxLines = 2,
+                    color = Color.White.copy(alpha = 0.74f),
+                    maxLines = if (compactHeight) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-
-            if (validDurationMs > 0L) {
-                val remainingLabel = formatPauseIdleRemainingLabel(remainingMs)
-                val resumeHint = stringResource(Res.string.compose_player_tap_to_resume)
-                val progressWidth = minOf(320.dp, contentWidth)
-                Column(
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .width(progressWidth),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.20f)),
-                    ) {
-                        if (progressFraction > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(progressFraction)
-                                    .clip(CircleShape)
-                                    .background(accentBrush),
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = formatPlaybackTime(clampedPositionMs),
-                            style = MaterialTheme.nuvioTypeScale.labelSm.copy(
-                                fontSize = 12.sp,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = Color.White.copy(alpha = 0.72f),
-                            maxLines = 1,
-                        )
-                        Spacer(modifier = Modifier.size(12.dp))
-                        Text(
-                            text = "$remainingLabel · $resumeHint",
-                            style = MaterialTheme.nuvioTypeScale.labelSm.copy(
-                                fontSize = 12.sp,
-                            ),
-                            color = Color.White.copy(alpha = 0.60f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
         }
-    }
-}
-
-@Composable
-private fun formatPauseIdleRemainingLabel(remainingMs: Long): String {
-    val totalMinutes = ((remainingMs + 59_999L) / 60_000L).coerceAtLeast(0L)
-    val hours = (totalMinutes / 60L).toInt()
-    val minutes = (totalMinutes % 60L).toInt()
-    return when {
-        remainingMs in 1L..59_999L -> stringResource(
-            Res.string.compose_player_chapter_remaining,
-            formatPlaybackTime(remainingMs),
-        )
-        hours > 0 -> stringResource(
-            Res.string.home_continue_watching_hours_minutes_left,
-            hours,
-            minutes,
-        )
-        else -> stringResource(
-            Res.string.home_continue_watching_minutes_left,
-            minutes,
-        )
     }
 }
 

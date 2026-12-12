@@ -1055,6 +1055,14 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         enter = fadeIn(animationSpec = tween(durationMillis = 300)),
         exit = fadeOut(animationSpec = tween(durationMillis = 200)),
     ) {
+        val pauseIdleQualityPills = if (playerSettingsUiState.cinemaBadgeMode == CinemaBadgeMode.OFF) {
+            emptyList()
+        } else if (cinemaResolvedBadges.qualityPills.isNotEmpty()) {
+            cinemaResolvedBadges.qualityPills
+        } else {
+            val maxCount = playerSettingsUiState.cinemaBadgeLimit.maxCount
+            if (maxCount != null) cinemaQualityPills.take(maxCount) else cinemaQualityPills
+        }
         CinemaPauseIdleOverlay(
             title = title,
             titleLogo = playerTitleLogo,
@@ -1065,8 +1073,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             episodeTitle = activeEpisodeTitle,
             detailsLine = cinemaDetailsLine,
             synopsis = cinemaSynopsis ?: activePauseDescription,
-            positionMs = displayedPositionMs,
-            durationMs = playbackSnapshot.durationMs,
+            qualityPills = pauseIdleQualityPills,
             onDismiss = {
                 cinemaPauseIdleVisible = false
                 controlsVisible = true
