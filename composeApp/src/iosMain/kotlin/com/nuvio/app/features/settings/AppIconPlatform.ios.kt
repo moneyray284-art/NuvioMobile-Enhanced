@@ -15,6 +15,7 @@ import kotlin.coroutines.resume
 @OptIn(ExperimentalForeignApi::class)
 internal actual object AppIconPlatform {
     actual val requiresCloseConfirmation: Boolean = false
+    actual val preferPlatformIconOnLoad: Boolean = true
 
     private const val selectedIconKey = "selected_app_icon"
     private var pendingChange: CancellableContinuation<Boolean>? = null
@@ -23,7 +24,9 @@ internal actual object AppIconPlatform {
         NSUserDefaults.standardUserDefaults.stringForKey(selectedIconKey)
 
     actual fun saveSelectedIconKey(key: String) {
-        NSUserDefaults.standardUserDefaults.setObject(key, forKey = selectedIconKey)
+        val defaults = NSUserDefaults.standardUserDefaults
+        defaults.setObject(key, forKey = selectedIconKey)
+        defaults.synchronize()
     }
 
     actual fun currentIconName(): String? = AppIconOption.entries

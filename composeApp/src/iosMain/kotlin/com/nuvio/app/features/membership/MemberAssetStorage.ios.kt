@@ -1,13 +1,21 @@
 package com.nuvio.app.features.membership
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.darwin.Darwin
+import io.ktor.client.plugins.HttpTimeout
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
+import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileModificationDate
+import platform.Foundation.NSFileSize
 import platform.Foundation.NSHomeDirectory
+import platform.Foundation.NSNumber
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.NSURL
+import platform.Foundation.timeIntervalSince1970
 import platform.posix.SEEK_END
 import platform.posix.fclose
 import platform.posix.fopen
@@ -15,13 +23,27 @@ import platform.posix.fread
 import platform.posix.fseek
 import platform.posix.ftell
 import platform.posix.fwrite
+import platform.posix.rename
 import platform.posix.rewind
+
+private const val MaxCustomBackgroundFiles = 12
+
+internal actual fun createCustomBackgroundHttpClient(): HttpClient = HttpClient(Darwin) {
+    followRedirects = true
+    expectSuccess = false
+    install(HttpTimeout) {
+        requestTimeoutMillis = 30_000
+        connectTimeoutMillis = 15_000
+        socketTimeoutMillis = 30_000
+    }
+}
 
 @OptIn(ExperimentalForeignApi::class)
 internal actual object MemberAssetStorage {
     private const val accessPayloadKey = "member_access_payload"
     private const val backgroundCatalogPayloadKey = "member_background_catalog_payload"
     private val backgroundDirectory = "${NSHomeDirectory()}/Library/Caches/NuvioMemberBackgrounds"
+    private val customBackgroundDirectory = "${NSHomeDirectory()}/Library/Caches/NuvioCustomProfileBackgrounds"
     private val avatarDirectory = "${NSHomeDirectory()}/Library/Caches/NuvioMemberAvatars"
     private val legacyBrandingPath = "${NSHomeDirectory()}/Library/Application Support/NuvioMembership/branding.png"
 
@@ -47,6 +69,25 @@ internal actual object MemberAssetStorage {
         writeFile(backgroundDirectory, "$backgroundDirectory/${safeKey(cacheKey)}.png", bytes)
     }
 
+    actual fun loadCustomProfileBackground(cacheKey: String): String? {
+        val path = "$customBackgroundDirectory/${safeKey(cacheKey)}"
+        if (!fileExistsNonEmpty(path)) return null
+        NSFileManager.defaultManager.setAttributes(
+            attributes = mapOf<Any?, Any>(NSFileModificationDate to NSDate()),
+            ofItemAtPath = path,
+            error = null,
+        )
+        return fileUrl(path)
+    }
+
+    actual fun saveCustomProfileBackground(cacheKey: String, bytes: ByteArray): String? {
+        if (bytes.isEmpty()) return null
+        val path = "$customBackgroundDirectory/${safeKey(cacheKey)}"
+        if (!writeFileAtomic(customBackgroundDirectory, path, bytes)) return null
+        trimCustomBackgrounds()
+        return fileUrl(path)
+    }
+
     actual fun loadProfileAvatar(cacheKey: String): String? {
         val path = "$avatarDirectory/${safeKey(cacheKey)}"
         return if (fileExists(path)) fileUrl(path) else null
@@ -70,6 +111,46 @@ internal actual object MemberAssetStorage {
             error = null,
         )
         return bytes.writeToFile(path)
+    }
+
+    private fun writeFileAtomic(directory: String, path: String, bytes: ByteArray): Boolean {
+        NSFileManager.defaultManager.createDirectoryAtPath(
+            path = directory,
+            withIntermediateDirectories = true,
+            attributes = null,
+            error = null,
+        )
+        val tempPath = "$path.tmp"
+        if (!bytes.writeToFile(tempPath)) {
+            NSFileManager.defaultManager.removeItemAtPath(tempPath, null)
+            return false
+        }
+        if (rename(tempPath, path) != 0) {
+            NSFileManager.defaultManager.removeItemAtPath(tempPath, null)
+            return false
+        }
+        return true
+    }
+
+    private fun trimCustomBackgrounds() {
+        runCatching {
+            val manager = NSFileManager.defaultManager
+            val names = manager.contentsOfDirectoryAtPath(customBackgroundDirectory, null) ?: return
+            data class Entry(val path: String, val modified: Double)
+            val entries = names.mapNotNull { raw ->
+                val name = raw as? String ?: return@mapNotNull null
+                if (name.endsWith(".tmp")) return@mapNotNull null
+                val path = "$customBackgroundDirectory/$name"
+                val attrs = manager.attributesOfItemAtPath(path, null) ?: return@mapNotNull null
+                val modified = (attrs[NSFileModificationDate] as? NSDate)?.timeIntervalSince1970 ?: 0.0
+                Entry(path, modified)
+            }
+            if (entries.size <= MaxCustomBackgroundFiles) return
+            entries
+                .sortedBy { it.modified }
+                .take(entries.size - MaxCustomBackgroundFiles)
+                .forEach { manager.removeItemAtPath(it.path, null) }
+        }
     }
 
     private fun ByteArray.writeToFile(path: String): Boolean {
@@ -104,6 +185,14 @@ internal actual object MemberAssetStorage {
 
     private fun fileExists(path: String): Boolean =
         NSFileManager.defaultManager.fileExistsAtPath(path)
+
+    private fun fileExistsNonEmpty(path: String): Boolean {
+        val manager = NSFileManager.defaultManager
+        if (!manager.fileExistsAtPath(path)) return false
+        val attrs = manager.attributesOfItemAtPath(path, null) ?: return false
+        val size = (attrs[NSFileSize] as? NSNumber)?.longLongValue ?: 0L
+        return size > 0L
+    }
 
     private fun fileUrl(path: String): String =
         NSURL.fileURLWithPath(path).absoluteString ?: "file://$path"

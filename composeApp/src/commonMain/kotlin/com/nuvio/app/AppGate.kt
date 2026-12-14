@@ -11,6 +11,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.LocalPlatformContext
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.auth.DeviceSessionRegistration
@@ -49,6 +51,8 @@ import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileEditScreen
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.profiles.ProfileSelectionScreen
+import com.nuvio.app.features.profiles.preloadProfileBackgrounds
+import com.nuvio.app.features.profiles.prioritizedProfileBackgroundPreloadTargets
 import com.nuvio.app.features.profiles.profileAvatarImageUrl
 import com.nuvio.app.navigation.AppRoute
 import kotlinx.coroutines.CancellationException
@@ -136,6 +140,7 @@ internal fun AppGate(
 
     val authState by AuthRepository.state.collectAsStateWithLifecycle()
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
+    val memberAccess by MemberAccessRepository.access.collectAsStateWithLifecycle()
     val profileAvatars by AvatarRepository.avatars.collectAsStateWithLifecycle()
     val networkStatusUiState by remember {
         NetworkStatusRepository.uiState
@@ -570,7 +575,41 @@ internal fun AppGate(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val platformContext = LocalPlatformContext.current
+    val backgroundPreloadTargets = remember(
+        profileState.profiles,
+        profileState.activeProfile?.profileIndex,
+    ) {
+        prioritizedProfileBackgroundPreloadTargets(
+            profiles = profileState.profiles,
+            activeProfileIndex = profileState.activeProfile?.profileIndex,
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val viewportWidthPx = constraints.maxWidth
+        val viewportHeightPx = constraints.maxHeight
+        val isPortrait = maxHeight > maxWidth
+
+        LaunchedEffect(
+            ownsAppRuntime,
+            backgroundPreloadTargets,
+            memberAccess.entitlements,
+            viewportWidthPx,
+            viewportHeightPx,
+            isPortrait,
+            platformContext,
+        ) {
+            if (!ownsAppRuntime || backgroundPreloadTargets.isEmpty()) return@LaunchedEffect
+            preloadProfileBackgrounds(
+                context = platformContext,
+                targets = backgroundPreloadTargets,
+                entitlements = memberAccess.entitlements,
+                widthPx = viewportWidthPx,
+                heightPx = viewportHeightPx,
+                isPortrait = isPortrait,
+            )
+        }
         AnimatedContent(
             targetState = gateScreen,
             label = "app_gate",

@@ -7,6 +7,7 @@ import android.os.Build
 
 internal actual object AppIconPlatform {
     actual val requiresCloseConfirmation: Boolean = true
+    actual val preferPlatformIconOnLoad: Boolean = false
 
     private const val launcherPackage = "com.nuvio.app.launcher"
     private val launcherComponents = AppIconOption.entries.filter { it.isAvailableOnCurrentPlatform }.map { option ->

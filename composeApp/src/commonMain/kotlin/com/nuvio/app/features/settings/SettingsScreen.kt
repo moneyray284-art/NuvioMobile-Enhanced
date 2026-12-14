@@ -191,10 +191,7 @@ fun SettingsScreen(
             AppIconRepository.ensureLoaded()
             AppIconRepository.state
         }.collectAsStateWithLifecycle()
-        val appIconScope = rememberCoroutineScope()
-        val onAppIconSelected: (AppIconOption) -> Unit = { icon ->
-            appIconScope.launch { AppIconRepository.select(icon) }
-        }
+        val onAppIconSelected: (AppIconOption) -> Unit = AppIconRepository::requestSelect
         val tmdbSettings by remember {
             TmdbSettingsRepository.ensureLoaded()
             TmdbSettingsRepository.uiState

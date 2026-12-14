@@ -2,7 +2,32 @@ package com.nuvio.app.features.membership
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.nuvio.app.core.network.NetworkErrorInterceptor
+import com.nuvio.app.core.network.SharedOkHttpClient
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
 import java.io.File
+
+private const val MaxCustomBackgroundFiles = 12
+
+internal actual fun createCustomBackgroundHttpClient(): HttpClient = HttpClient(OkHttp) {
+    followRedirects = true
+    expectSuccess = false
+    install(HttpTimeout) {
+        requestTimeoutMillis = 30_000
+        connectTimeoutMillis = 15_000
+        socketTimeoutMillis = 30_000
+    }
+    engine {
+        preconfigured = SharedOkHttpClient.base
+        config {
+            followRedirects(true)
+            followSslRedirects(true)
+        }
+        addInterceptor(NetworkErrorInterceptor())
+    }
+}
 
 internal actual object MemberAssetStorage {
     private const val preferencesName = "nuvio_member_access"
@@ -11,12 +36,14 @@ internal actual object MemberAssetStorage {
     private var preferences: SharedPreferences? = null
     private var legacyBrandingFile: File? = null
     private var backgroundDirectory: File? = null
+    private var customBackgroundDirectory: File? = null
     private var avatarDirectory: File? = null
 
     fun initialize(context: Context) {
         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         legacyBrandingFile = context.filesDir.resolve("membership/branding.png")
         backgroundDirectory = context.cacheDir.resolve("member_profile_backgrounds")
+        customBackgroundDirectory = context.cacheDir.resolve("custom_profile_backgrounds")
         avatarDirectory = context.cacheDir.resolve("member_profile_avatars")
     }
 
@@ -42,6 +69,20 @@ internal actual object MemberAssetStorage {
         saveFile(file, bytes)
     }
 
+    actual fun loadCustomProfileBackground(cacheKey: String): String? {
+        val file = customBackgroundFile(cacheKey)?.takeIf { it.isFile && it.length() > 0L } ?: return null
+        file.setLastModified(System.currentTimeMillis())
+        return file.toURI().toString()
+    }
+
+    actual fun saveCustomProfileBackground(cacheKey: String, bytes: ByteArray): String? {
+        if (bytes.isEmpty()) return null
+        val file = customBackgroundFile(cacheKey) ?: return null
+        saveFile(file, bytes)
+        trimCustomBackgrounds()
+        return file.takeIf { it.isFile && it.length() > 0L }?.toURI()?.toString()
+    }
+
     actual fun loadProfileAvatar(cacheKey: String): String? =
         avatarFile(cacheKey)?.takeIf { it.isFile && it.length() > 0L }?.toURI()?.toString()
 
@@ -60,7 +101,22 @@ internal actual object MemberAssetStorage {
         return backgroundDirectory?.resolve("${safeKey(cacheKey)}.png")
     }
 
+    private fun customBackgroundFile(cacheKey: String): File? =
+        customBackgroundDirectory?.resolve(safeKey(cacheKey))
+
     private fun avatarFile(cacheKey: String): File? = avatarDirectory?.resolve(safeKey(cacheKey))
+
+    private fun trimCustomBackgrounds() {
+        val directory = customBackgroundDirectory ?: return
+        val files = directory.listFiles()
+            ?.filter { it.isFile && !it.name.endsWith(".tmp") }
+            ?: return
+        if (files.size <= MaxCustomBackgroundFiles) return
+        files
+            .sortedBy { it.lastModified() }
+            .take(files.size - MaxCustomBackgroundFiles)
+            .forEach { it.delete() }
+    }
 
     private fun saveFile(file: File, bytes: ByteArray) {
         val directory = file.parentFile ?: return

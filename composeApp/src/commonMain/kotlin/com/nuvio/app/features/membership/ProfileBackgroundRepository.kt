@@ -4,11 +4,23 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.core.network.SupabaseProvider
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.ContentType
+import io.ktor.http.contentLength
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +28,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -23,6 +38,54 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private const val ProfileBackgroundBucket = "membership-profile-backgrounds"
+private const val MaxCustomBackgroundBytes = 24 * 1024 * 1024
+
+internal fun customProfileBackgroundCacheKey(url: String): String {
+    val trimmed = url.trim()
+    var hashA = -0x340d631b7bdddcdbL
+    var hashB = 0x27D4EB2F165667C5L
+    for (char in trimmed) {
+        val value = char.code.toLong()
+        hashA = (hashA xor value) * 0x100000001B3L
+        hashB = (hashB xor (value + 0x9E3779B9L)) * -0x3D4D51C2D82B14B1L
+    }
+    fun hex(value: Long): String {
+        val digits = "0123456789abcdef"
+        val builder = StringBuilder(16)
+        for (shift in 60 downTo 0 step 4) {
+            builder.append(digits[((value ushr shift) and 0xF).toInt()])
+        }
+        return builder.toString()
+    }
+    val cleanPath = trimmed.substringBefore('?').substringBefore('#')
+    val lastSegment = cleanPath.substringAfterLast('/', "")
+    val extension = lastSegment.substringAfterLast('.', "")
+        .lowercase()
+        .takeIf { it.length in 2..5 && it.all(Char::isLetterOrDigit) }
+        ?: "img"
+    return "${hex(hashA)}${hex(hashB)}.$extension"
+}
+
+internal fun looksLikeHtmlPayload(bytes: ByteArray): Boolean {
+    var index = 0
+    val limit = minOf(bytes.size, 64)
+    while (index < limit) {
+        val b = bytes[index].toInt() and 0xFF
+        if (b == ' '.code || b == '\t'.code || b == '\r'.code || b == '\n'.code) {
+            index++
+        } else {
+            break
+        }
+    }
+    val remaining = bytes.size - index
+    if (remaining < 5) return false
+    val prefix = bytes.copyOfRange(index, minOf(bytes.size, index + 15))
+        .decodeToString()
+        .lowercase()
+    return prefix.startsWith("<!doctype html") ||
+        prefix.startsWith("<html") ||
+        prefix.startsWith("<head")
+}
 
 data class ProfileBackgroundCatalogItem(
     val id: String,
@@ -36,13 +99,64 @@ object ProfileBackgroundRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val log = Logger.withTag("ProfileBackgroundRepository")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val customHttpClient by lazy { createCustomBackgroundHttpClient() }
+    private val customDownloadMutex = Mutex()
+    private val inFlightCustomDownloads = mutableMapOf<String, Deferred<String?>>()
     private val _catalog = MutableStateFlow<List<ProfileBackgroundCatalogItem>>(emptyList())
     val catalog: StateFlow<List<ProfileBackgroundCatalogItem>> = _catalog.asStateFlow()
+    private val _customBackgroundFiles = MutableStateFlow<Map<String, String>>(emptyMap())
+    val customBackgroundFiles: StateFlow<Map<String, String>> = _customBackgroundFiles.asStateFlow()
     private var loadJob: Job? = null
     private var assetLoadJob: Job? = null
     private var remoteCatalog = emptyList<SupabaseProfileBackgroundCatalogItem>()
     private var cacheHydrated = false
     private var remoteLoaded = false
+
+    fun peekCachedCustomBackgroundUrl(url: String): String? {
+        val normalized = url.trim().takeIf { it.isNotBlank() } ?: return null
+        _customBackgroundFiles.value[normalized]?.let { return it }
+        return MemberAssetStorage.loadCustomProfileBackground(
+            customProfileBackgroundCacheKey(normalized),
+        )
+    }
+
+    fun evictCustomBackgroundCache(url: String) {
+        val normalized = url.trim().takeIf { it.isNotBlank() } ?: return
+        _customBackgroundFiles.update { current ->
+            if (normalized in current) current - normalized else current
+        }
+    }
+
+    suspend fun ensureCustomBackgroundCached(url: String): String? {
+        val normalized = url.trim().takeIf { it.isNotBlank() } ?: return null
+        _customBackgroundFiles.value[normalized]?.let { return it }
+        val fromDisk = withContext(Dispatchers.IO) {
+            MemberAssetStorage.loadCustomProfileBackground(
+                customProfileBackgroundCacheKey(normalized),
+            )
+        }
+        if (fromDisk != null) {
+            _customBackgroundFiles.update { current ->
+                if (current[normalized] == fromDisk) current else current + (normalized to fromDisk)
+            }
+            return fromDisk
+        }
+        val deferred = customDownloadMutex.withLock {
+            _customBackgroundFiles.value[normalized]?.let { return it }
+            inFlightCustomDownloads[normalized] ?: scope.async(Dispatchers.IO) {
+                try {
+                    downloadAndCacheCustomBackground(normalized)
+                } finally {
+                    withContext(NonCancellable) {
+                        customDownloadMutex.withLock {
+                            inFlightCustomDownloads.remove(normalized)
+                        }
+                    }
+                }
+            }.also { inFlightCustomDownloads[normalized] = it }
+        }
+        return deferred.await()
+    }
 
     fun ensureLoaded() {
         hydrateFromCacheIfNeeded()
@@ -61,6 +175,34 @@ object ProfileBackgroundRepository {
             } catch (error: Exception) {
                 log.w(error) { "Unable to load supporter profile backgrounds" }
             }
+        }
+    }
+
+    suspend fun preloadCatalogBackground(id: String, portrait: Boolean): ProfileBackgroundCatalogItem? {
+        ensureLoaded()
+        val cachedItem = remoteCatalog.firstOrNull { it.id == id }
+        if (cachedItem != null) {
+            withContext(Dispatchers.IO) {
+                loadCachedAndPublish(cachedItem, portrait)
+            }
+            _catalog.value.firstOrNull { it.id == id }?.let { item ->
+                val hasBytes = if (portrait) {
+                    item.portraitImageBytes != null || item.landscapeImageBytes != null
+                } else {
+                    item.landscapeImageBytes != null
+                }
+                if (hasBytes) return item
+            }
+        }
+        return withContext(Dispatchers.IO) {
+            val initialSelected = remoteCatalog.firstOrNull { it.id == id }
+            if (initialSelected != null) {
+                loadAndPublish(initialSelected, portrait)
+            } else {
+                loadJob?.join()
+                remoteCatalog.firstOrNull { it.id == id }?.let { loadAndPublish(it, portrait) }
+            }
+            _catalog.value.firstOrNull { it.id == id }
         }
     }
 
@@ -112,6 +254,67 @@ object ProfileBackgroundRepository {
         _catalog.value = emptyList()
     }
 
+    private suspend fun downloadAndCacheCustomBackground(url: String): String? {
+        return try {
+            val bytes = customHttpClient.prepareGet(url).execute { response ->
+                if (!response.status.isSuccess()) return@execute null
+                val contentType = response.contentType()
+                if (contentType != null && !isAcceptableBackgroundContentType(contentType)) {
+                    return@execute null
+                }
+                readBoundedBytes(
+                    channel = response.bodyAsChannel(),
+                    contentLength = response.contentLength(),
+                    maxBytes = MaxCustomBackgroundBytes,
+                )
+            } ?: return null
+            if (bytes.isEmpty() || looksLikeHtmlPayload(bytes)) return null
+            val localUrl = MemberAssetStorage.saveCustomProfileBackground(
+                cacheKey = customProfileBackgroundCacheKey(url),
+                bytes = bytes,
+            ) ?: return null
+            _customBackgroundFiles.update { current ->
+                if (current[url] == localUrl) current else current + (url to localUrl)
+            }
+            localUrl
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            log.w(error) { "Unable to cache custom profile background" }
+            null
+        }
+    }
+
+    private fun isAcceptableBackgroundContentType(contentType: ContentType): Boolean =
+        contentType.contentType.equals("image", ignoreCase = true) ||
+            contentType.match(ContentType.Application.OctetStream)
+
+    private suspend fun readBoundedBytes(
+        channel: ByteReadChannel,
+        contentLength: Long?,
+        maxBytes: Int,
+    ): ByteArray? {
+        if (contentLength != null && contentLength > maxBytes) return null
+        val chunks = mutableListOf<ByteArray>()
+        var total = 0
+        while (true) {
+            val buffer = ByteArray(minOf(16_384, maxBytes - total + 1))
+            val count = channel.readAvailable(buffer, 0, buffer.size)
+            if (count == -1) break
+            if (count == 0) continue
+            total += count
+            if (total > maxBytes) return null
+            chunks += buffer.copyOf(count)
+        }
+        val bytes = ByteArray(total)
+        var offset = 0
+        chunks.forEach { chunk ->
+            chunk.copyInto(bytes, offset)
+            offset += chunk.size
+        }
+        return bytes
+    }
+
     private fun hydrateFromCacheIfNeeded() {
         if (cacheHydrated) return
         cacheHydrated = true
@@ -145,15 +348,12 @@ object ProfileBackgroundRepository {
     }
 
     private fun loadCachedAndPublish(item: SupabaseProfileBackgroundCatalogItem, portrait: Boolean) {
-        val landscape = MemberAssetStorage.loadProfileBackground(
-            "${item.id}-v${item.assetVersion}",
-        )
         val bytes = if (portrait) {
             item.portraitStoragePath?.let {
                 MemberAssetStorage.loadProfileBackground("${item.id}-portrait-v${item.assetVersion}")
-            } ?: landscape
+            } ?: MemberAssetStorage.loadProfileBackground("${item.id}-v${item.assetVersion}")
         } else {
-            landscape
+            MemberAssetStorage.loadProfileBackground("${item.id}-v${item.assetVersion}")
         } ?: return
         publishImage(item, portrait, bytes)
     }

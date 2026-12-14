@@ -4,6 +4,7 @@ import com.nuvio.app.core.sync.AppForegroundMonitor
 import com.nuvio.app.core.sync.AppVisibility
 import com.nuvio.app.features.membership.MemberAccess
 import com.nuvio.app.features.membership.MemberAccessRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,12 +35,20 @@ internal object AppIconRepository {
         val savedIcon = AppIconOption.entries.firstOrNull {
             it.key == savedKey && it.isAvailableOnCurrentPlatform
         }
-        val selected = savedIcon ?: AppIconOption.fromPlatformName(AppIconPlatform.currentIconName())
-        if (savedIcon == null && selected != AppIconOption.ORIGINAL) {
+        val selected = if (AppIconPlatform.preferPlatformIconOnLoad) {
+            AppIconOption.fromPlatformName(AppIconPlatform.currentIconName())
+        } else {
+            savedIcon ?: AppIconOption.fromPlatformName(AppIconPlatform.currentIconName())
+        }
+        if (savedIcon != selected && (AppIconPlatform.preferPlatformIconOnLoad || (savedIcon == null && selected != AppIconOption.ORIGINAL))) {
             AppIconPlatform.saveSelectedIconKey(selected.key)
         }
         _state.value = AppIconSettingsState(selected = selected)
         scope.launch { revertWhenEntitlementLost() }
+    }
+
+    fun requestSelect(icon: AppIconOption) {
+        scope.launch { select(icon) }
     }
 
     suspend fun select(icon: AppIconOption) {
@@ -53,9 +62,14 @@ internal object AppIconRepository {
             changeFailed = false,
         )
 
-        val changed = runCatching {
+        val changed = try {
             AppIconPlatform.activateIcon(icon.platformName)
-        }.getOrDefault(false)
+        } catch (e: CancellationException) {
+            _state.value = current
+            throw e
+        } catch (_: Throwable) {
+            false
+        }
         _state.value = if (changed) {
             AppIconPlatform.saveSelectedIconKey(icon.key)
             AppIconSettingsState(selected = icon)
