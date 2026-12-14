@@ -10,6 +10,9 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
@@ -23,6 +26,8 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.jetbrains_sans_bold
 import nuvio.composeapp.generated.resources.jetbrains_sans_regular
 import nuvio.composeapp.generated.resources.jetbrains_sans_semibold
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.Font
 
 val LocalAppTheme = staticCompositionLocalOf { AppTheme.WHITE }
@@ -62,7 +67,7 @@ private fun buildColorScheme(palette: ThemeColorPalette, amoled: Boolean = false
 
 private val JetBrainsSans: FontFamily
     @Composable
-    get() = FontFamily(
+    get() = LocalCustomAppFontFamily.current ?: FontFamily(
         Font(Res.font.jetbrains_sans_bold, FontWeight.Bold, FontStyle.Normal),
         Font(Res.font.jetbrains_sans_semibold, FontWeight.SemiBold, FontStyle.Normal),
         Font(Res.font.jetbrains_sans_regular, FontWeight.Normal, FontStyle.Normal),
@@ -70,7 +75,9 @@ private val JetBrainsSans: FontFamily
 
 private val NuvioTypography: Typography
     @Composable
-    get() = Typography(
+    get() {
+        val defaults = Typography()
+        return Typography(
         displayLarge = TextStyle(
             fontFamily = JetBrainsSans,
             fontSize = NuvioTokens.Type.pageDisplay,
@@ -78,6 +85,8 @@ private val NuvioTypography: Typography
             fontWeight = FontWeight.Bold,
             letterSpacing = NuvioTokens.LetterSpacing.pageDisplay,
         ),
+        displayMedium = defaults.displayMedium.copy(fontFamily = JetBrainsSans),
+        displaySmall = defaults.displaySmall.copy(fontFamily = JetBrainsSans),
         headlineLarge = TextStyle(
             fontFamily = JetBrainsSans,
             fontSize = NuvioTokens.Type.headline,
@@ -85,6 +94,8 @@ private val NuvioTypography: Typography
             fontWeight = FontWeight.SemiBold,
             letterSpacing = NuvioTokens.LetterSpacing.headline,
         ),
+        headlineMedium = defaults.headlineMedium.copy(fontFamily = JetBrainsSans),
+        headlineSmall = defaults.headlineSmall.copy(fontFamily = JetBrainsSans),
         titleLarge = TextStyle(
             fontFamily = JetBrainsSans,
             fontSize = NuvioTokens.Type.titleSm,
@@ -97,6 +108,7 @@ private val NuvioTypography: Typography
             lineHeight = NuvioTokens.LineHeight.bodyMd,
             fontWeight = FontWeight.SemiBold,
         ),
+        titleSmall = defaults.titleSmall.copy(fontFamily = JetBrainsSans),
         bodyLarge = TextStyle(
             fontFamily = JetBrainsSans,
             fontSize = NuvioTokens.Type.bodyApp,
@@ -109,12 +121,14 @@ private val NuvioTypography: Typography
             lineHeight = NuvioTokens.LineHeight.bodyMd,
             fontWeight = FontWeight.Normal,
         ),
+        bodySmall = defaults.bodySmall.copy(fontFamily = JetBrainsSans),
         labelLarge = TextStyle(
             fontFamily = JetBrainsSans,
             fontSize = NuvioTokens.Type.bodyMd,
             lineHeight = NuvioTokens.LineHeight.bodySm,
             fontWeight = FontWeight.SemiBold,
         ),
+        labelSmall = defaults.labelSmall.copy(fontFamily = JetBrainsSans),
         labelMedium = TextStyle(
             fontFamily = JetBrainsSans,
             fontSize = NuvioTokens.Type.labelSm,
@@ -122,7 +136,8 @@ private val NuvioTypography: Typography
             fontWeight = FontWeight.SemiBold,
             letterSpacing = NuvioTokens.LetterSpacing.label,
         ),
-    )
+        )
+    }
 
 private val NuvioTypeTokens: NuvioTypeScale
     @Composable
@@ -200,6 +215,31 @@ fun NuvioTheme(
     amoled: Boolean = false,
     customThemeColors: CustomThemeColors = CustomThemeColors.Default,
     themeGradientOpacity: Float = 0.85f,
+    content: @Composable () -> Unit,
+) {
+    val fontRevision by AppFont.revision.collectAsState()
+    val customFont by produceState<FontFamily?>(null, fontRevision) {
+        value = withContext(Dispatchers.Default) { AppFont.loadFamily() }
+    }
+    CompositionLocalProvider(LocalCustomAppFontFamily provides customFont) {
+        NuvioThemeContent(
+            darkTheme = darkTheme,
+            appTheme = appTheme,
+            amoled = amoled,
+            customThemeColors = customThemeColors,
+            themeGradientOpacity = themeGradientOpacity,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun NuvioThemeContent(
+    darkTheme: Boolean,
+    appTheme: AppTheme,
+    amoled: Boolean,
+    customThemeColors: CustomThemeColors,
+    themeGradientOpacity: Float,
     content: @Composable () -> Unit,
 ) {
     val palette = remember(appTheme, customThemeColors, themeGradientOpacity) {
