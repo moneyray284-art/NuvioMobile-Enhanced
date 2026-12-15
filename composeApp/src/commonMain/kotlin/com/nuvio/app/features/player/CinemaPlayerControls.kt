@@ -3,6 +3,7 @@ package com.nuvio.app.features.player
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -70,6 +71,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -452,9 +454,16 @@ internal fun CinemaPlayerControls(
     val glassEnabled = LocalPlayerControlGlassEnabled.current
     val safeHorizontal = horizontalSafePadding + metrics.horizontalPadding
     var moreMenuOpen by remember { mutableStateOf(false) }
+    var barTouched by remember { mutableStateOf(false) }
+    val scrubFadeAlpha by animateFloatAsState(
+        targetValue = if (barTouched && seekPreview != null) 0f else 1f,
+        animationSpec = tween(150),
+        label = "cinemaScrubFadeAlpha",
+    )
     LaunchedEffect(showPlaybackControls, infoOverlayVisible) {
         if (!showPlaybackControls || infoOverlayVisible) {
             moreMenuOpen = false
+            barTouched = false
         }
     }
 
@@ -526,7 +535,9 @@ internal fun CinemaPlayerControls(
                         onInteraction()
                         onInfoOverlayOpen()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = scrubFadeAlpha },
                 )
 
                 Row(
@@ -570,7 +581,10 @@ internal fun CinemaPlayerControls(
                                 onScrubFinished(it)
                             },
                             seekPreview = seekPreview,
-                            onTouchChange = onTimelineTouchChange,
+                            onTouchChange = { touched ->
+                                barTouched = touched
+                                onTimelineTouchChange(touched)
+                            },
                             chapters = chapters,
                             cinemaStyle = true,
                             modifier = Modifier.fillMaxSize(),
