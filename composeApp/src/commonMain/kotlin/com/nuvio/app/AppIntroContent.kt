@@ -126,7 +126,7 @@ private fun LaunchIntroContent(modifier: Modifier, onIntroFinished: () -> Unit) 
         AppIconRepository.ensureLoaded()
         AppIconRepository.state
     }.collectAsStateWithLifecycle()
-    val launchIcon = if (isIos) AppIconOption.ORIGINAL else iconState.selected
+    val launchIcon = iconState.selected
     Box(
         modifier = modifier
             .fillMaxSize()
