@@ -77,10 +77,15 @@ internal object NativeTabBridge {
         publishNativeTabBarBehavior(if (supported) behavior.key else NuvioTabBarBehavior.OFF.key)
     }
 
-    fun publishAccentColor(hexColor: String, gradientHexColors: List<String> = listOf(hexColor)) {
+    fun publishAccentColor(
+        hexColor: String,
+        gradientHexColors: List<String> = listOf(hexColor),
+        isKineticTheme: Boolean = false,
+    ) {
         publishNativeTabAccentColor(
             hexColor = hexColor,
             gradientHexColors = gradientHexColors.ifEmpty { listOf(hexColor) },
+            isKineticTheme = isKineticTheme,
         )
     }
 
@@ -271,7 +276,11 @@ internal expect fun publishNativeTabBarVisible(visible: Boolean)
 
 internal expect fun publishNativeSelectedTab(tabName: String)
 
-internal expect fun publishNativeTabAccentColor(hexColor: String, gradientHexColors: List<String>)
+internal expect fun publishNativeTabAccentColor(
+    hexColor: String,
+    gradientHexColors: List<String>,
+    isKineticTheme: Boolean,
+)
 
 internal expect fun publishNativeTabTitles(
     home: String,

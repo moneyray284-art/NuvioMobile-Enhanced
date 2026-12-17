@@ -2,6 +2,7 @@ package com.nuvio.app.features.membership
 
 import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.CustomThemeColors
+import com.nuvio.app.core.ui.isKineticTheme
 
 private val supporterThemes = linkedMapOf(
     AppTheme.GOLD to CosmeticEntitlement.GOLD_THEME,
@@ -12,15 +13,21 @@ private val supporterThemes = linkedMapOf(
 )
 
 private val standardThemes = listOf(AppTheme.WHITE) + AppTheme.entries.filterNot {
-    it == AppTheme.WHITE || it == AppTheme.CUSTOM || it in supporterThemes
+    it == AppTheme.WHITE || it == AppTheme.CUSTOM || it in supporterThemes || it.isKineticTheme
 }
-fun availableAppThemes(entitlements: CosmeticEntitlements): List<AppTheme> {
+
+val kineticAppThemes: List<AppTheme> = AppTheme.entries.filter { it.isKineticTheme }
+
+fun availableStandardAppThemes(entitlements: CosmeticEntitlements): List<AppTheme> {
     val supporter = supporterThemes
         .filterValues(entitlements::includes)
         .keys
         .toList()
     return supporter + AppTheme.CUSTOM + standardThemes
 }
+
+fun availableAppThemes(entitlements: CosmeticEntitlements): List<AppTheme> =
+    availableStandardAppThemes(entitlements) + kineticAppThemes
 
 fun resolveAppTheme(
     selectedTheme: AppTheme?,

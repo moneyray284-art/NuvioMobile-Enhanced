@@ -10,7 +10,11 @@ internal actual fun publishNativeTabBarVisible(visible: Boolean) = Unit
 
 internal actual fun publishNativeSelectedTab(tabName: String) = Unit
 
-internal actual fun publishNativeTabAccentColor(hexColor: String, gradientHexColors: List<String>) = Unit
+internal actual fun publishNativeTabAccentColor(
+    hexColor: String,
+    gradientHexColors: List<String>,
+    isKineticTheme: Boolean,
+) = Unit
 
 internal actual fun publishNativeTabTitles(
     home: String,

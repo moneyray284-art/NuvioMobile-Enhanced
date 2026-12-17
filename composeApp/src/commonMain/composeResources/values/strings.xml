@@ -1862,12 +1862,6 @@
     <string name="subtitle_language_unknown">Unknown</string>
     <string name="theme_white">White</string>
     <string name="theme_sunset">Sunset Glow</string>
-    <string name="theme_amethyst">Cosmic Amethyst</string>
-    <string name="theme_aurora_veil">Aurora Veil</string>
-    <string name="theme_velvet_eclipse">Velvet Eclipse</string>
-    <string name="theme_midnight_tide">Midnight Tide</string>
-    <string name="theme_nordic_pine">Nordic Pine</string>
-    <string name="theme_smoked_merlot">Smoked Merlot</string>
     <string name="theme_custom">Custom</string>
     <string name="custom_theme_title">Your custom gradient</string>
     <string name="custom_theme_subtitle">Choose three colors for your theme. Select a color to edit it.</string>
@@ -3452,4 +3446,10 @@
     <string name="theme_lavender_haze">Lavender Haze</string>
     <string name="theme_sakura">Sakura</string>
     <string name="theme_matcha">Matcha</string>
+    <string name="theme_section_kinetic_editions">Kinetic Editions</string>
+    <string name="theme_liquid_chrome">Liquid Chrome</string>
+    <string name="theme_crimson_carbon">Crimson Carbon</string>
+    <string name="theme_royal_cognac">Royal Cognac</string>
+    <string name="theme_solar_eclipse">Solar Eclipse</string>
+    <string name="theme_racing_emerald">Racing Emerald</string>
 </resources>

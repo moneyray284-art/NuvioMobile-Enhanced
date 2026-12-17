@@ -1235,6 +1235,11 @@ final class MPVPlayerViewController: UIViewController {
         pictureInPictureController = nil
     }
 
+    func requestInlineVideoRedraw() {
+        guard mpv != nil else { return }
+        command("osd-overlay", args: ["1", "ass-events", ""], checkForErrors: false)
+    }
+
     // MARK: - Playback API
 
     func loadFile(_ urlString: String, audioUrl: String? = nil, requestHeaders: [String: String] = [:], subtitles: [PluginSubtitle] = [], lavfOptions: String = "") {

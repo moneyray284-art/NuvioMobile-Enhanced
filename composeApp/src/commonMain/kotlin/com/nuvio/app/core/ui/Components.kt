@@ -16,6 +16,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -245,12 +248,43 @@ fun NuvioScreenHeader(
                 horizontalArrangement = Arrangement.spacedBy(tokens.spacing.controlGap),
             ) {
                 if (onBack != null) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(Res.string.action_back),
-                            tint = tokens.colors.textPrimary,
-                        )
+                    val currentTheme = MaterialTheme.appTheme
+                    val palette = MaterialTheme.themePalette
+                    if (currentTheme.isKineticTheme) {
+                        var backTapCount by remember { mutableIntStateOf(0) }
+                        Box(
+                            modifier = Modifier
+                                .size(NuvioTokens.Space.s40)
+                                .clip(CircleShape)
+                                .background(palette.backgroundCard)
+                                .border(1.25.dp, palette.accentBrush(), CircleShape)
+                                .kineticOrbitalRimTrace(
+                                    enabled = true,
+                                    palette = palette,
+                                    triggerKey = Pair(currentTheme, backTapCount),
+                                    shape = CircleShape,
+                                )
+                                .clickable {
+                                    backTapCount++
+                                    onBack()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(Res.string.action_back),
+                                tint = tokens.colors.textPrimary,
+                                modifier = Modifier.size(NuvioTokens.Icon.md),
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(Res.string.action_back),
+                                tint = tokens.colors.textPrimary,
+                            )
+                        }
                     }
                 }
                 AnimatedContent(
@@ -356,12 +390,34 @@ fun NuvioBackButton(
 ) {
     if (hiddenUnderNativeNavigation && LocalUseNativeNavigation.current && !LocalNativeNavigationBarHidden.current) return
 
+    val currentTheme = MaterialTheme.appTheme
+    val palette = MaterialTheme.themePalette
+    val isKinetic = currentTheme.isKineticTheme
+    var tapCount by remember { mutableIntStateOf(0) }
+
     Box(
         modifier = modifier
             .size(buttonSize)
             .clip(shape)
             .background(containerColor)
-            .clickable(onClick = onClick),
+            .then(
+                if (isKinetic) {
+                    Modifier
+                        .border(1.25.dp, palette.accentBrush(), shape)
+                        .kineticOrbitalRimTrace(
+                            enabled = true,
+                            palette = palette,
+                            triggerKey = Pair(currentTheme, tapCount),
+                            shape = shape,
+                        )
+                } else {
+                    Modifier
+                },
+            )
+            .clickable {
+                if (isKinetic) tapCount++
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -381,19 +437,31 @@ fun NuvioPrimaryButton(
     onClick: () -> Unit = {},
 ) {
     val tokens = MaterialTheme.nuvio
+    val currentTheme = MaterialTheme.appTheme
     val palette = MaterialTheme.themePalette
+    val isKinetic = currentTheme.isKineticTheme && enabled
+    var tapCount by remember { mutableIntStateOf(0) }
     val containerBrush = if (enabled) {
         palette.accentBrush()
     } else {
         palette.accentBrush(alpha = tokens.opacity.disabled)
     }
     Button(
-        onClick = onClick,
+        onClick = {
+            if (isKinetic) tapCount++
+            onClick()
+        },
         modifier = modifier
             .fillMaxWidth()
             .height(NuvioTokens.Space.s48 + NuvioTokens.Space.s4)
             .clip(tokens.shapes.button)
-            .background(containerBrush),
+            .background(containerBrush)
+            .kineticOrbitalRimTrace(
+                enabled = isKinetic,
+                palette = palette,
+                triggerKey = Pair(currentTheme, tapCount),
+                shape = tokens.shapes.button,
+            ),
         enabled = enabled,
         shape = tokens.shapes.button,
         colors = ButtonDefaults.buttonColors(

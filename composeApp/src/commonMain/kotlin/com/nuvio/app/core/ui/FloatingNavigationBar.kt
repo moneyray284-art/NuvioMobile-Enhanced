@@ -310,6 +310,13 @@ internal fun FloatingNavigationBar(
                             ) {
                                 Box(
                                     Modifier.matchParentSize()
+                                        .kineticOrbitalRimTrace(
+                                            enabled = appTheme.isKineticTheme && gradientRimPalette != null,
+                                            palette = gradientRimPalette ?: MaterialTheme.themePalette,
+                                            triggerKey = Pair(appTheme, selectedIndex),
+                                            shape = floatingBarShape,
+                                            strokeWidth = 2.dp,
+                                        )
                                         .drawWithCache {
                                             val outline = floatingBarShape.createOutline(size, layoutDirection, this)
                                             val outlinePath = Path().apply { addOutline(outline) }

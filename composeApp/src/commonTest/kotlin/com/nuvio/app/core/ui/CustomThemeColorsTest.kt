@@ -86,14 +86,14 @@ class CustomThemeColorsTest {
 
     @Test
     fun gradientOpacityBlendsNativeAccentAndGradientColorsTogether() {
-        val palette = ThemeColors.getColorPalette(AppTheme.MIDNIGHT_TIDE).withGradientOpacity(0.5f)
+        val palette = ThemeColors.getColorPalette(AppTheme.LIQUID_CHROME).withGradientOpacity(0.5f)
 
         assertEquals(formatHexColor(palette.secondary.toArgb() and 0xFFFFFF), palette.nativeAccentHex)
         assertEquals(
             palette.accentGradient.map { formatHexColor(it.toArgb() and 0xFFFFFF) },
             palette.nativeAccentGradientHex(),
         )
-        assertTrue(palette.secondary != ThemeColors.getColorPalette(AppTheme.MIDNIGHT_TIDE).secondary)
+        assertTrue(palette.secondary != ThemeColors.getColorPalette(AppTheme.LIQUID_CHROME).secondary)
     }
 
     @Test

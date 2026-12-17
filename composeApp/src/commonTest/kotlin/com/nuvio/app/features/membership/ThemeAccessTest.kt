@@ -3,8 +3,10 @@ package com.nuvio.app.features.membership
 import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.CustomThemeColors
 import com.nuvio.app.core.ui.isGradientTheme
+import com.nuvio.app.core.ui.isKineticTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ThemeAccessTest {
@@ -86,5 +88,27 @@ class ThemeAccessTest {
 
         assertEquals(listOf(AppTheme.GOLD, AppTheme.CUSTOM, AppTheme.WHITE), themes.take(3))
         assertEquals(themes.size, themes.distinct().size)
+    }
+
+    @Test
+    fun kineticEditionsAreSelectableGradientThemesSeparatedFromStandardThemes() {
+        val expectedKinetic = listOf(
+            AppTheme.LIQUID_CHROME,
+            AppTheme.CRIMSON_CARBON,
+            AppTheme.ROYAL_COGNAC,
+            AppTheme.SOLAR_ECLIPSE,
+            AppTheme.RACING_EMERALD,
+        )
+        val standard = availableStandardAppThemes(CosmeticEntitlements.None)
+        val allAvailable = availableAppThemes(CosmeticEntitlements.None)
+
+        assertEquals(expectedKinetic, kineticAppThemes)
+        expectedKinetic.forEach { theme ->
+            assertTrue(theme.isKineticTheme)
+            assertTrue(theme.isGradientTheme)
+            assertFalse(theme in standard)
+            assertTrue(theme in allAvailable)
+            assertEquals(theme, resolveAppTheme(theme, CosmeticEntitlements.None))
+        }
     }
 }

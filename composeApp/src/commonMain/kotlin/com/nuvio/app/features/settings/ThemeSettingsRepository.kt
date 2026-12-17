@@ -5,6 +5,7 @@ import com.nuvio.app.core.ui.CustomThemeColors
 import com.nuvio.app.core.ui.NativeTabBridge
 import com.nuvio.app.core.ui.ThemeColors
 import com.nuvio.app.core.ui.isGradientTheme
+import com.nuvio.app.core.ui.isKineticTheme
 import com.nuvio.app.core.ui.withGradientOpacity
 import com.nuvio.app.core.ui.glass.LiquidGlassSettings
 import com.nuvio.app.core.ui.glass.LiquidGlassStyle
@@ -131,6 +132,7 @@ object ThemeSettingsRepository {
         NativeTabBridge.publishAccentColor(
             hexColor = AppTheme.WHITE.nativeTabAccentHex(),
             gradientHexColors = ThemeColors.getColorPalette(AppTheme.WHITE).nativeAccentGradientHex(),
+            isKineticTheme = false,
         )
         NativeTabBridge.publishTabBarBehavior(resetTabBarBehavior)
         NativeTabBridge.publishLiquidGlassEnabled(resetTabBarBehavior.isEnabled)
@@ -151,7 +153,9 @@ object ThemeSettingsRepository {
     fun applyProfileTheme(profileId: Int) {
         val stored = ThemeSettingsStorage.loadSelectedTheme(profileId)
         val theme = when (stored?.uppercase()) {
-            "CYBER_MINT", "SOLAR_FLARE" -> AppTheme.MIDNIGHT_TIDE
+            "CYBER_MINT", "SOLAR_FLARE",
+            "MIDNIGHT_TIDE", "NORDIC_PINE", "SMOKED_MERLOT",
+            "AURORA_VEIL", "AMETHYST", "VELVET_ECLIPSE",
             "CRIMSON", "OCEAN", "VIOLET", "EMERALD", "AMBER", "ROSE",
             "TITANIUM_MIST", "DUSK_SLATE", "OBSIDIAN_BRONZE" -> AppTheme.WHITE
             null -> null
@@ -462,6 +466,7 @@ object ThemeSettingsRepository {
         NativeTabBridge.publishAccentColor(
             hexColor = palette.nativeAccentHex,
             gradientHexColors = palette.nativeAccentGradientHex(),
+            isKineticTheme = effective.isKineticTheme,
         )
     }
 }

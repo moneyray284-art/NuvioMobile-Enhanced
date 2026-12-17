@@ -64,6 +64,7 @@ final class RootComposeViewController: UIViewController {
     private var trailingConstraint: NSLayoutConstraint?
     private var isHalfOpen = false
     private var foldBoundsSize = CGSize.zero
+    private var popGestureDelegate: KineticPopGestureDelegate?
 
     init(
         contentController: UIViewController,
@@ -252,6 +253,7 @@ final class RootComposeViewController: UIViewController {
         refreshContainingTabBarVisibility()
         refreshImmersiveSystemUI()
         setInteractiveContentPopGestureEnabled(false)
+        ensureInteractivePopGestureEnabled()
         setNavigationBarPassthroughEnabled(true)
         removeBarBlur()
     }
@@ -261,6 +263,7 @@ final class RootComposeViewController: UIViewController {
         refreshContainingTabBarVisibility()
         refreshImmersiveSystemUI()
         setInteractiveContentPopGestureEnabled(false)
+        ensureInteractivePopGestureEnabled()
         removeBarBlur()
         if let tabBarController {
             onTabBarControllerAvailable?(tabBarController)
@@ -315,6 +318,15 @@ final class RootComposeViewController: UIViewController {
         if #available(iOS 26.0, *) {
             navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = enabled
         }
+    }
+
+    private func ensureInteractivePopGestureEnabled() {
+        guard let nav = navigationController, nav.viewControllers.count > 1 else { return }
+        let delegate = popGestureDelegate ?? KineticPopGestureDelegate(navigationController: nav)
+        delegate.navigationController = nav
+        popGestureDelegate = delegate
+        nav.interactivePopGestureRecognizer?.isEnabled = true
+        nav.interactivePopGestureRecognizer?.delegate = delegate
     }
 
     private func setNavigationBarPassthroughEnabled(_ enabled: Bool) {
@@ -693,12 +705,14 @@ final class NativeTabIconStore: ObservableObject {
     private static let chromeDidChange = Notification.Name("NuvioNativeTabChromeDidChange")
     private static let accentKey = "NuvioNativeTabAccentColor"
     private static let accentGradientKey = "NuvioNativeTabAccentGradient"
+    private static let kineticThemeKey = "NuvioNativeKineticThemeEnabled"
     private static let profileNameKey = "NuvioNativeProfileName"
     private static let profileColorKey = "NuvioNativeProfileAvatarColor"
     private static let profileURLKey = "NuvioNativeProfileAvatarURL"
     private static let profileBackgroundKey = "NuvioNativeProfileAvatarBackgroundColor"
 
     @Published private(set) var revision = 0
+    @Published private(set) var isKineticTheme = false
     @Published private(set) var accentColor = UIColor(
         red: 0.96,
         green: 0.96,
@@ -773,6 +787,7 @@ final class NativeTabIconStore: ObservableObject {
         accentColors = (defaults.string(forKey: Self.accentGradientKey) ?? "")
             .split(separator: ",")
             .compactMap { UIColor(hexString: String($0).trimmingCharacters(in: .whitespaces)) }
+        isKineticTheme = defaults.bool(forKey: Self.kineticThemeKey)
 
         let nextURL = defaults.string(forKey: Self.profileURLKey)
         guard nextURL != profileAvatarURL else {
@@ -1497,6 +1512,7 @@ struct TabContentView: View {
     let usesTabletFloatingTabBar: Bool
     @ObservedObject var coordinator: TabNavigationCoordinator
     @ObservedObject var appCoordinator: AppNavigationCoordinator
+    @ObservedObject var iconStore: NativeTabIconStore
 
     var body: some View {
         NavigationStack(
@@ -1522,7 +1538,8 @@ struct TabContentView: View {
                         usesNativeTabBar: usesNativeTabBar,
                         usesTabletFloatingTabBar: usesTabletFloatingTabBar,
                         coordinator: coordinator,
-                        appCoordinator: appCoordinator
+                        appCoordinator: appCoordinator,
+                        iconStore: iconStore
                     )
                     .id(wrapper.id)
                 } else {
@@ -1530,7 +1547,7 @@ struct TabContentView: View {
                 }
             }
         }
-        .tint(Color(uiColor: .label))
+        .tint(Color(uiColor: iconStore.accentColor))
         .toolbar(
             usesNativeTabBar &&
                 appCoordinator.isMainContentVisible &&
@@ -1630,6 +1647,155 @@ private struct NativeToolbarUIKitButton: UIViewRepresentable {
     }
 }
 
+private final class KineticPopGestureDelegate: NSObject, UIGestureRecognizerDelegate {
+    weak var navigationController: UINavigationController?
+
+    init(navigationController: UINavigationController?) {
+        self.navigationController = navigationController
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        (navigationController?.viewControllers.count ?? 0) > 1
+    }
+}
+
+private struct OrbitalRimArc: Shape {
+    var progress: CGFloat
+    var phaseOffset: CGFloat = 0
+    var arcLength: CGFloat = 0.20
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        guard progress > 0, progress < 1 else { return Path() }
+        let head = progress + phaseOffset
+        let start = head - arcLength
+        var path = Path()
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let radius = min(rect.width, rect.height) / 2
+        path.addArc(
+            center: center,
+            radius: radius,
+            startAngle: Angle(degrees: Double(start * 360) - 90),
+            endAngle: Angle(degrees: Double(head * 360) - 90),
+            clockwise: false
+        )
+        return path
+    }
+}
+
+private struct KineticTapButton: UIViewRepresentable {
+    let label: String
+    let onTap: () -> Void
+
+    final class Coordinator: NSObject {
+        var onTap: () -> Void
+
+        init(onTap: @escaping () -> Void) {
+            self.onTap = onTap
+        }
+
+        @objc func handleTap() {
+            onTap()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onTap: onTap)
+    }
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.backgroundColor = .clear
+        button.accessibilityLabel = label
+        button.addTarget(context.coordinator, action: #selector(Coordinator.handleTap), for: .touchUpInside)
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        context.coordinator.onTap = onTap
+        button.accessibilityLabel = label
+    }
+
+    @available(iOS 16.0, *)
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIButton, context: Context) -> CGSize? {
+        CGSize(width: 38, height: 38)
+    }
+}
+
+@available(iOS 16.0, *)
+private struct KineticBackButton: View {
+    @ObservedObject var iconStore: NativeTabIconStore
+    let action: () -> Void
+
+    @State private var traceProgress: CGFloat = 0
+    @State private var traceOpacity: Double = 0
+    @State private var traceGeneration = 0
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Color(red: 0.08, green: 0.08, blue: 0.095).opacity(0.92))
+            Circle()
+                .strokeBorder(iconStore.accentStyle(), lineWidth: 1.25)
+            ForEach([CGFloat(0), CGFloat(0.5)], id: \.self) { offset in
+                OrbitalRimArc(progress: traceProgress, phaseOffset: offset, arcLength: 0.20)
+                    .stroke(
+                        iconStore.accentStyle(),
+                        style: StrokeStyle(lineWidth: 2.0, lineCap: .round)
+                    )
+                    .padding(0.75)
+                OrbitalRimArc(progress: traceProgress, phaseOffset: offset, arcLength: 0.055)
+                    .stroke(
+                        Color.white.opacity(0.95),
+                        style: StrokeStyle(lineWidth: 2.1, lineCap: .round)
+                    )
+                    .padding(0.75)
+            }
+            .opacity(traceOpacity)
+            Image(systemName: "chevron.left")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .offset(x: -0.5)
+        }
+        .allowsHitTesting(false)
+        .frame(width: 38, height: 38)
+        .overlay {
+            KineticTapButton(label: "Back") {
+                runOrbitalTrace()
+                action()
+            }
+            .clipShape(Circle())
+        }
+        .onAppear {
+            runOrbitalTrace()
+        }
+    }
+
+    private func runOrbitalTrace() {
+        traceGeneration += 1
+        let currentGeneration = traceGeneration
+        traceProgress = 0
+        traceOpacity = 0
+        withAnimation(.easeIn(duration: 0.09)) {
+            traceOpacity = 1
+        }
+        withAnimation(.timingCurve(0.35, 0.0, 0.2, 1.0, duration: 0.90)) {
+            traceProgress = 1.0
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.76) {
+            guard traceGeneration == currentGeneration else { return }
+            withAnimation(.easeOut(duration: 0.14)) {
+                traceOpacity = 0
+            }
+        }
+    }
+}
+
+@available(iOS 16.0, *)
 private struct DetailDestinationView: View {
     let wrapper: RouteWrapper
     @ObservedObject private var toolbarStore = NativeToolbarStore.shared
@@ -1637,6 +1803,7 @@ private struct DetailDestinationView: View {
     let usesTabletFloatingTabBar: Bool
     @ObservedObject var coordinator: TabNavigationCoordinator
     @ObservedObject var appCoordinator: AppNavigationCoordinator
+    @ObservedObject var iconStore: NativeTabIconStore
     @StateObject private var libraryToolbar = LibraryToolbarModel()
 
     private var toolbarActions: [NativeToolbarAction] {
@@ -1654,6 +1821,30 @@ private struct DetailDestinationView: View {
 
     private var showsReadabilityFade: Bool {
         !wrapper.route.hidesNavigationBar && !usesComposeNavigationHeader
+    }
+
+    private var showsKineticBackButton: Bool {
+        iconStore.isKineticTheme && !wrapper.route.hidesNavigationBar
+    }
+
+    @ToolbarContentBuilder
+    private var kineticBackToolbarItem: some ToolbarContent {
+        if showsKineticBackButton {
+            if #available(iOS 26.0, *) {
+                ToolbarItem(placement: .topBarLeading) {
+                    KineticBackButton(iconStore: iconStore) {
+                        coordinator.pop()
+                    }
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarLeading) {
+                    KineticBackButton(iconStore: iconStore) {
+                        coordinator.pop()
+                    }
+                }
+            }
+        }
     }
 
     private var content: some View {
@@ -1677,8 +1868,10 @@ private struct DetailDestinationView: View {
         }
         .navigationTitle(wrapper.route.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(showsKineticBackButton)
         .toolbarRole(usesComposeNavigationHeader ? .editor : .automatic)
         .toolbar {
+            kineticBackToolbarItem
             if usesComposeNavigationHeader {
                 ToolbarItem(placement: .principal) {
                     Color.clear.frame(width: 1, height: 1)
@@ -2108,7 +2301,8 @@ struct NativeNavContentView: View {
                         usesNativeTabBar: usesNativeTabBar,
                         usesTabletFloatingTabBar: usesTabletFloatingTabBar,
                         coordinator: appCoordinator.coordinator(for: tab),
-                        appCoordinator: appCoordinator
+                        appCoordinator: appCoordinator,
+                        iconStore: iconStore
                     )
                     .opacity(appCoordinator.selectedTab == tab ? 1 : 0)
                     .allowsHitTesting(appCoordinator.selectedTab == tab)
@@ -2136,7 +2330,8 @@ struct NativeNavContentView: View {
                             usesNativeTabBar: usesNativeTabBar,
                             usesTabletFloatingTabBar: usesTabletFloatingTabBar,
                             coordinator: appCoordinator.coordinator(for: tab),
-                            appCoordinator: appCoordinator
+                            appCoordinator: appCoordinator,
+                            iconStore: iconStore
                         )
                         .hidesTabBarBackground()
                     } label: {
@@ -2174,7 +2369,8 @@ struct NativeNavContentView: View {
                             usesNativeTabBar: usesNativeTabBar,
                             usesTabletFloatingTabBar: usesTabletFloatingTabBar,
                             coordinator: appCoordinator.coordinator(for: tab),
-                            appCoordinator: appCoordinator
+                            appCoordinator: appCoordinator,
+                            iconStore: iconStore
                         )
                         .hidesTabBarBackground()
                     } label: {

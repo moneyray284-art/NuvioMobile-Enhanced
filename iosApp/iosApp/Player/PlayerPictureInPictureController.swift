@@ -49,6 +49,7 @@ final class PlayerPictureInPictureController: NSObject,
     private var waitingForInlinePresentation = false
     private var restoringInline = false
     private var inlinePresentationPrepared = false
+    private var inlinePresentationTimeout: DispatchWorkItem?
     private var parksOnStart = false
 
     private var isParked: Bool {
@@ -57,6 +58,8 @@ final class PlayerPictureInPictureController: NSObject,
     }
 
     private func cancelInlinePresentationWait() {
+        inlinePresentationTimeout?.cancel()
+        inlinePresentationTimeout = nil
         waitingForInlinePresentation = false
         restoringInline = false
         inlinePresentationPrepared = false
@@ -70,21 +73,40 @@ final class PlayerPictureInPictureController: NSObject,
         guard !inlinePresentationPrepared, !isBackground,
               UIApplication.shared.applicationState == .active,
               owner?.viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive,
-              owner?.isPlayerPlaying == true, owner?.isPlayerLoading == false,
+              owner?.isPlayerLoading == false,
+              let owner,
               let metalLayer else { return }
         inlinePresentationPrepared = true
         waitingForInlinePresentation = true
-        frameLock.lock()
-        feedingRestoreTransition = true
-        frameLock.unlock()
+        if owner.isPlayerPlaying {
+            frameLock.lock()
+            feedingRestoreTransition = true
+            frameLock.unlock()
+        }
         metalLayer.observeNextPresentedDrawable { [weak self] _ in
             guard let self, self.waitingForInlinePresentation, !self.isBackground else { return }
+            self.inlinePresentationTimeout?.cancel()
+            self.inlinePresentationTimeout = nil
             self.waitingForInlinePresentation = false
             if !self.isActive, !self.isStarting {
                 self.owner?.setPictureInPicturePlaceholderVisible(false)
             }
         }
         metalLayer.nuvioPiPConsumesVideo = false
+        if !owner.isPlayerPlaying {
+            owner.requestInlineVideoRedraw()
+            let timeout = DispatchWorkItem { [weak self] in
+                guard let self, self.waitingForInlinePresentation, !self.isBackground else { return }
+                self.metalLayer?.cancelPresentationObserver()
+                self.inlinePresentationTimeout = nil
+                self.waitingForInlinePresentation = false
+                if !self.isActive, !self.isStarting {
+                    self.owner?.setPictureInPicturePlaceholderVisible(false)
+                }
+            }
+            inlinePresentationTimeout = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: timeout)
+        }
     }
 
     var keepsPlaybackAlive: Bool { isStarting || isActive }
@@ -93,8 +115,8 @@ final class PlayerPictureInPictureController: NSObject,
     var isPictureInPictureActive: Bool { controller?.isPictureInPictureActive == true }
 
     func start() {
-        guard let controller, !controller.isPictureInPictureActive else { return }
-        metalLayer?.nuvioPiPConsumesVideo = true
+        guard let controller, !controller.isPictureInPictureActive,
+              controller.isPictureInPicturePossible, receivedFrame else { return }
         stopRequested = false
         shouldReturnToInline = false
         parksOnStart = true
@@ -236,7 +258,7 @@ final class PlayerPictureInPictureController: NSObject,
 
     func updatePlaybackState() {
         if waitingForInlinePresentation,
-           owner?.isPlayerPlaying != true || owner?.isPlayerLoading == true {
+           owner?.isPlayerLoading == true {
             cancelInlinePresentationWait()
             owner?.setPictureInPicturePlaceholderVisible(false)
         }
@@ -259,6 +281,7 @@ final class PlayerPictureInPictureController: NSObject,
         isForegroundActive = false
         shouldReturnToInline = false
         stopRequested = false
+        parksOnStart = false
         metalLayer?.nuvioPiPConsumesVideo = true
         if !keepsPlaybackAlive, receivedFrame, owner?.isPlayerPlaying == true,
            controller?.isPictureInPicturePossible == true {
@@ -320,6 +343,9 @@ final class PlayerPictureInPictureController: NSObject,
             isActive = false
             shouldReturnToInline = false
             metalLayer?.nuvioPiPConsumesVideo = false
+            if owner?.isPlayerPlaying != true, owner?.isPlayerLoading == false {
+                owner?.requestInlineVideoRedraw()
+            }
         }
     }
 
@@ -409,6 +435,10 @@ final class PlayerPictureInPictureController: NSObject,
         stopRequested = false
         shouldReturnToInline = false
         metalLayer?.nuvioPiPConsumesVideo = isBackground
+        if !isBackground, !inlinePresentationPrepared,
+           owner?.isPlayerPlaying != true, owner?.isPlayerLoading == false {
+            owner?.requestInlineVideoRedraw()
+        }
         NotificationCenter.default.post(name: playerPictureInPictureDidStopNotification, object: nil)
         if isBackground { owner?.pauseBackgroundPlayback() }
         if isParked {

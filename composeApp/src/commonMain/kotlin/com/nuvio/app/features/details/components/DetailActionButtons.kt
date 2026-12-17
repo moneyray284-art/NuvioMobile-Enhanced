@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +54,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.rounded.Download
 import com.nuvio.app.core.ui.AppIconResource
 import com.nuvio.app.core.ui.accentBrush
+import com.nuvio.app.core.ui.appTheme
+import com.nuvio.app.core.ui.isKineticTheme
+import com.nuvio.app.core.ui.kineticOrbitalRimTrace
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.themePalette
 import com.nuvio.app.core.ui.appIconPainter
@@ -725,6 +729,10 @@ private fun PlayButton(
     onPlayLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val currentTheme = MaterialTheme.appTheme
+    val palette = MaterialTheme.themePalette
+    val isKinetic = currentTheme.isKineticTheme && playEnabled
+    var tapCount by remember { mutableIntStateOf(0) }
         Surface(
             modifier = modifier
                 .height(buttonHeight)
@@ -732,7 +740,13 @@ private fun PlayButton(
                     if (playEnabled) {
                         Modifier
                             .clip(playShape)
-                            .background(MaterialTheme.themePalette.accentBrush())
+                            .background(palette.accentBrush())
+                            .kineticOrbitalRimTrace(
+                                enabled = isKinetic,
+                                palette = palette,
+                                triggerKey = Pair(currentTheme, tapCount),
+                                shape = playShape,
+                            )
                     } else {
                         Modifier
                     },
@@ -751,6 +765,7 @@ private fun PlayButton(
                     .combinedClickable(
                         enabled = playEnabled,
                         onClick = {
+                            if (isKinetic) tapCount++
                             onPlayClick()
                         },
                         onLongClick = onPlayLongClick,

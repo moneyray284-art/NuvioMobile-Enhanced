@@ -289,6 +289,9 @@ class ThemeSettingsRepositoryTest {
     @Test
     fun removedThemesResolveToWhiteForEveryProfile() {
         val removedThemes = listOf(
+            "CYBER_MINT", "SOLAR_FLARE",
+            "MIDNIGHT_TIDE", "NORDIC_PINE", "SMOKED_MERLOT",
+            "AURORA_VEIL", "AMETHYST", "VELVET_ECLIPSE",
             "CRIMSON", "OCEAN", "VIOLET", "EMERALD", "AMBER", "ROSE",
             "TITANIUM_MIST", "DUSK_SLATE", "OBSIDIAN_BRONZE",
         )
@@ -309,16 +312,16 @@ class ThemeSettingsRepositoryTest {
         preferences.edit()
             .putFloat(ProfileScopedKey.of("theme_gradient_opacity", 7), 0.35f)
             .putFloat(ProfileScopedKey.of("theme_gradient_opacity", 8), 0.72f)
-            .putString(ProfileScopedKey.of("selected_theme", 7), AppTheme.MIDNIGHT_TIDE.name)
-            .putString(ProfileScopedKey.of("selected_theme", 8), AppTheme.AMETHYST.name)
+            .putString(ProfileScopedKey.of("selected_theme", 7), AppTheme.LIQUID_CHROME.name)
+            .putString(ProfileScopedKey.of("selected_theme", 8), AppTheme.CRIMSON_CARBON.name)
             .commit()
 
         ThemeSettingsRepository.applyProfileTheme(7)
         assertEquals(0.35f, ThemeSettingsRepository.themeGradientOpacity.value)
-        assertEquals(AppTheme.MIDNIGHT_TIDE, ThemeSettingsRepository.selectedTheme.value)
+        assertEquals(AppTheme.LIQUID_CHROME, ThemeSettingsRepository.selectedTheme.value)
 
         ThemeSettingsRepository.applyProfileTheme(8)
         assertEquals(0.72f, ThemeSettingsRepository.themeGradientOpacity.value)
-        assertEquals(AppTheme.AMETHYST, ThemeSettingsRepository.selectedTheme.value)
+        assertEquals(AppTheme.CRIMSON_CARBON, ThemeSettingsRepository.selectedTheme.value)
     }
 }

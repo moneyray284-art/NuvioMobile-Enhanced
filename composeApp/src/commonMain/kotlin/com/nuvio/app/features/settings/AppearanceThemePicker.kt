@@ -22,11 +22,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,14 +48,18 @@ import com.nuvio.app.core.ui.CustomThemeColors
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.ThemeColors
 import com.nuvio.app.core.ui.accentBrush
+import com.nuvio.app.core.ui.isKineticTheme
+import com.nuvio.app.core.ui.kineticOrbitalRimTrace
 import com.nuvio.app.core.ui.labelRes
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.membership.MemberAccessRepository
-import com.nuvio.app.features.membership.availableAppThemes
+import com.nuvio.app.features.membership.availableStandardAppThemes
+import com.nuvio.app.features.membership.kineticAppThemes
 import com.nuvio.app.features.profiles.ProfileRepository
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.cd_selected
 import nuvio.composeapp.generated.resources.custom_theme_edit
+import nuvio.composeapp.generated.resources.theme_section_kinetic_editions
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -126,7 +132,8 @@ internal fun AppearanceThemePicker(
     val profileId = profileState.activeProfile?.profileIndex
     val gradientEnabled = memberAccess.tier != null
     var showEditor by rememberSaveable(profileId, gradientEnabled) { mutableStateOf(false) }
-    val themes = availableAppThemes(memberAccess.entitlements)
+    val tokens = MaterialTheme.nuvio
+    val standardThemes = availableStandardAppThemes(memberAccess.entitlements)
     val themeSpacing = if (isTablet) NuvioTokens.Space.s16 else NuvioTokens.Space.s12
     BoxWithConstraints(
         modifier = Modifier
@@ -141,7 +148,7 @@ internal fun AppearanceThemePicker(
         val themeColumns = ((maxWidth + themeSpacing) / (minThemeCellWidth + themeSpacing))
             .toInt().coerceIn(1, preferredColumns)
         Column(verticalArrangement = Arrangement.spacedBy(themeSpacing)) {
-            themes.chunked(themeColumns).forEach { rowThemes ->
+            standardThemes.chunked(themeColumns).forEach { rowThemes ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(themeSpacing),
@@ -158,6 +165,36 @@ internal fun AppearanceThemePicker(
                         )
                     }
                     repeat(themeColumns - rowThemes.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            if (kineticAppThemes.isNotEmpty()) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = NuvioTokens.Space.s6),
+                    color = tokens.colors.borderDefault,
+                )
+                Text(
+                    text = stringResource(Res.string.theme_section_kinetic_editions),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tokens.colors.textSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = NuvioTokens.Space.s2),
+                )
+                kineticAppThemes.chunked(themeColumns).forEach { rowThemes ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(themeSpacing),
+                    ) {
+                        rowThemes.forEach { theme ->
+                            ThemeChip(
+                                theme = theme,
+                                customColors = customColors,
+                                isSelected = theme == selectedTheme,
+                                onClick = { onThemeSelected(theme) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(themeColumns - rowThemes.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
@@ -184,18 +221,35 @@ private fun ThemeChip(
     val palette = remember(theme, customColors) {
         ThemeColors.getColorPalette(theme, customColors)
     }
+    var tapCount by remember { mutableIntStateOf(0) }
+    val isKineticSelected = theme.isKineticTheme && isSelected
     Column(
         modifier = modifier
             .clip(tokens.shapes.compactCard)
-            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+            .selectable(
+                selected = isSelected,
+                role = Role.RadioButton,
+                onClick = {
+                    if (theme.isKineticTheme) tapCount++
+                    onClick()
+                },
+            )
             .padding(horizontal = NuvioTokens.Space.s4, vertical = NuvioTokens.Space.s8),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            modifier = Modifier.size(NuvioTokens.Space.s56).then(
-                if (isSelected) Modifier.border(tokens.borders.medium, palette.focusRing, CircleShape)
-                else Modifier,
-            ),
+            modifier = Modifier
+                .size(NuvioTokens.Space.s56)
+                .then(
+                    if (isSelected) Modifier.border(tokens.borders.medium, palette.focusRing, CircleShape)
+                    else Modifier,
+                )
+                .kineticOrbitalRimTrace(
+                    enabled = isKineticSelected,
+                    palette = palette,
+                    triggerKey = Pair(theme, tapCount),
+                    shape = CircleShape,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Box(

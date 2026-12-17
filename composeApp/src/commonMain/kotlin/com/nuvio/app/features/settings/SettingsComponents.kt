@@ -2,6 +2,8 @@ package com.nuvio.app.features.settings
 
 import com.nuvio.app.core.ui.background.appGlassBackdrop
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,10 +20,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
@@ -37,12 +41,19 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -58,6 +69,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.LocalNuvioListItemSpacing
+import com.nuvio.app.core.ui.appTheme
+import com.nuvio.app.core.ui.isKineticTheme
+import com.nuvio.app.core.ui.kineticOrbitalRimTrace
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.NuvioActionLabel
 import com.nuvio.app.core.ui.NuvioBackButton
@@ -471,17 +485,88 @@ internal fun SettingsSwitchRow(
                 )
             }
         }
-        Switch(
+        SettingsSwitchControl(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled,
             modifier = Modifier.padding(start = 4.dp),
+        )
+    }
+}
+
+@Composable
+internal fun SettingsSwitchControl(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val tokens = MaterialTheme.nuvio
+    val currentTheme = MaterialTheme.appTheme
+    val palette = MaterialTheme.themePalette
+
+    if (!currentTheme.isKineticTheme) {
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            modifier = modifier,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = tokens.colors.onAccent,
                 checkedTrackColor = tokens.colors.accent,
                 uncheckedThumbColor = tokens.colors.textMuted,
                 uncheckedTrackColor = tokens.colors.borderDefault,
             ),
+        )
+        return
+    }
+
+    var toggleOnCount by remember { mutableIntStateOf(0) }
+    var previousChecked by remember { mutableStateOf(checked) }
+    LaunchedEffect(checked) {
+        if (checked && !previousChecked) {
+            toggleOnCount++
+        }
+        previousChecked = checked
+    }
+
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 20.dp else 0.dp,
+        animationSpec = tween(durationMillis = 200),
+        label = "kineticSwitchThumb",
+    )
+
+    Box(
+        modifier = modifier
+            .size(width = 52.dp, height = 32.dp)
+            .alpha(if (enabled) 1f else tokens.opacity.disabled)
+            .clip(CircleShape)
+            .then(
+                if (checked) Modifier.background(palette.accentBrush())
+                else Modifier.background(tokens.colors.borderDefault),
+            )
+            .kineticOrbitalRimTrace(
+                enabled = checked && enabled,
+                palette = palette,
+                triggerKey = toggleOnCount,
+                shape = CircleShape,
+                strokeWidth = 2.dp,
+                skipInitialTrigger = true,
+            )
+            .clickable(
+                enabled = enabled,
+                role = Role.Switch,
+                onClick = { onCheckedChange(!checked) },
+            )
+            .padding(4.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(if (checked) palette.onSecondary else tokens.colors.textMuted),
         )
     }
 }
@@ -623,15 +708,9 @@ internal fun HomescreenCatalogRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Switch(
+                SettingsSwitchControl(
                     checked = item.enabled,
                     onCheckedChange = onEnabledChange,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = tokens.colors.onAccent,
-                        checkedTrackColor = tokens.colors.accent,
-                        uncheckedThumbColor = tokens.colors.textMuted,
-                        uncheckedTrackColor = tokens.colors.borderDefault,
-                    ),
                 )
                 if (item.isPinnedToTop) {
                     IconButton(

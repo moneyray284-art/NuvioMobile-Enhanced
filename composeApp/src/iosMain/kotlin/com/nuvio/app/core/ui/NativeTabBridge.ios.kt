@@ -12,6 +12,7 @@ private const val nativeTabBarVisibleKey = "NuvioNativeTabBarVisible"
 private const val nativeSelectedTabKey = "NuvioNativeSelectedTab"
 private const val nativeTabAccentColorKey = "NuvioNativeTabAccentColor"
 private const val nativeTabAccentGradientKey = "NuvioNativeTabAccentGradient"
+private const val nativeKineticThemeEnabledKey = "NuvioNativeKineticThemeEnabled"
 private const val nativeTabTitleHomeKey = "NuvioNativeTabTitleHome"
 private const val nativeTabTitleSearchKey = "NuvioNativeTabTitleSearch"
 private const val nativeTabTitleLibraryKey = "NuvioNativeTabTitleLibrary"
@@ -46,12 +47,17 @@ internal actual fun publishNativeSelectedTab(tabName: String) {
     notifyNativeTabChromeChanged()
 }
 
-internal actual fun publishNativeTabAccentColor(hexColor: String, gradientHexColors: List<String>) {
+internal actual fun publishNativeTabAccentColor(
+    hexColor: String,
+    gradientHexColors: List<String>,
+    isKineticTheme: Boolean,
+) {
     NSUserDefaults.standardUserDefaults.setObject(hexColor, forKey = nativeTabAccentColorKey)
     NSUserDefaults.standardUserDefaults.setObject(
         gradientHexColors.joinToString(separator = ","),
         forKey = nativeTabAccentGradientKey,
     )
+    NSUserDefaults.standardUserDefaults.setBool(isKineticTheme, forKey = nativeKineticThemeEnabledKey)
     notifyNativeTabChromeChanged()
 }
 
