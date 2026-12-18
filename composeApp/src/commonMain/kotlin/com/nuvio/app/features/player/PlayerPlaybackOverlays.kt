@@ -92,7 +92,17 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     val anchorBottom = with(density) { PlayerEndTimeAnchor.topFromBottomPx.toDp() }
     val anchorEnd = with(density) { PlayerEndTimeAnchor.endFromRightPx.toDp() }
     val stackEnd = if (anchorEnd > 0.dp) anchorEnd else sliderEdgePadding
-    val stackBottom = (if (anchorBottom > 0.dp) anchorBottom else overlayBottomPadding) + PlayerSkipButtonGap
+    val cinemaHiddenBottom = playerTimelineBottomInsets(metrics).asPaddingValues().calculateBottomPadding() + 20.dp
+    val targetStackBottom = if (keepSkipIntroVisibleWhenHudHidden && !controlsVisible) {
+        cinemaHiddenBottom
+    } else {
+        (if (anchorBottom > 0.dp) anchorBottom else overlayBottomPadding) + PlayerSkipButtonGap
+    }
+    val stackBottom by animateDpAsState(
+        targetValue = targetStackBottom,
+        animationSpec = tween(durationMillis = 260),
+        label = "player_overlay_stack_bottom",
+    )
     val cardBottom = if (skipHeightPx > 0) {
         stackBottom + with(density) { skipHeightPx.toDp() } + PlayerSkipButtonGap
     } else {

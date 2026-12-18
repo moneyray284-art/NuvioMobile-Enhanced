@@ -90,11 +90,13 @@ internal fun isWatchProgressComplete(
     durationMs: Long,
     isEnded: Boolean,
     completionFraction: Double? = null,
+    contentType: String? = null,
 ): Boolean = isProgressComplete(
     positionMs = positionMs,
     durationMs = durationMs,
     isEnded = isEnded,
     completionFraction = completionFraction,
+    contentType = contentType,
 )
 
 internal fun List<WatchProgressEntry>.resumeEntryForSeries(metaId: String): WatchProgressEntry? {

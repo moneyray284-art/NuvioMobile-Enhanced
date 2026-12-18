@@ -7,7 +7,7 @@ import com.nuvio.app.features.watching.sync.TraktWatchedProjectionCandidate
 import com.nuvio.app.features.watching.sync.ambiguousTraktWatchedShowIds
 import com.nuvio.app.features.watching.sync.buildTraktWatchedProjection
 import com.nuvio.app.features.watching.sync.traktWatchedContentIds
-import com.nuvio.app.features.watchprogress.WatchProgressCompletionPercentThreshold
+import com.nuvio.app.features.watchprogress.watchProgressCompletionPercentThreshold
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressSourceTraktHistory
 import com.nuvio.app.features.watchprogress.WatchProgressSourceTraktPlayback
@@ -374,9 +374,9 @@ private fun completedEpisodeEntry(
 
 private fun TraktSyncPlayback.toProgressEntry(): WatchProgressEntry? {
     if (progress <= 0f) return null
-    val completed = progress >= WatchProgressCompletionPercentThreshold
     movie?.let { media ->
         val contentId = media.ids.contentId().takeIf(String::isNotBlank) ?: return null
+        val completed = progress >= watchProgressCompletionPercentThreshold("movie")
         return WatchProgressEntry(
             contentType = "movie",
             parentMetaId = contentId,
@@ -394,6 +394,7 @@ private fun TraktSyncPlayback.toProgressEntry(): WatchProgressEntry? {
     val media = show ?: return null
     val episode = episode ?: return null
     val contentId = media.ids.contentId().takeIf(String::isNotBlank) ?: return null
+    val completed = progress >= watchProgressCompletionPercentThreshold("series")
     return WatchProgressEntry(
         contentType = "series",
         parentMetaId = contentId,

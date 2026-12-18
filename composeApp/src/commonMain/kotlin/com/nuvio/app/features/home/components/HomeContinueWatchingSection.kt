@@ -69,7 +69,7 @@ import com.nuvio.app.features.cloud.cloudLibraryDisplayArtworkUrl
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watchprogress.ContinueWatchingSectionStyle
-import com.nuvio.app.features.watchprogress.WatchProgressCompletionPercentThreshold
+import com.nuvio.app.features.watchprogress.watchProgressCompletionPercentThreshold
 import com.nuvio.app.features.watchprogress.continueWatchingItemKey
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import com.nuvio.app.features.watchprogress.computeAirDateBadgeText
@@ -268,7 +268,8 @@ internal fun ContinueWatchingItem.shouldBlurContinueWatchingArtwork(
     val thumbnail = episodeThumbnail?.trim()?.takeIf { it.isNotBlank() } ?: return false
     if (listOf(background, poster).any { it?.trim() == thumbnail }) return false
     val artwork = artworkUrl?.trim()?.takeIf { it.isNotBlank() } ?: return false
-    val isUnwatched = isNextUp || progressFraction < WatchProgressCompletionPercentThreshold / 100f
+    val effectiveContentType = if (seasonNumber != null || episodeNumber != null) "series" else parentMetaType
+    val isUnwatched = isNextUp || progressFraction < watchProgressCompletionPercentThreshold(effectiveContentType) / 100f
     return isUnwatched && artwork == thumbnail
 }
 

@@ -55,13 +55,14 @@ fun isProgressComplete(
     durationMs: Long,
     isEnded: Boolean,
     completionFraction: Double? = null,
+    contentType: String? = null,
 ): Boolean {
     if (isShortPlaceholderDuration(durationMs)) return false
     if (isEnded) return true
     if (durationMs <= 0L) return false
 
     val watchedFraction = positionMs.toDouble() / durationMs.toDouble()
-    return watchedFraction >= (completionFraction ?: (WatchedThresholdSettings.currentPercent() / 100.0))
+    return watchedFraction >= (completionFraction ?: (WatchedThresholdSettings.currentPercent(contentType) / 100.0))
 }
 
 /**

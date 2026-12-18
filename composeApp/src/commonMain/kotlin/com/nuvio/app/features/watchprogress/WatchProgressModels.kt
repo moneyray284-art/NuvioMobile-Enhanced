@@ -11,8 +11,8 @@ import com.nuvio.app.features.watching.domain.WatchedThresholdSettings
 import com.nuvio.app.features.watching.domain.WatchingContentRef
 import kotlinx.serialization.Serializable
 
-internal val WatchProgressCompletionPercentThreshold: Float
-    get() = WatchedThresholdSettings.currentPercent().toFloat()
+internal fun watchProgressCompletionPercentThreshold(contentType: String? = null): Float =
+    WatchedThresholdSettings.currentPercent(contentType).toFloat()
 internal const val WatchProgressSourceLocal = "local"
 internal const val WatchProgressSourceTraktPlayback = "trakt_playback"
 internal const val WatchProgressSourceTraktHistory = "trakt_history"
@@ -93,9 +93,16 @@ data class WatchProgressEntry(
      * Whether the position itself says the playback is over: the credits marker when the app knew one,
      * and the percentage it has always read as a finished watch otherwise.
      */
+    private val effectiveThresholdContentType: String
+        get() = if (seasonNumber != null || episodeNumber != null) {
+            "series"
+        } else {
+            contentType.ifBlank { parentMetaType }
+        }
+
     private val isCompletedByPosition: Boolean
         get() {
-            if (normalizedProgressPercent?.let { it >= WatchProgressCompletionPercentThreshold } == true) {
+            if (normalizedProgressPercent?.let { it >= watchProgressCompletionPercentThreshold(effectiveThresholdContentType) } == true) {
                 return true
             }
             if (durationMs <= 0L) return false
@@ -104,6 +111,7 @@ data class WatchProgressEntry(
                 durationMs = durationMs,
                 isEnded = false,
                 completionFraction = completionFraction?.toDouble(),
+                contentType = effectiveThresholdContentType,
             )
         }
 

@@ -474,9 +474,6 @@ internal fun CinemaPlayerControls(
         val safeBottom = safeInsets.calculateBottomPadding()
         val safeLeft = safeInsets.calculateLeftPadding(layoutDirection)
         val safeRight = safeInsets.calculateRightPadding(layoutDirection)
-        val skipOverlayAnchorCompensationPx = with(LocalDensity.current) {
-            (50.dp + 48.dp - 28.dp - 9.dp).toPx()
-        }
         val toolbarTopInset = playerToolbarTopInsets(metrics).asPaddingValues().calculateTopPadding()
         val timelineBottomInset = playerTimelineBottomInsets(metrics).asPaddingValues().calculateBottomPadding()
         val cinemaPopoverMaxWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
@@ -545,8 +542,7 @@ internal fun CinemaPlayerControls(
                         .fillMaxWidth()
                         .height(28.dp)
                         .padding(horizontal = 2.dp)
-                        // Keep skip overlays at their prior position after moving timestamps inline.
-                        .cinemaPlayerEndTimeAnchor(skipOverlayAnchorCompensationPx),
+                        .cinemaPlayerEndTimeAnchor(),
                     horizontalArrangement = Arrangement.spacedBy(11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -979,10 +975,10 @@ private fun CinemaEndTimePill(
     }
 }
 
-private fun Modifier.cinemaPlayerEndTimeAnchor(previousRowOffsetPx: Float): Modifier = onGloballyPositioned { coordinates ->
+private fun Modifier.cinemaPlayerEndTimeAnchor(): Modifier = onGloballyPositioned { coordinates ->
     val root = coordinates.findRootCoordinates()
     val position = coordinates.positionInRoot()
-    PlayerEndTimeAnchor.topFromBottomPx = root.size.height - position.y + previousRowOffsetPx
+    PlayerEndTimeAnchor.topFromBottomPx = root.size.height - position.y
     PlayerEndTimeAnchor.endFromRightPx = root.size.width - (position.x + coordinates.size.width)
 }
 

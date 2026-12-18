@@ -561,7 +561,10 @@ object WatchProgressRepository {
      * the one this device decides by, whatever the connected trackers count. A source that cannot
      * name its bar leaves the local one in place rather than failing the progress save.
      */
-    private fun sourceCompletionThreshold(contentEndPercent: Double?): Double? {
+    private fun sourceCompletionThreshold(
+        contentEndPercent: Double?,
+        contentType: String? = null,
+    ): Double? {
         val provider = activeProgressProvider() ?: return null
         val sourcePercent = try {
             provider.completionThresholdPercent(contentEndPercent)
@@ -569,7 +572,7 @@ object WatchProgressRepository {
             log.w(error) { "${provider.providerId.storageId} completion threshold unavailable" }
             null
         }
-        return localCompletionThresholdFor(sourcePercent)
+        return localCompletionThresholdFor(sourcePercent, contentType)
     }
 
     private fun activeProgressProvider(): TrackingProgressProvider? =
@@ -949,8 +952,9 @@ object WatchProgressRepository {
         else -> WatchProgressDeltaDecision(WatchProgressDeltaDecisionType.IGNORE)
     }
 
-    private fun ProgressSyncRecord.toWatchProgressEntry(cached: WatchProgressEntry?): WatchProgressEntry =
-        WatchProgressEntry(
+    private fun ProgressSyncRecord.toWatchProgressEntry(cached: WatchProgressEntry?): WatchProgressEntry {
+        val effectiveContentType = if (season != null || episode != null) "series" else contentType
+        return WatchProgressEntry(
             contentType = contentType,
             parentMetaId = contentId,
             parentMetaType = cached?.parentMetaType ?: contentType,
@@ -972,9 +976,15 @@ object WatchProgressRepository {
             lastStreamSubtitle = cached?.lastStreamSubtitle,
             pauseDescription = cached?.pauseDescription,
             lastSourceUrl = cached?.lastSourceUrl,
-            isCompleted = isWatchProgressComplete(position, duration, false),
+            isCompleted = isWatchProgressComplete(
+                positionMs = position,
+                durationMs = duration,
+                isEnded = false,
+                contentType = effectiveContentType,
+            ),
             progressKey = resolvedProgressKey(),
         )
+    }
 
     private fun ProgressDeltaEvent.toProgressSyncRecord(): ProgressSyncRecord =
         ProgressSyncRecord(
@@ -1382,17 +1392,23 @@ object WatchProgressRepository {
         val targetProfileId = session.profileId
         val positionMs = snapshot.positionMs.coerceAtLeast(0L)
         val durationMs = snapshot.durationMs.coerceAtLeast(0L)
+        val effectiveContentType = if (session.seasonNumber != null || session.episodeNumber != null) {
+            "series"
+        } else {
+            session.contentType
+        }
         // The credits marker says where the content really ends, and the tracker reads the same number
         // for the same release, so the local state cannot call a playback finished before it.
         val completionFraction = listOfNotNull(
             completionFractionFor(contentEndPercent),
-            if (snapshot.isEnded) null else sourceCompletionThreshold(contentEndPercent),
+            if (snapshot.isEnded) null else sourceCompletionThreshold(contentEndPercent, effectiveContentType),
         ).maxOrNull()
         val isCompleted = isWatchProgressComplete(
             positionMs = positionMs,
             durationMs = durationMs,
             isEnded = snapshot.isEnded,
             completionFraction = completionFraction,
+            contentType = effectiveContentType,
         )
         if (!isCompleted && !shouldStoreWatchProgress(positionMs = positionMs, durationMs = durationMs)) {
             return

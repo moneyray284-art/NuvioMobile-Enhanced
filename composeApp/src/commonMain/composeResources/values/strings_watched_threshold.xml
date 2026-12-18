@@ -3,5 +3,9 @@
     <string name="settings_watched_threshold_section">Watch progress</string>
     <string name="settings_watched_threshold_title">Watched threshold</string>
     <string name="settings_watched_threshold_description">Movies and episodes count as watched at %1$d%. Below that, Continue Watching keeps your resume point.</string>
+    <string name="settings_watched_threshold_movies_title">Movies watched threshold</string>
+    <string name="settings_watched_threshold_movies_description">Movies count as watched at %1$d%. Below that, Continue Watching keeps your resume point.</string>
+    <string name="settings_watched_threshold_series_title">Series watched threshold</string>
+    <string name="settings_watched_threshold_series_description">Episodes count as watched at %1$d%. Below that, Continue Watching keeps your resume point.</string>
     <string name="settings_watched_threshold_option">%1$d%</string>
 </resources>

@@ -37,6 +37,7 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.features.player.PlayerSettingsUiState
+import kotlin.math.roundToInt
 
 @Composable
 internal fun PlaybackUpNextSettings(
@@ -253,44 +254,97 @@ internal fun PlaybackUpNextSettings(
 
 @Composable
 private fun WatchedThresholdSection(isTablet: Boolean) {
-    val percent by WatchedThresholdSettings.percent.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { WatchedThresholdSettings.currentPercent() }
-    var showDialog by remember { mutableStateOf(false) }
+    val moviePercent by WatchedThresholdSettings.moviePercent.collectAsStateWithLifecycle()
+    val seriesPercent by WatchedThresholdSettings.seriesPercent.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { WatchedThresholdSettings.currentMoviePercent() }
     SettingsSection(
         title = stringResource(Res.string.settings_watched_threshold_section),
         isTablet = isTablet,
     ) {
         SettingsGroup(isTablet = isTablet) {
-            SettingsNavigationRow(
-                title = stringResource(Res.string.settings_watched_threshold_title),
-                description = stringResource(Res.string.settings_watched_threshold_description, percent),
+            WatchedThresholdSliderRow(
+                title = stringResource(Res.string.settings_watched_threshold_movies_title),
+                descriptionRes = Res.string.settings_watched_threshold_movies_description,
+                percent = moviePercent,
                 isTablet = isTablet,
-                onClick = { showDialog = true },
+                onValueChangeFinished = WatchedThresholdSettings::setMoviePercent,
+            )
+            SettingsGroupDivider(isTablet = isTablet)
+            WatchedThresholdSliderRow(
+                title = stringResource(Res.string.settings_watched_threshold_series_title),
+                descriptionRes = Res.string.settings_watched_threshold_series_description,
+                percent = seriesPercent,
+                isTablet = isTablet,
+                onValueChangeFinished = WatchedThresholdSettings::setSeriesPercent,
             )
         }
     }
-    if (showDialog) {
-        DialogSurface(
-            onDismissRequest = { showDialog = false },
-            title = stringResource(Res.string.settings_watched_threshold_title),
+}
+
+@Composable
+private fun WatchedThresholdSliderRow(
+    title: String,
+    descriptionRes: StringResource,
+    percent: Int,
+    isTablet: Boolean,
+    onValueChangeFinished: (Int) -> Unit,
+) {
+    val hapticFeedback = LocalHapticFeedback.current
+    var sliderValue by remember(percent) { mutableFloatStateOf(percent.toFloat()) }
+    var lastHapticPercent by remember(percent) { mutableStateOf(percent) }
+    val displayPercent = sliderValue.roundToInt().coerceIn(
+        WatchedThresholdSettings.MIN_PERCENT,
+        WatchedThresholdSettings.MAX_PERCENT,
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = if (isTablet) 18.dp else 16.dp, vertical = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            WatchedThresholdSettings.options.forEach { option ->
-                DialogOption(
-                    text = stringResource(Res.string.settings_watched_threshold_option, option),
-                    selected = option == percent,
-                    onClick = {
-                        WatchedThresholdSettings.setPercent(option)
-                        showDialog = false
-                    },
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(descriptionRes, displayPercent),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            DialogButtons {
-                DialogButton(
-                    text = stringResource(Res.string.action_done),
-                    onClick = { showDialog = false },
-                )
-            }
+            ValueBox(
+                text = stringResource(Res.string.settings_watched_threshold_option, displayPercent),
+                modifier = Modifier.wrapContentWidth(),
+            )
         }
+        Slider(
+            value = sliderValue,
+            onValueChange = {
+                val snapped = snapToStep(it, 1f)
+                sliderValue = snapped
+                val snappedInt = snapped.roundToInt()
+                if (snappedInt != lastHapticPercent) {
+                    lastHapticPercent = snappedInt
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            },
+            onValueChangeFinished = {
+                onValueChangeFinished(sliderValue.roundToInt())
+            },
+            valueRange = WatchedThresholdSettings.MIN_PERCENT.toFloat()..WatchedThresholdSettings.MAX_PERCENT.toFloat(),
+            steps = calculateSteps(
+                WatchedThresholdSettings.MIN_PERCENT.toFloat(),
+                WatchedThresholdSettings.MAX_PERCENT.toFloat(),
+                1f,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

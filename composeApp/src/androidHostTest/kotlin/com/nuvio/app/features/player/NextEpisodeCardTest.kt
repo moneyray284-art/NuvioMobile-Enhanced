@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -37,6 +38,7 @@ class NextEpisodeCardTest {
 
     private val visible = mutableStateOf(true)
     private val countdown = mutableStateOf<Int?>(null)
+    private val sourceName = mutableStateOf<String?>("Source")
     private val stillWatchingCountdown = mutableStateOf<Int?>(null)
     private var dismissals = 0
     private var plays = 0
@@ -174,6 +176,29 @@ class NextEpisodeCardTest {
         }
     }
 
+    @Test
+    fun countdownPillDisplaysWithMultilineAndBlankSourceName() {
+        countdown.value = 5
+        sourceName.value = "[RD+] Torrentio\n4K HDR"
+        showCard()
+        compose.onNodeWithText("5s").assertIsDisplayed()
+        compose.onNodeWithText("via [RD+] Torrentio 4K HDR").assertIsDisplayed()
+
+        compose.runOnIdle {
+            countdown.value = 4
+            sourceName.value = null
+        }
+        compose.onNodeWithText("4s").assertIsDisplayed()
+    }
+
+    @Test
+    fun dismissButtonDismissesWithoutPlaying() {
+        countdown.value = 5
+        showCard()
+        compose.onNodeWithContentDescription("Exit").performClick()
+        assertDismissed()
+    }
+
     private fun card() = compose.onNodeWithText("Next Episode")
 
     private fun assertDismissed() {
@@ -226,7 +251,7 @@ class NextEpisodeCardTest {
                         ),
                         visible = visible.value,
                         isAutoPlaySearching = false,
-                        autoPlaySourceName = "Source",
+                        autoPlaySourceName = sourceName.value,
                         autoPlayCountdownSec = countdown.value,
                         stillWatchingCountdownSec = stillWatchingCountdown.value,
                         blurred = false,

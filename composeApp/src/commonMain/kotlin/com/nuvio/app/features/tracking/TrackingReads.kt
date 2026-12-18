@@ -4,7 +4,7 @@ import com.nuvio.app.features.library.LibraryItem
 import com.nuvio.app.features.library.LibraryMembershipLookup
 import com.nuvio.app.features.library.LibrarySection
 import com.nuvio.app.features.watching.sync.WatchedSyncAdapter
-import com.nuvio.app.features.watchprogress.WatchProgressCompletionPercentThreshold
+import com.nuvio.app.features.watchprogress.watchProgressCompletionPercentThreshold
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.shouldUseAsCompletedSeedForContinueWatching
 import kotlinx.coroutines.flow.Flow
@@ -187,11 +187,14 @@ interface TrackingProgressProvider {
  * It only ever raises the bar: below it the row and the source already agree, and a source that
  * counts a watch earlier shows it as watched from its own data anyway.
  */
-internal fun localCompletionThresholdFor(sourceThresholdPercent: Double?): Double? {
+internal fun localCompletionThresholdFor(
+    sourceThresholdPercent: Double?,
+    contentType: String? = null,
+): Double? {
     val fraction = sourceThresholdPercent
         ?.takeIf { percent -> percent.isFinite() }
         ?.let { percent -> percent / 100.0 }
         ?: return null
-    if (fraction <= WatchProgressCompletionPercentThreshold / 100.0) return null
+    if (fraction <= watchProgressCompletionPercentThreshold(contentType) / 100.0) return null
     return fraction.coerceAtMost(1.0)
 }

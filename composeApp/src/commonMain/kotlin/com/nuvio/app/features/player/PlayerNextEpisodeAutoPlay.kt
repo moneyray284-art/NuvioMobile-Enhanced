@@ -30,6 +30,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+internal const val NEXT_EPISODE_AUTOPLAY_COUNTDOWN_SECONDS = 5
+
+internal fun sanitizeAutoPlaySourceName(raw: String?): String? =
+    raw?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() }
+
 internal fun PlayerScreenRuntime.isAtNextEpisodeThreshold(): Boolean {
     if (playbackSnapshotKey != activePlaybackKey || playbackSnapshot.isLoading ||
         !initialSeekApplied || isScrubbingTimeline || errorMessage != null ||
@@ -391,8 +396,10 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
         val selected = resolveRun?.resolved
         onSearchingChanged(false)
         if (selected != null) {
-            onSourceNameChanged((selected.name?.takeIf { it.isNotBlank() } ?: selected.addonName).trim())
-            for (i in 3 downTo 1) {
+            onSourceNameChanged(
+                sanitizeAutoPlaySourceName(selected.name?.takeIf { it.isNotBlank() } ?: selected.addonName),
+            )
+            for (i in NEXT_EPISODE_AUTOPLAY_COUNTDOWN_SECONDS downTo 1) {
                 onCountdownChanged(i)
                 delay(1000)
             }
