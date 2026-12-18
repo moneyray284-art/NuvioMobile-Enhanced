@@ -617,11 +617,32 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         snapshotSignals.isPlaying,
         snapshotSignals.isLoading,
         snapshotSignals.durationMs,
+        controlsVisible,
+        controlsActivityTick,
+        isScrubbingTimeline,
+        isTouchingTimeline,
+        isAnyOverlayVisible,
+        showCinemaInfoOverlay,
+        showParentalGuide,
+        gestureFeedback != null,
+        liveGestureFeedback != null,
         errorMessage,
         stillWatchingCountdown != null,
     ) {
         pausedOverlayVisible = false
-        if (!playerSettingsUiState.pauseOverlayEnabled || playbackSnapshot.isPlaying || playbackSnapshot.isLoading || playbackSnapshot.durationMs <= 0L || errorMessage != null ||
+        if (!playerSettingsUiState.pauseOverlayEnabled ||
+            playbackSnapshot.isPlaying ||
+            playbackSnapshot.isLoading ||
+            playbackSnapshot.durationMs <= 0L ||
+            controlsVisible ||
+            isScrubbingTimeline ||
+            isTouchingTimeline ||
+            isAnyOverlayVisible ||
+            showCinemaInfoOverlay ||
+            showParentalGuide ||
+            gestureFeedback != null ||
+            liveGestureFeedback != null ||
+            errorMessage != null ||
             stillWatchingCountdown != null
         ) {
             return@LaunchedEffect

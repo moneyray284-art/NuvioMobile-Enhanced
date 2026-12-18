@@ -769,7 +769,14 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         !isInPip &&
         !isAnyOverlayVisible &&
         !cinemaPickerOpen &&
-        !showSubtitleSyncByEar
+        !showCinemaInfoOverlay &&
+        !showParentalGuide &&
+        !showSubtitleSyncByEar &&
+        !isScrubbingTimeline &&
+        !isTouchingTimeline &&
+        gestureFeedback == null &&
+        liveGestureFeedback == null &&
+        stillWatchingCountdown == null
     LaunchedEffect(cinemaMetadataKey) {
         cinemaPauseIdleVisible = false
     }
