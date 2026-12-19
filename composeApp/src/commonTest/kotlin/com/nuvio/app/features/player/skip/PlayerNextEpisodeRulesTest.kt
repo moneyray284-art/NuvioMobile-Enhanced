@@ -86,6 +86,9 @@ class PlayerNextEpisodeRulesTest {
                 durationMs = 2_600_000L,
                 isEnded = false,
                 skipIntervals = intervals,
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
             ),
         )
         assertTrue(
@@ -94,6 +97,9 @@ class PlayerNextEpisodeRulesTest {
                 durationMs = 2_600_000L,
                 isEnded = false,
                 skipIntervals = intervals,
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
             ),
         )
     }
@@ -110,6 +116,9 @@ class PlayerNextEpisodeRulesTest {
                 durationMs = 2_600_000L,
                 isEnded = false,
                 skipIntervals = intervals,
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
             ),
         )
         assertFalse(
@@ -118,6 +127,9 @@ class PlayerNextEpisodeRulesTest {
                 durationMs = 2_600_000L,
                 isEnded = false,
                 skipIntervals = intervals,
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
             ),
         )
         assertTrue(
@@ -126,26 +138,57 @@ class PlayerNextEpisodeRulesTest {
                 durationMs = 2_600_000L,
                 isEnded = false,
                 skipIntervals = intervals,
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
             ),
         )
     }
 
     @Test
-    fun seriesCreditsPipWithoutOutroOnlyTriggersInFinal15SecondsOrEnded() {
+    fun seriesCreditsPipWithoutOutroFollowsUserThresholdOrEnded() {
         assertFalse(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                positionMs = 2_539_000L,
+                durationMs = 2_600_000L,
+                isEnded = false,
+                skipIntervals = emptyList(),
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
+            ),
+        )
+        assertTrue(
             PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
                 positionMs = 2_540_000L,
                 durationMs = 2_600_000L,
                 isEnded = false,
                 skipIntervals = emptyList(),
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
+            ),
+        )
+        assertFalse(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                positionMs = 2_547_000L,
+                durationMs = 2_600_000L,
+                isEnded = false,
+                skipIntervals = emptyList(),
+                thresholdMode = NextEpisodeThresholdMode.PERCENTAGE,
+                thresholdPercent = 98f,
+                thresholdMinutesBeforeEnd = 1f,
             ),
         )
         assertTrue(
             PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
-                positionMs = 2_585_000L,
+                positionMs = 2_548_000L,
                 durationMs = 2_600_000L,
                 isEnded = false,
                 skipIntervals = emptyList(),
+                thresholdMode = NextEpisodeThresholdMode.PERCENTAGE,
+                thresholdPercent = 98f,
+                thresholdMinutesBeforeEnd = 1f,
             ),
         )
         assertTrue(
@@ -154,6 +197,9 @@ class PlayerNextEpisodeRulesTest {
                 durationMs = 2_600_000L,
                 isEnded = true,
                 skipIntervals = emptyList(),
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
             ),
         )
     }

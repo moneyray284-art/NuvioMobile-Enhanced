@@ -225,6 +225,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             durationMs = playbackSnapshot.durationMs,
             isEnded = playbackSnapshot.isEnded,
             skipIntervals = skipIntervals,
+            thresholdMode = playerSettingsUiState.nextEpisodeThresholdMode,
+            thresholdPercent = playerSettingsUiState.nextEpisodeThresholdPercent,
+            thresholdMinutesBeforeEnd = playerSettingsUiState.nextEpisodeThresholdMinutesBeforeEnd,
         )
     val movieCreditsPipNotDismissed = if (playbackSnapshot.isEnded) {
         movieRecommendationDismissedStage < PlayerNextEpisodeRules.MOVIE_RECOMMENDATION_STAGE_ENDED
