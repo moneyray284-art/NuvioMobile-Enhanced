@@ -3,7 +3,6 @@ package com.nuvio.app.features.player.skip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -12,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +40,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,8 +51,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.app.core.ui.LocalAppTheme
+import com.nuvio.app.core.ui.LocalThemePalette
+import com.nuvio.app.core.ui.isKineticTheme
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.player_skip
 import nuvio.composeapp.generated.resources.player_skip_intro
@@ -89,7 +96,10 @@ fun SkipIntroButton(
 
     var autoHidden by remember { mutableStateOf(false) }
     var manuallyDismissed by remember { mutableStateOf(false) }
+    var reduceMotionActive by remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
+    val isKineticTheme = LocalAppTheme.current.isKineticTheme
+    val palette = LocalThemePalette.current
 
     // Reset auto-hide and progress when interval category changes (opening/ending/recap),
     // but not when the same category switches provider (e.g. op[aniskip] -> intro[chapters]).
@@ -112,6 +122,7 @@ fun SkipIntroButton(
     }
 
     LaunchedEffect(shouldShow, autoHidden, controlsVisible, keepVisibleWhenHudHidden) {
+        reduceMotionActive = coroutineContext[MotionDurationScale]?.scaleFactor == 0f
         if (shouldShow && !autoHidden && !controlsVisible && !keepVisibleWhenHudHidden) {
             withContext(FixedMotionDurationScale) {
                 progress.animateTo(
@@ -127,6 +138,8 @@ fun SkipIntroButton(
     }
 
     val isVisible = shouldShow && (!autoHidden || controlsVisible || keepVisibleWhenHudHidden)
+    val timerActive = shouldShow && !autoHidden && !controlsVisible && !keepVisibleWhenHudHidden && !dismissed
+    val liquidMercuryEnabled = isKineticTheme && timerActive && !reduceMotionActive
 
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
@@ -138,15 +151,7 @@ fun SkipIntroButton(
     val dismissThreshold = with(LocalDensity.current) { 60.dp.toPx() }
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val swipeEnabled = isVisible && !controlsVisible
-    val emphasized = isVisible && !controlsVisible
-    val containerColor by animateColorAsState(
-        targetValue = if (!emphasized) Color(0xFF1E1E1E).copy(alpha = 0.85f) else MaterialTheme.colorScheme.primary,
-        label = "skip_intro_container",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (!emphasized) Color.White else MaterialTheme.colorScheme.onPrimary,
-        label = "skip_intro_content",
-    )
+    val iconTint = if (isKineticTheme) palette.focusRing else Color.White
 
     LaunchedEffect(isVisible, controlsVisible) {
         if (isVisible) {
@@ -177,18 +182,71 @@ fun SkipIntroButton(
                 .clip(shape)
                 .then(
                     if (glassEnabled) {
-                        Modifier.ambientLiquidGlass(
-                            shape = shape,
-                            tint = Color(0xFF1E1E1E).copy(alpha = 0.6f),
-                            fallback = Color(0xFF1E1E1E).copy(alpha = 0.85f),
-                            blurRadius = 18.dp,
-                            refractionHeight = 10.dp,
-                            refractionAmount = 14.dp,
-                        )
+                        Modifier
+                            .ambientLiquidGlass(
+                                shape = shape,
+                                tint = Color(0xFF19191C).copy(alpha = 0.56f),
+                                fallback = Color(0xFF19191C).copy(alpha = 0.88f),
+                                blurRadius = 20.dp,
+                                refractionHeight = 10.dp,
+                                refractionAmount = 14.dp,
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
                     } else {
                         Modifier
+                            .background(Color(0xFF19191C).copy(alpha = 0.88f))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
                     },
                 )
+                .drawBehind {
+                    if (!liquidMercuryEnabled) return@drawBehind
+                    val p = progress.value.coerceIn(0f, 1f)
+                    if (p <= 0f || size.width <= 0f || size.height <= 0f) return@drawBehind
+
+                    val fillW = size.width * p
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                palette.secondary.copy(alpha = 0.08f),
+                                palette.secondary.copy(alpha = 0.24f),
+                                palette.focusRing.copy(alpha = 0.40f),
+                            ),
+                            startX = 0f,
+                            endX = fillW.coerceAtLeast(1f),
+                        ),
+                        size = Size(width = fillW, height = size.height),
+                    )
+
+                    val edgeAlpha = when {
+                        p < 0.05f -> p / 0.05f
+                        p > 0.95f -> (1f - p) / 0.05f
+                        else -> 1f
+                    }.coerceIn(0f, 1f)
+
+                    if (edgeAlpha > 0f) {
+                        val glowWidthPx = 6.dp.toPx()
+                        val glowStart = (fillW - glowWidthPx).coerceAtLeast(0f)
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    palette.focusRing.copy(alpha = 0.36f * edgeAlpha),
+                                ),
+                                startX = glowStart,
+                                endX = fillW.coerceAtLeast(glowStart + 1f),
+                            ),
+                            topLeft = Offset(glowStart, 0f),
+                            size = Size(width = fillW - glowStart, height = size.height),
+                        )
+                        val meniscusPx = 1.8.dp.toPx()
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.88f * edgeAlpha),
+                            start = Offset(fillW, 0f),
+                            end = Offset(fillW, size.height),
+                            strokeWidth = meniscusPx,
+                        )
+                    }
+                }
                 .pointerInput(swipeEnabled, dismissThreshold) {
                     if (!swipeEnabled) return@pointerInput
                     detectHorizontalDragGestures(
@@ -226,13 +284,14 @@ fun SkipIntroButton(
                 Icon(
                     imageVector = Icons.Default.SkipNext,
                     contentDescription = null,
-                    tint = contentColor,
+                    tint = iconTint,
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
                     text = skipLabel(lastType, lastSkipsToPostCredits),
-                    color = contentColor,
+                    color = Color.White,
                     fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
@@ -240,19 +299,24 @@ fun SkipIntroButton(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(3.dp)
-                    .clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
-                    .background(Color.White.copy(alpha = if (controlsVisible || autoHidden || dismissed) 0f else 0.15f)),
+                    .clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)),
+                contentAlignment = Alignment.BottomStart,
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress.value)
-                        .height(3.dp)
-                        .background(
-                            Color(0xFF1E1E1E).copy(
-                                alpha = if (controlsVisible || autoHidden || dismissed) 0f else 0.85f,
-                            ),
-                        ),
-                )
+                if (timerActive && !liquidMercuryEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(Color.White.copy(alpha = 0.15f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress.value)
+                                .height(2.dp)
+                                .background(Color.White.copy(alpha = 0.85f)),
+                        )
+                    }
+                }
             }
         }
     }
