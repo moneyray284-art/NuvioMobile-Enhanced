@@ -814,6 +814,7 @@ internal object SettingsConfigTransfer {
         PlayerSettingsStorage.loadStreamAutoPlayPreferBingeGroup()?.let { put("stream_auto_play_prefer_binge_group", encodeSyncBoolean(it)) }
         PlayerSettingsStorage.loadStreamAutoPlayReuseBingeGroup()?.let { put("stream_auto_play_reuse_binge_group", encodeSyncBoolean(it)) }
         PlayerSettingsStorage.loadNextEpisodeThresholdMode()?.let { put("next_episode_threshold_mode", encodeSyncString(it)) }
+        PlayerSettingsStorage.loadUpNextDisplayStyle()?.let { put("up_next_display_style", encodeSyncString(it)) }
         PlayerSettingsStorage.loadNextEpisodeThresholdPercent()?.let { put("next_episode_threshold_percent", encodeSyncFloat(it)) }
         PlayerSettingsStorage.loadNextEpisodeThresholdMinutesBeforeEnd()?.let { put("next_episode_threshold_minutes_before_end", encodeSyncFloat(it)) }
         PlayerSettingsStorage.loadPreloadNextEpisodeSources()?.let { put("preload_next_episode_sources", encodeSyncBoolean(it)) }
@@ -963,6 +964,7 @@ internal object SettingsConfigTransfer {
         payload.decodeSyncBoolean("stream_auto_play_prefer_binge_group")?.let { PlayerSettingsStorage.saveStreamAutoPlayPreferBingeGroup(it) }
         payload.decodeSyncBoolean("stream_auto_play_reuse_binge_group")?.let { PlayerSettingsStorage.saveStreamAutoPlayReuseBingeGroup(it) }
         payload.decodeSyncString("next_episode_threshold_mode")?.let { PlayerSettingsStorage.saveNextEpisodeThresholdMode(it) }
+        payload.decodeSyncString("up_next_display_style")?.let { PlayerSettingsStorage.saveUpNextDisplayStyle(it) }
         payload.decodeSyncFloat("next_episode_threshold_percent")?.let { PlayerSettingsStorage.saveNextEpisodeThresholdPercent(it) }
         payload.decodeSyncFloat("next_episode_threshold_minutes_before_end")?.let { PlayerSettingsStorage.saveNextEpisodeThresholdMinutesBeforeEnd(it) }
         payload.decodeSyncBoolean("preload_next_episode_sources")?.let { PlayerSettingsStorage.savePreloadNextEpisodeSources(it) }

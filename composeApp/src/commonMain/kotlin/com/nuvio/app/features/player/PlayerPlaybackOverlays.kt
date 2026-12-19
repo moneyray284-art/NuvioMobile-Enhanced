@@ -86,6 +86,9 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     keepSkipIntroVisibleWhenHudHidden: Boolean = false,
     skipOverlayGlassEnabled: Boolean = true,
     solidCinemaNextEpisodeBackground: Boolean = false,
+    suppressNextEpisodeCard: Boolean = false,
+    suppressMovieRecommendationCard: Boolean = false,
+    suppressSkipIntroButton: Boolean = false,
 ) {
     var skipHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
@@ -161,7 +164,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     )
 
 
-    if (isSeries && (!playerControlsLocked || stillWatchingCountdown != null)) {
+    if (isSeries && !suppressNextEpisodeCard && (!playerControlsLocked || stillWatchingCountdown != null)) {
         NextEpisodeCard(
             nextEpisode = nextEpisodeInfo,
             visible = !hideCinemaSkipOverlays &&
@@ -182,7 +185,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
         )
     }
 
-    if (!isSeries && !playerControlsLocked) {
+    if (!isSeries && !suppressMovieRecommendationCard && !playerControlsLocked) {
         MovieRecommendationCard(
             recommendations = movieRecommendations,
             stage = movieRecommendationStage,
@@ -196,7 +199,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
         )
     }
 
-    if (!playerControlsLocked) {
+    if (!playerControlsLocked && !suppressSkipIntroButton) {
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)

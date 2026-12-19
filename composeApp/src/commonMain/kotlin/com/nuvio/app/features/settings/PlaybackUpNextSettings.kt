@@ -36,7 +36,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.features.player.PlayerLayoutMode
 import com.nuvio.app.features.player.PlayerSettingsUiState
+import com.nuvio.app.features.player.skip.UpNextDisplayStyle
+import com.nuvio.app.isIos
 import kotlin.math.roundToInt
 
 @Composable
@@ -128,6 +131,26 @@ internal fun PlaybackUpNextSettings(
                     onCheckedChange = PlayerSettingsRepository::setPreloadNextEpisodeSources,
                 )
                 SettingsGroupDivider(isTablet = isTablet)
+                if (isIos && settings.playerLayoutMode == PlayerLayoutMode.CINEMA) {
+                    var showUpNextStyleDialog by remember { mutableStateOf(false) }
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.settings_playback_up_next_style),
+                        description = stringResource(settings.upNextDisplayStyle.labelRes),
+                        isTablet = isTablet,
+                        onClick = { showUpNextStyleDialog = true },
+                    )
+                    if (showUpNextStyleDialog) {
+                        UpNextDisplayStyleDialog(
+                            selected = settings.upNextDisplayStyle,
+                            onSelect = {
+                                PlayerSettingsRepository.setUpNextDisplayStyle(it)
+                                showUpNextStyleDialog = false
+                            },
+                            onDismiss = { showUpNextStyleDialog = false },
+                        )
+                    }
+                    SettingsGroupDivider(isTablet = isTablet)
+                }
                 var showThresholdModeDialog by remember { mutableStateOf(false) }
                 SettingsNavigationRow(
                     title = stringResource(Res.string.settings_playback_threshold_mode),
@@ -393,4 +416,38 @@ private val com.nuvio.app.features.player.skip.NextEpisodeThresholdMode.labelRes
             Res.string.settings_playback_threshold_mode_percentage
         com.nuvio.app.features.player.skip.NextEpisodeThresholdMode.MINUTES_BEFORE_END ->
             Res.string.settings_playback_threshold_mode_minutes_before_end
+    }
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun UpNextDisplayStyleDialog(
+    selected: UpNextDisplayStyle,
+    onSelect: (UpNextDisplayStyle) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DialogSurface(
+        onDismissRequest = onDismiss,
+        title = stringResource(Res.string.settings_playback_up_next_style),
+    ) {
+        UpNextDisplayStyle.entries.forEach { style ->
+            DialogOption(
+                text = stringResource(style.labelRes),
+                selected = style == selected,
+                onClick = { onSelect(style) },
+            )
+        }
+
+        DialogButtons {
+            DialogButton(
+                text = stringResource(Res.string.action_done),
+                onClick = onDismiss,
+            )
+        }
+    }
+}
+
+private val UpNextDisplayStyle.labelRes: StringResource
+    get() = when (this) {
+        UpNextDisplayStyle.CREDITS_PIP -> Res.string.settings_playback_up_next_style_credits_pip
+        UpNextDisplayStyle.FLOATING_CARD -> Res.string.settings_playback_up_next_style_floating_card
     }

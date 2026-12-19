@@ -14,11 +14,23 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.features.player.skip.CreditsPipBackdrop
+import com.nuvio.app.features.player.skip.CreditsPipVideoOverlay
+import com.nuvio.app.features.player.skip.MovieCreditsPipOverlay
+import com.nuvio.app.features.player.skip.SeriesCreditsPipOverlay
+import com.nuvio.app.features.player.skip.UpNextDisplayStyle
+import com.nuvio.app.features.player.skip.rememberCreditsPipVideoBounds
+import com.nuvio.app.isIos
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.LaunchedEffect
@@ -178,7 +190,70 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     val fold = LocalFold.current?.takeIf { !isInPip }
     val videoModifier = if (fold != null) Modifier.fillMaxWidth().height(fold.top) else Modifier.fillMaxSize()
     val panelModifier = if (fold != null) Modifier.fillMaxSize().padding(top = fold.bottom) else Modifier.fillMaxSize()
-    val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null
+
+    val pipDensity = LocalDensity.current
+    val layoutWidthDp = with(pipDensity) { layoutSize.width.toDp() }
+    val layoutHeightDp = with(pipDensity) { layoutSize.height.toDp() }
+    val creditsPipBounds = rememberCreditsPipVideoBounds(
+        layoutWidth = layoutWidthDp.coerceAtLeast(1.dp),
+        layoutHeight = layoutHeightDp.coerceAtLeast(1.dp),
+    )
+    val creditsPipEligible = isIos &&
+        playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
+        playerSettingsUiState.upNextDisplayStyle == UpNextDisplayStyle.CREDITS_PIP &&
+        !isInPip &&
+        fold == null &&
+        !isMiniPresentation &&
+        !playerControlsLocked &&
+        !isScrubbingTimeline &&
+        !isAnyOverlayVisible &&
+        !isPanelOpen &&
+        !showSubtitleSyncByEar &&
+        !showCinemaInfoOverlay &&
+        errorMessage == null &&
+        layoutSize.width > 0 &&
+        layoutSize.height > 0
+    val seriesUpNextVisible = isSeries &&
+        nextEpisodeInfo != null &&
+        nextEpisodeInfo?.hasAired == true &&
+        (showNextEpisodeCard || nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null ||
+            stillWatchingCountdown != null)
+    val seriesCreditsPipActive = creditsPipEligible &&
+        seriesUpNextVisible &&
+        PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+            positionMs = playbackSnapshot.positionMs,
+            durationMs = playbackSnapshot.durationMs,
+            isEnded = playbackSnapshot.isEnded,
+            skipIntervals = skipIntervals,
+        )
+    val movieCreditsPipNotDismissed = if (playbackSnapshot.isEnded) {
+        movieRecommendationDismissedStage < PlayerNextEpisodeRules.MOVIE_RECOMMENDATION_STAGE_ENDED
+    } else {
+        movieRecommendationDismissedStage < 2
+    }
+    val movieCreditsPipActive = creditsPipEligible &&
+        !seriesCreditsPipActive &&
+        isMoviePlayback &&
+        playerSettingsUiState.movieRecommendationsEnabled &&
+        args.onOpenMetaDetails != null &&
+        movieRecommendationCandidates.isNotEmpty() &&
+        movieCreditsPipNotDismissed &&
+        PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+            positionMs = playbackSnapshot.positionMs,
+            durationMs = playbackSnapshot.durationMs,
+            isEnded = playbackSnapshot.isEnded,
+            skipIntervals = skipIntervals,
+        )
+    val creditsPipActive = seriesCreditsPipActive || movieCreditsPipActive
+    val playerSurfaceModifier = if (creditsPipActive) {
+        Modifier
+            .offset(x = creditsPipBounds.x, y = creditsPipBounds.y)
+            .size(width = creditsPipBounds.width, height = creditsPipBounds.height)
+            .clip(RoundedCornerShape(12.dp))
+    } else {
+        videoModifier
+    }
+    val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null && !creditsPipActive
 
     LaunchedEffect(activeSourceUrl, activeSourceAudioUrl, activeSourceHeaders, activeTorrentInfoHash) {
         val resolvingSourceUrl = activeSourceUrl
@@ -432,6 +507,16 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             trackersPrepared = true
         }
 
+        CreditsPipBackdrop(
+            visible = creditsPipActive,
+            artworkUrl = if (seriesCreditsPipActive) {
+                nextEpisodeInfo?.thumbnail ?: background ?: poster
+            } else {
+                background ?: poster
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
         if (playerSurfaceSourceUrl != null && trackersPrepared) {
             key(playbackKey) {
                 val active = remember { mutableStateOf(true) }
@@ -457,12 +542,12 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     clearKeys = activeStream?.behaviorHints?.clearKeys,
                     externalSubtitles = externalSubtitles,
                     streamType = activeStreamType,
-                    modifier = videoModifier,
+                    modifier = playerSurfaceModifier,
                     playWhenReady = shouldPlay,
                     initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
                     initialProgressFraction = activeInitialProgressFraction,
                     initialPositionRequestKey = initialPositionRequestKey,
-                    resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
+                    resizeMode = if (partyPanelInset > 0.dp || creditsPipActive) PlayerResizeMode.Fit else resizeMode,
                     playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
                     animeContent = animeContentState.value,
                     discPlaybackEnabled = !isLiveTvPlayback && !parentMetaType.equals("live", ignoreCase = true),
@@ -471,7 +556,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     trackPremiumizeUsage = trackPremiumizePlaybackBytes,
                     trackResolvedDebridUsage = trackResolvedDebridPlaybackBytes,
                     controlsVisible = playerSettingsUiState.liftSubtitlesWithControls &&
-                        controlsVisible && !playerControlsLocked && !isInPip && fold == null,
+                        controlsVisible && !playerControlsLocked && !isInPip && fold == null && !creditsPipActive,
+                    surfaceCornerRadius = if (creditsPipActive) 12.dp else 0.dp,
                     onInitialPositionHandled = { key, handled ->
                         if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {
                             initialSeekApplied = handled
@@ -524,7 +610,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         if (!isMiniPresentation) {
         AnimatedVisibility(
             visible = playerSettingsUiState.playerLayoutMode != PlayerLayoutMode.CINEMA &&
-                playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null,
+                playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null && !creditsPipActive,
             enter = fadeIn(animationSpec = tween(durationMillis = 220)),
             exit = fadeOut(animationSpec = tween(durationMillis = 180)),
         ) {
@@ -543,11 +629,13 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             )
         }
 
-        RenderPlayerControls(
-            isEpisode = isEpisode,
-            folded = fold != null,
-            modifier = panelModifier,
-        )
+        if (!creditsPipActive) {
+            RenderPlayerControls(
+                isEpisode = isEpisode,
+                folded = fold != null,
+                modifier = panelModifier,
+            )
+        }
         Box(modifier = videoModifier) {
             RenderPlaybackOverlays(
                 runtime = runtime,
@@ -558,6 +646,77 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 p2pRebufferMessage = p2pRebufferMessage,
                 p2pRebufferProgress = p2pRebufferProgress,
                 folded = fold != null,
+                suppressNextEpisodeCard = seriesCreditsPipActive,
+                suppressMovieRecommendationCard = movieCreditsPipActive,
+                suppressSkipIntroButton = creditsPipActive,
+            )
+            val isCinemaLayout = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA
+            val creditsPipGlassEnabled = !isCinemaLayout || playerSettingsUiState.playerControlGlassEnabled
+            val dismissSeriesCreditsPip: () -> Unit = {
+                if (stillWatchingCountdown != null) {
+                    exitFromStillWatching()
+                } else {
+                    cancelNextEpisodeAutoPlay()
+                    nextEpisodeCardDismissed = true
+                    showNextEpisodeCard = false
+                }
+            }
+            val dismissMovieCreditsPip: () -> Unit = {
+                movieRecommendationDismissedStage = if (playbackSnapshot.isEnded) {
+                    PlayerNextEpisodeRules.MOVIE_RECOMMENDATION_STAGE_ENDED
+                } else {
+                    2
+                }
+                showMovieRecommendationCard = false
+            }
+            CreditsPipVideoOverlay(
+                visible = creditsPipActive,
+                bounds = creditsPipBounds,
+                onExpand = {
+                    if (seriesCreditsPipActive) {
+                        if (stillWatchingCountdown != null) {
+                            cancelStillWatchingPrompt()
+                            consecutiveAutoPlayCount = 0
+                            shouldPlay = true
+                            playerController?.play()
+                            nextEpisodeCardDismissed = true
+                            showNextEpisodeCard = false
+                        } else {
+                            dismissSeriesCreditsPip()
+                        }
+                    } else if (movieCreditsPipActive) {
+                        dismissMovieCreditsPip()
+                    }
+                },
+            )
+            SeriesCreditsPipOverlay(
+                visible = seriesCreditsPipActive,
+                nextEpisode = nextEpisodeInfo,
+                isLandscape = creditsPipBounds.isLandscape,
+                isAutoPlaySearching = nextEpisodeAutoPlaySearching,
+                autoPlaySourceName = nextEpisodeAutoPlaySourceName,
+                autoPlayCountdownSec = nextEpisodeAutoPlayCountdown,
+                stillWatchingCountdownSec = stillWatchingCountdown,
+                glassEnabled = creditsPipGlassEnabled,
+                onPlayNext = {
+                    if (stillWatchingCountdown != null) {
+                        if (!partyBlocksControl()) onStillWatchingContinue()
+                    } else {
+                        if (!partyBlocksControl()) playNextEpisode()
+                    }
+                },
+                onWatchCredits = dismissSeriesCreditsPip,
+            )
+            MovieCreditsPipOverlay(
+                visible = movieCreditsPipActive,
+                recommendations = movieRecommendationCandidates,
+                isLandscape = creditsPipBounds.isLandscape,
+                glassEnabled = creditsPipGlassEnabled,
+                onOpenRecommendation = { preview ->
+                    flushWatchProgress()
+                    args.onOpenMetaDetails?.invoke(preview)
+                },
+                onWatchCredits = dismissMovieCreditsPip,
             )
             SubtitleSyncByEarCard(
                 visible = showSubtitleSyncByEar,
@@ -1208,6 +1367,9 @@ private fun BoxScope.RenderPlaybackOverlays(
     p2pRebufferMessage: String?,
     p2pRebufferProgress: Float?,
     folded: Boolean,
+    suppressNextEpisodeCard: Boolean = false,
+    suppressMovieRecommendationCard: Boolean = false,
+    suppressSkipIntroButton: Boolean = false,
 ) {
     runtime.run {
         val overlaySnapshot = if (playerControlsLocked && lockedOverlayVisible) {
@@ -1355,6 +1517,9 @@ private fun BoxScope.RenderPlaybackOverlays(
         keepSkipIntroVisibleWhenHudHidden = isCinemaLayout,
         skipOverlayGlassEnabled = !isCinemaLayout || playerSettingsUiState.playerControlGlassEnabled,
         solidCinemaNextEpisodeBackground = false,
+        suppressNextEpisodeCard = suppressNextEpisodeCard,
+        suppressMovieRecommendationCard = suppressMovieRecommendationCard,
+        suppressSkipIntroButton = suppressSkipIntroButton,
         )
     }
 }

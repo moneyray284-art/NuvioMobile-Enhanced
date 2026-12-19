@@ -134,6 +134,81 @@ object PlayerNextEpisodeRules {
     const val MOVIE_RECOMMENDATION_STAGE_ENDED = 3
     private const val MOVIE_RECOMMENDATION_FIRST_MS = 4L * 60_000L
     private const val MOVIE_RECOMMENDATION_FINAL_MS = 30_000L
+    const val CREDITS_PIP_FINAL_WINDOW_MS = 15_000L
+
+    /**
+     * Smart trigger for shrinking series playback into Credits PiP:
+     * - Always active once playback ends.
+     * - Active immediately when entering a verified outro/credits interval with no post-credits scene ahead.
+     * - When a post-credits scene exists, waits until after the post-credits scene finishes (or final 15s).
+     * - When no outro data exists, waits until the final 15s so early user thresholds stay on the floating card.
+     */
+    fun shouldUseCreditsPipForSeries(
+        positionMs: Long,
+        durationMs: Long,
+        isEnded: Boolean,
+        skipIntervals: List<SkipInterval>,
+    ): Boolean {
+        if (isEnded) return true
+        if (durationMs <= 0L || isShortPlaceholderDuration(durationMs)) return false
+
+        val outroSegments = skipIntervals.filter {
+            it.type in OUTRO_SEGMENT_TYPES && it.startTime.isFinite() && it.startTime * 1_000.0 < durationMs
+        }
+        if (outroSegments.isNotEmpty()) {
+            val latestOutro = outroSegments.maxByOrNull { it.endTime }
+            val postCreditsScene = latestOutro?.findFollowingPostCreditsScene(skipIntervals, durationMs)
+            if (postCreditsScene != null) {
+                return if (postCreditsScene.provider == "heuristic") {
+                    (durationMs - positionMs) <= CREDITS_PIP_FINAL_WINDOW_MS
+                } else {
+                    val sceneEndMs = (postCreditsScene.endTime * 1_000.0).toLong().coerceAtMost(durationMs)
+                    positionMs >= sceneEndMs
+                }
+            }
+            return positionMs / 1_000.0 >= outroSegments.minOf { it.startTime }
+        }
+
+        return (durationMs - positionMs) <= CREDITS_PIP_FINAL_WINDOW_MS
+    }
+
+    /**
+     * Smart trigger for shrinking movie playback into Credits PiP (only used when Movie Recommendations is enabled):
+     * - Always active once playback ends.
+     * - Active when entering verified movie credits with no post-credits scene ahead.
+     * - When a post-credits scene exists, waits until after the post-credits scene finishes (or final 30s).
+     * - When no credits data exists, waits until the final 30s.
+     */
+    fun shouldUseCreditsPipForMovie(
+        positionMs: Long,
+        durationMs: Long,
+        isEnded: Boolean,
+        skipIntervals: List<SkipInterval>,
+    ): Boolean {
+        if (isEnded) return true
+        if (durationMs <= 0L || isShortPlaceholderDuration(durationMs)) return false
+
+        val creditSegments = skipIntervals.filter {
+            it.type.trim().lowercase() in MOVIE_CREDITS_SEGMENT_TYPES &&
+                it.startTime.isFinite() &&
+                it.startTime * 1_000.0 < durationMs
+        }
+        if (creditSegments.isNotEmpty()) {
+            val latestCredits = creditSegments.maxByOrNull { it.endTime }
+            val postCreditsScene = latestCredits?.findFollowingPostCreditsSceneForCredits(skipIntervals, durationMs)
+            if (postCreditsScene != null) {
+                return if (postCreditsScene.provider == "heuristic") {
+                    (durationMs - positionMs) <= MOVIE_RECOMMENDATION_FINAL_MS
+                } else {
+                    val sceneEndMs = (postCreditsScene.endTime * 1_000.0).toLong().coerceAtMost(durationMs)
+                    positionMs >= sceneEndMs
+                }
+            }
+            return positionMs / 1_000.0 >= creditSegments.minOf { it.startTime }
+        }
+
+        return (durationMs - positionMs) <= MOVIE_RECOMMENDATION_FINAL_MS
+    }
     fun postCreditsSkipStartMs(
         skipIntervals: List<SkipInterval>,
         durationMs: Long,
@@ -172,6 +247,7 @@ object PlayerNextEpisodeRules {
     }
 
     val OUTRO_SEGMENT_TYPES = setOf("outro", "ed", "mixed-ed")
+    private val MOVIE_CREDITS_SEGMENT_TYPES = OUTRO_SEGMENT_TYPES + setOf("movie-credits", "credits")
 
     private const val POST_CREDITS_GAP_MS = 5_000L
 
@@ -180,6 +256,13 @@ object PlayerNextEpisodeRules {
         durationMs: Long,
     ): SkipInterval? {
         if (type !in OUTRO_SEGMENT_TYPES) return null
+        return findFollowingPostCreditsSceneForCredits(intervals, durationMs)
+    }
+
+    private fun SkipInterval.findFollowingPostCreditsSceneForCredits(
+        intervals: List<SkipInterval>,
+        durationMs: Long,
+    ): SkipInterval? {
         val explicit = intervals.filter {
             it.type.trim().lowercase() == "post-credits" &&
                 it.startTime.isFinite() && it.endTime.isFinite() &&

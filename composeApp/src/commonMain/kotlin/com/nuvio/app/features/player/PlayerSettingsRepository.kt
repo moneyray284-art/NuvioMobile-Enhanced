@@ -4,6 +4,7 @@ import com.nuvio.app.features.streams.SmartStreamSettingsRepository
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.player.skip.AutoSkipSegmentType
 import com.nuvio.app.features.player.skip.NextEpisodeThresholdMode
+import com.nuvio.app.features.player.skip.UpNextDisplayStyle
 import com.nuvio.app.features.streams.StreamAutoPlayMode
 import com.nuvio.app.features.streams.StreamAutoPlaySource
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -135,6 +136,7 @@ data class PlayerSettingsUiState(
     val streamAutoPlayPreferBingeGroup: Boolean = true,
     val streamAutoPlayReuseBingeGroup: Boolean = false,
     val nextEpisodeThresholdMode: NextEpisodeThresholdMode = NextEpisodeThresholdMode.PERCENTAGE,
+    val upNextDisplayStyle: UpNextDisplayStyle = UpNextDisplayStyle.CREDITS_PIP,
     val nextEpisodeThresholdPercent: Float = 99f,
     val nextEpisodeThresholdMinutesBeforeEnd: Float = 2f,
     val preloadNextEpisodeSources: Boolean = false,
@@ -288,6 +290,7 @@ object PlayerSettingsRepository {
     private var streamAutoPlayPreferBingeGroup = true
     private var streamAutoPlayReuseBingeGroup = false
     private var nextEpisodeThresholdMode = NextEpisodeThresholdMode.PERCENTAGE
+    private var upNextDisplayStyle = UpNextDisplayStyle.CREDITS_PIP
     private var nextEpisodeThresholdPercent = 99f
     private var nextEpisodeThresholdMinutesBeforeEnd = 2f
     private var preloadNextEpisodeSources = false
@@ -427,6 +430,7 @@ object PlayerSettingsRepository {
         streamAutoPlayPreferBingeGroup = true
         streamAutoPlayReuseBingeGroup = false
         nextEpisodeThresholdMode = NextEpisodeThresholdMode.PERCENTAGE
+        upNextDisplayStyle = UpNextDisplayStyle.CREDITS_PIP
         nextEpisodeThresholdPercent = 99f
         nextEpisodeThresholdMinutesBeforeEnd = 2f
         preloadNextEpisodeSources = false
@@ -656,6 +660,9 @@ object PlayerSettingsRepository {
         nextEpisodeThresholdMode = PlayerSettingsStorage.loadNextEpisodeThresholdMode()
             ?.let { runCatching { NextEpisodeThresholdMode.valueOf(it) }.getOrNull() }
             ?: NextEpisodeThresholdMode.PERCENTAGE
+        upNextDisplayStyle = PlayerSettingsStorage.loadUpNextDisplayStyle()
+            ?.let { runCatching { UpNextDisplayStyle.valueOf(it) }.getOrNull() }
+            ?: UpNextDisplayStyle.CREDITS_PIP
         nextEpisodeThresholdPercent = PlayerSettingsStorage.loadNextEpisodeThresholdPercent() ?: 99f
         nextEpisodeThresholdMinutesBeforeEnd = PlayerSettingsStorage.loadNextEpisodeThresholdMinutesBeforeEnd() ?: 2f
         preloadNextEpisodeSources = PlayerSettingsStorage.loadPreloadNextEpisodeSources() ?: false
@@ -1546,6 +1553,14 @@ object PlayerSettingsRepository {
         PlayerSettingsStorage.saveNextEpisodeThresholdMode(mode.name)
     }
 
+    fun setUpNextDisplayStyle(style: UpNextDisplayStyle) {
+        ensureLoaded()
+        if (upNextDisplayStyle == style) return
+        upNextDisplayStyle = style
+        publish()
+        PlayerSettingsStorage.saveUpNextDisplayStyle(style.name)
+    }
+
     fun setNextEpisodeThresholdPercent(percent: Float) {
         ensureLoaded()
         if (nextEpisodeThresholdPercent == percent) return
@@ -1920,6 +1935,7 @@ object PlayerSettingsRepository {
             streamAutoPlayPreferBingeGroup = streamAutoPlayPreferBingeGroup,
             streamAutoPlayReuseBingeGroup = streamAutoPlayReuseBingeGroup,
             nextEpisodeThresholdMode = nextEpisodeThresholdMode,
+            upNextDisplayStyle = upNextDisplayStyle,
             nextEpisodeThresholdPercent = nextEpisodeThresholdPercent,
             nextEpisodeThresholdMinutesBeforeEnd = nextEpisodeThresholdMinutesBeforeEnd,
             preloadNextEpisodeSources = preloadNextEpisodeSources,

@@ -137,6 +137,7 @@ actual object PlayerSettingsStorage {
     private const val miniPlayerEnabledKey = "mini_player_enabled"
     private const val nextEpisodeThresholdMinutesBeforeEndKey = "next_episode_threshold_minutes_before_end_v2"
     private const val nextEpisodeThresholdModeKey = "next_episode_threshold_mode"
+    private const val upNextDisplayStyleKey = "up_next_display_style"
     private const val nextEpisodeThresholdPercentKey = "next_episode_threshold_percent_v2"
     private const val nightModeButtonEnabledKey = "night_mode_button_enabled"
     private const val nightModeEnabledKey = "night_mode_enabled"
@@ -235,6 +236,7 @@ actual object PlayerSettingsStorage {
         streamAutoPlayPreferBingeGroupKey,
         streamAutoPlayReuseBingeGroupKey,
         nextEpisodeThresholdModeKey,
+        upNextDisplayStyleKey,
         nextEpisodeThresholdPercentKey,
         nextEpisodeThresholdMinutesBeforeEndKey,
         preloadNextEpisodeSourcesKey,
@@ -1933,6 +1935,16 @@ actual object PlayerSettingsStorage {
             ?.apply()
     }
 
+    actual fun loadUpNextDisplayStyle(): String? =
+        preferences?.getString(ProfileScopedKey.of(upNextDisplayStyleKey), null)
+
+    actual fun saveUpNextDisplayStyle(style: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(upNextDisplayStyleKey), style)
+            ?.apply()
+    }
+
     actual fun loadNextEpisodeThresholdPercent(): Float? =
         preferences?.let { sharedPreferences ->
             val key = ProfileScopedKey.of(nextEpisodeThresholdPercentKey)
@@ -2339,6 +2351,7 @@ actual object PlayerSettingsStorage {
         loadStreamAutoPlayPreferBingeGroup()?.let { put(streamAutoPlayPreferBingeGroupKey, encodeSyncBoolean(it)) }
         loadStreamAutoPlayReuseBingeGroup()?.let { put(streamAutoPlayReuseBingeGroupKey, encodeSyncBoolean(it)) }
         loadNextEpisodeThresholdMode()?.let { put(nextEpisodeThresholdModeKey, encodeSyncString(it)) }
+        loadUpNextDisplayStyle()?.let { put(upNextDisplayStyleKey, encodeSyncString(it)) }
         loadNextEpisodeThresholdPercent()?.let { put(nextEpisodeThresholdPercentKey, encodeSyncFloat(it)) }
         loadNextEpisodeThresholdMinutesBeforeEnd()?.let { put(nextEpisodeThresholdMinutesBeforeEndKey, encodeSyncFloat(it)) }
         loadPreloadNextEpisodeSources()?.let { put(preloadNextEpisodeSourcesKey, encodeSyncBoolean(it)) }
@@ -2438,6 +2451,7 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncBoolean(streamAutoPlayPreferBingeGroupKey)?.let(::saveStreamAutoPlayPreferBingeGroup)
         payload.decodeSyncBoolean(streamAutoPlayReuseBingeGroupKey)?.let(::saveStreamAutoPlayReuseBingeGroup)
         payload.decodeSyncString(nextEpisodeThresholdModeKey)?.let(::saveNextEpisodeThresholdMode)
+        payload.decodeSyncString(upNextDisplayStyleKey)?.let(::saveUpNextDisplayStyle)
         payload.decodeSyncFloat(nextEpisodeThresholdPercentKey)?.let(::saveNextEpisodeThresholdPercent)
         payload.decodeSyncFloat(nextEpisodeThresholdMinutesBeforeEndKey)?.let(::saveNextEpisodeThresholdMinutesBeforeEnd)
         payload.decodeSyncBoolean(preloadNextEpisodeSourcesKey)?.let(::savePreloadNextEpisodeSources)
