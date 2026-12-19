@@ -841,13 +841,15 @@ actual fun PlatformPlayerSurface(
             },
             interactive = false,
         )
-        val subtitleCues = remember(subtitleText) { parseMpvSubtitleText(subtitleText) }
-        StyledSubtitleOverlay(
-            subtitleCues,
-            subtitleStyle,
-            videoResizeMode = resizeMode,
-            controlsVisible = controlsVisible,
-        )
+        if (surfaceCornerRadius <= 0.dp) {
+            val subtitleCues = remember(subtitleText) { parseMpvSubtitleText(subtitleText) }
+            StyledSubtitleOverlay(
+                subtitleCues,
+                subtitleStyle,
+                videoResizeMode = resizeMode,
+                controlsVisible = controlsVisible,
+            )
+        }
         
         if (useNativeController) {
             var isPlayingLocal by remember { mutableStateOf(playWhenReady) }

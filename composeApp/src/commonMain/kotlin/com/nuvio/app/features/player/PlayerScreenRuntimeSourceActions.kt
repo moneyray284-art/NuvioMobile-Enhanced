@@ -26,6 +26,7 @@ import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.youtube_resolution_failed
@@ -706,18 +707,31 @@ internal fun PlayerScreenRuntime.switchToDownloadedEpisode(
 }
 
 internal fun PlayerScreenRuntime.playNextEpisode(automatic: Boolean = false) {
-    if (nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null) return
+    if (nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null) {
+        if (!automatic) {
+            nextEpisodeAutoPlayAutomatic = false
+            nextEpisodeAutoPlaySkipCountdown?.complete(Unit)
+        }
+        return
+    }
     nextEpisodePreloadTriggered = false
     val playbackKey = activePlaybackKey
     val nextVideoId = nextEpisodeInfo?.takeIf { it.hasAired }?.videoId ?: return
     fun isCurrentRequest(): Boolean = playbackKey == activePlaybackKey &&
         nextEpisodeInfo?.videoId == nextVideoId &&
-        (!automatic || (
+        (!nextEpisodeAutoPlayAutomatic || (
             playerSettingsUiState.streamAutoPlayNextEpisodeEnabled &&
                 !nextEpisodeCardDismissed && isAtNextEpisodeThreshold()
             ))
-    if (!isCurrentRequest()) return
     nextEpisodeAutoPlayAutomatic = automatic
+    if (!isCurrentRequest()) {
+        nextEpisodeAutoPlayAutomatic = false
+        return
+    }
+    val skipCountdown = CompletableDeferred<Unit>().apply {
+        if (!automatic) complete(Unit)
+    }
+    nextEpisodeAutoPlaySkipCountdown = skipCountdown
 
     scope.launchPlayerNextEpisodeAutoPlay(
         previousJob = nextEpisodeAutoPlayJob,
@@ -728,12 +742,13 @@ internal fun PlayerScreenRuntime.playNextEpisode(automatic: Boolean = false) {
         contentType = contentType,
         settings = playerSettingsUiState,
         currentStreamBingeGroup = currentStreamBingeGroup,
+        skipCountdown = skipCountdown,
         onDownloadedEpisodeSelected = { item, episode ->
-            if (isCurrentRequest()) switchToDownloadedEpisode(item, episode, isAutoPlay = automatic)
+            if (isCurrentRequest()) switchToDownloadedEpisode(item, episode, isAutoPlay = nextEpisodeAutoPlayAutomatic)
         },
         onEpisodeStreamSelected = { stream, episode, tried ->
             // Auto source selection picked it, whether or not the user asked for the episode.
-            if (isCurrentRequest()) switchToEpisodeStream(stream, episode, isAutoPlay = automatic, autoSelection = tried)
+            if (isCurrentRequest()) switchToEpisodeStream(stream, episode, isAutoPlay = nextEpisodeAutoPlayAutomatic, autoSelection = tried)
         },
         onManualSelectionRequired = { nextVideo ->
             if (isCurrentRequest()) {

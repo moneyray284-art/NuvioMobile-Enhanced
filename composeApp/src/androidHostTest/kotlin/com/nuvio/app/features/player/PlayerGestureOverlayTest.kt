@@ -238,8 +238,20 @@ class PlayerGestureOverlayTest {
             runtime.liveGestureFeedback = null
             runtime.showBrightnessFeedback(0.4f)
         }
-        compose.onNodeWithText("40").assertIsDisplayed()
+        compose.onNodeWithText("40%").assertIsDisplayed()
         compose.onNodeWithText("2x").assertDoesNotExist()
+    }
+
+    @Test
+    fun plainGestureMessageRendersWithoutSpeedIcon() {
+        setPlayerContent()
+        compose.runOnIdle {
+            runtime.showGestureMessage("Fill")
+        }
+        compose.runOnIdle {
+            assertNull(runtime.gestureFeedback?.icon)
+        }
+        compose.onNodeWithText("Fill").assertIsDisplayed()
     }
 
     private class RecordingController(private val seeks: MutableList<Long>) : PlayerEngineController {

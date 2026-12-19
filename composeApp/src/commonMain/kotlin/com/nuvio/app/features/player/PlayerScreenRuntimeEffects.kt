@@ -769,6 +769,9 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         skipIntervalDismissed = false
         showNextEpisodeCard = false
         nextEpisodeCardDismissed = false
+        showMovieRecommendationCard = false
+        movieRecommendationDismissedStage = 0
+        movieRecommendationStage = 0
         cancelNextEpisodeAutoPlay()
 
         val season = activeSeasonNumber
@@ -1046,6 +1049,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         movieRecommendationDismissedStage,
         playerSettingsUiState.movieRecommendationsEnabled,
         skipIntervals,
+        contentEndIntervals,
     ) {
         if (!isMoviePlayback || !playerSettingsUiState.movieRecommendationsEnabled || movieRecommendationCandidates.isEmpty()) {
             showMovieRecommendationCard = false
@@ -1061,7 +1065,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
             positionMs = playbackSnapshot.positionMs,
             durationMs = playbackSnapshot.durationMs,
             isEnded = playbackSnapshot.isEnded,
-            skipIntervals = skipIntervals,
+            skipIntervals = effectiveMovieCreditsSkipIntervals,
         )
         if (stage == 0 && !inMovieCreditsPipWindow && movieRecommendationDismissedStage != 0) {
             movieRecommendationDismissedStage = 0

@@ -6,6 +6,7 @@ import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.StreamsUiState
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
@@ -164,16 +165,21 @@ class PlayerScreenRuntimeStateTest {
     }
 
     @Test
-    fun tappingNextEpisodeDuringCountdownKeepsTheCurrentJob() {
+    fun tappingNextEpisodeDuringCountdownKeepsTheCurrentJobAndSkipsCountdown() {
         val runtime = PlayerScreenRuntime(testPlayerScreenArgs())
         val job = Job()
+        val skipCountdown = CompletableDeferred<Unit>()
         runtime.nextEpisodeAutoPlayJob = job
+        runtime.nextEpisodeAutoPlayAutomatic = true
         runtime.nextEpisodeAutoPlayCountdown = 2
+        runtime.nextEpisodeAutoPlaySkipCountdown = skipCountdown
 
         runtime.playNextEpisode()
 
         assertSame(job, runtime.nextEpisodeAutoPlayJob)
         assertTrue(job.isActive)
+        assertTrue(skipCountdown.isCompleted)
+        assertFalse(runtime.nextEpisodeAutoPlayAutomatic)
         job.cancel()
     }
 

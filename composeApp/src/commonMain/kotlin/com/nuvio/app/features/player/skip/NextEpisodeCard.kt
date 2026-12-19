@@ -146,15 +146,19 @@ fun NextEpisodeCard(
         totalCountdownSec,
     ) {
         reduceMotionActive = coroutineContext[MotionDurationScale]?.scaleFactor == 0f
-        if (!visible || activeCountdownSec == null) {
+        val remainingSec = activeCountdownSec
+        if (!visible || remainingSec == null) {
             countdownProgress.snapTo(0f)
             return@LaunchedEffect
         }
-        countdownProgress.snapTo(0f)
+        val initialFraction = ((totalCountdownSec - remainingSec).toFloat() / totalCountdownSec.toFloat())
+            .coerceIn(0f, 1f)
+        val remainingMillis = remainingSec.coerceAtLeast(1) * 1_000
+        countdownProgress.snapTo(initialFraction)
         countdownProgress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = totalCountdownSec * 1_000,
+                durationMillis = remainingMillis,
                 easing = LinearEasing,
             ),
         )

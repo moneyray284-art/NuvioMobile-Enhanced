@@ -447,10 +447,10 @@ internal fun BoxScope.SeriesCreditsPipOverlay(
                 }
 
                 val primaryShape = RoundedCornerShape(12.dp)
-                val primaryFillBase = if (showCountdownFill) {
-                    Color.White.copy(alpha = 0.22f)
-                } else {
-                    Color.White
+                val primaryFillBase = when {
+                    !showCountdownFill -> Color.White
+                    isKineticTheme -> Color(0xFF14161D).copy(alpha = 0.78f)
+                    else -> Color.White.copy(alpha = 0.22f)
                 }
                 val primaryTextColor = if (showCountdownFill) {
                     Color.White
@@ -471,8 +471,9 @@ internal fun BoxScope.SeriesCreditsPipOverlay(
                                 drawRect(
                                     brush = Brush.horizontalGradient(
                                         colors = listOf(
-                                            palette.secondary.copy(alpha = 0.35f),
-                                            palette.focusRing.copy(alpha = 0.85f),
+                                            palette.secondaryVariant.copy(alpha = 0.55f),
+                                            palette.secondary.copy(alpha = 0.42f),
+                                            palette.focusRing.copy(alpha = 0.36f),
                                         ),
                                         startX = 0f,
                                         endX = fillW.coerceAtLeast(1f),

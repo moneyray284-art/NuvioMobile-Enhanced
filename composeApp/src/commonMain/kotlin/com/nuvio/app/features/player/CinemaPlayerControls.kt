@@ -53,6 +53,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -90,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
 import com.nuvio.app.core.ui.accentBrush
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.nuvioTypeScale
 import com.nuvio.app.core.ui.themePalette
 import com.nuvio.app.features.livetv.formatLiveTvEpgTime
@@ -462,8 +464,20 @@ internal fun CinemaPlayerControls(
     )
     LaunchedEffect(showPlaybackControls, infoOverlayVisible) {
         if (!showPlaybackControls || infoOverlayVisible) {
-            moreMenuOpen = false
-            barTouched = false
+            if (moreMenuOpen) {
+                moreMenuOpen = false
+                onMoreMenuOpenChange(false)
+            }
+            if (barTouched) {
+                barTouched = false
+                onTimelineTouchChange(false)
+            }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (moreMenuOpen) onMoreMenuOpenChange(false)
+            if (barTouched) onTimelineTouchChange(false)
         }
     }
 
@@ -508,13 +522,15 @@ internal fun CinemaPlayerControls(
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))),
             )
 
+            val anchorOverTitleBlock = maxWidth < 560.dp || maxWidth < maxHeight
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .windowInsetsPadding(playerTimelineBottomInsets(metrics))
                     .padding(horizontal = safeHorizontal)
-                    .padding(bottom = 8.dp),
+                    .padding(bottom = 8.dp)
+                    .then(if (anchorOverTitleBlock) Modifier.cinemaPlayerEndTimeAnchor() else Modifier),
             ) {
                 CinemaTitleAndMetadata(
                     title = title,
@@ -542,7 +558,7 @@ internal fun CinemaPlayerControls(
                         .fillMaxWidth()
                         .height(28.dp)
                         .padding(horizontal = 2.dp)
-                        .cinemaPlayerEndTimeAnchor(),
+                        .then(if (!anchorOverTitleBlock) Modifier.cinemaPlayerEndTimeAnchor() else Modifier),
                     horizontalArrangement = Arrangement.spacedBy(11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -999,6 +1015,7 @@ private fun CinemaSynopsisOverlay(
     onDismiss: () -> Unit,
     safeHorizontalPadding: Dp,
 ) {
+    PlatformBackHandler(enabled = true, onBack = onDismiss)
     val glassEnabled = LocalPlayerControlGlassEnabled.current
 
     BoxWithConstraints(

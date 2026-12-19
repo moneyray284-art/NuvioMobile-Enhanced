@@ -71,7 +71,7 @@ internal data class GestureFeedbackState(
     val message: String? = null,
     val messageRes: StringResource? = null,
     val messageArgs: List<Any> = emptyList(),
-    val icon: GestureFeedbackIcon = GestureFeedbackIcon.Speed,
+    val icon: GestureFeedbackIcon? = null,
     val isDanger: Boolean = false,
     val secondaryMessage: String? = null,
     val secondaryMessageRes: StringResource? = null,
@@ -104,6 +104,7 @@ internal fun GestureFeedbackPill(
         GestureFeedbackIcon.SeekForward -> Icons.Rounded.FastForward
         GestureFeedbackIcon.SeekBackward -> Icons.Rounded.FastRewind
         GestureFeedbackIcon.VideoZoom -> Icons.Rounded.ZoomOutMap
+        null -> null
     }
     val iconTint = if (feedback.isDanger) Color(0xFFFFC1C1) else Color.White
     val messageText = feedback.messageRes?.let { resource ->
@@ -128,19 +129,21 @@ internal fun GestureFeedbackPill(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(iconBackgroundColor),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(16.dp),
-            )
+        if (icon != null) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(iconBackgroundColor),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
         Text(
             text = messageText,

@@ -184,7 +184,11 @@ object PlayerNextEpisodeRules {
         }
         if (creditSegments.isNotEmpty()) {
             val latestCredits = creditSegments.maxByOrNull { it.endTime }
-            val postCreditsScene = latestCredits?.findFollowingPostCreditsSceneForCredits(skipIntervals, durationMs)
+            val postCreditsScene = latestCredits?.findFollowingPostCreditsSceneForCredits(
+                intervals = skipIntervals,
+                durationMs = durationMs,
+                heuristicMinGapMs = MOVIE_RECOMMENDATION_FINAL_MS,
+            )
             if (postCreditsScene != null) {
                 return if (postCreditsScene.provider == "heuristic") {
                     (durationMs - positionMs) <= MOVIE_RECOMMENDATION_FINAL_MS
@@ -236,7 +240,7 @@ object PlayerNextEpisodeRules {
     }
 
     val OUTRO_SEGMENT_TYPES = setOf("outro", "ed", "mixed-ed")
-    private val MOVIE_CREDITS_SEGMENT_TYPES = OUTRO_SEGMENT_TYPES + setOf("movie-credits", "credits")
+    internal val MOVIE_CREDITS_SEGMENT_TYPES = OUTRO_SEGMENT_TYPES + setOf("movie-credits", "credits")
 
     private const val POST_CREDITS_GAP_MS = 5_000L
 
@@ -251,6 +255,7 @@ object PlayerNextEpisodeRules {
     private fun SkipInterval.findFollowingPostCreditsSceneForCredits(
         intervals: List<SkipInterval>,
         durationMs: Long,
+        heuristicMinGapMs: Long = POST_CREDITS_GAP_MS,
     ): SkipInterval? {
         val explicit = intervals.filter {
             it.type.trim().lowercase() == "post-credits" &&
@@ -262,7 +267,7 @@ object PlayerNextEpisodeRules {
         if (durationMs > 0L) {
             val creditsEndMs = (endTime * 1000.0).toLong()
             val gapMs = durationMs - creditsEndMs
-            if (gapMs > POST_CREDITS_GAP_MS) {
+            if (gapMs > heuristicMinGapMs) {
                 return SkipInterval(
                     startTime = endTime,
                     endTime = durationMs / 1000.0,

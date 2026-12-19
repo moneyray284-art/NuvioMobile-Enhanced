@@ -326,7 +326,7 @@ internal fun PlayerControlActions(
     val overflowActions = toolbarLayout.overflowButtons.mapNotNull(availableActions::get)
     val hasOverflow = overflowActions.isNotEmpty()
     val scrollState = rememberScrollState()
-    var expanded by remember(hasOverflow) { mutableStateOf(false) }
+    var expanded by remember(if (cinemaLayout) Unit else hasOverflow) { mutableStateOf(false) }
     if (cinemaLayout) {
         val overflowSet = toolbarLayout.overflowButtons.toSet()
         val showZoomBar = PlayerToolbarButton.RESIZE in overflowSet

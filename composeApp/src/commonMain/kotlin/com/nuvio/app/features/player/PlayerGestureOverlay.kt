@@ -290,7 +290,7 @@ private fun PlayerGestureFeedback(
                     )
                 }
                 GestureFeedbackIcon.Speed, GestureFeedbackIcon.SeekForward, GestureFeedbackIcon.SeekBackward,
-                GestureFeedbackIcon.VideoZoom -> {
+                GestureFeedbackIcon.VideoZoom, null -> {
                     GestureStatusPill(
                         feedback = feedback,
                         modifier = Modifier

@@ -267,4 +267,39 @@ class PlayerNextEpisodeRulesTest {
             ),
         )
     }
+
+    @Test
+    fun movieCreditsPipIgnoresShortTailAfterVerifiedCreditsButRespectsLongTail() {
+        val shortTailCredits = listOf(
+            SkipInterval(startTime = 6_800.0, endTime = 7_188.0, type = "movie-credits", provider = "introdb"),
+        )
+        assertTrue(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                positionMs = 6_800_000L,
+                durationMs = 7_200_000L,
+                isEnded = false,
+                skipIntervals = shortTailCredits,
+            ),
+        )
+
+        val longTailCredits = listOf(
+            SkipInterval(startTime = 6_800.0, endTime = 7_110.0, type = "movie-credits", provider = "introdb"),
+        )
+        assertFalse(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                positionMs = 6_850_000L,
+                durationMs = 7_200_000L,
+                isEnded = false,
+                skipIntervals = longTailCredits,
+            ),
+        )
+        assertTrue(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                positionMs = 7_170_000L,
+                durationMs = 7_200_000L,
+                isEnded = false,
+                skipIntervals = longTailCredits,
+            ),
+        )
+    }
 }
