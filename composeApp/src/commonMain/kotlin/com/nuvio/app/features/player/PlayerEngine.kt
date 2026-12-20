@@ -2,6 +2,8 @@ package com.nuvio.app.features.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 interface PlayerEngineController {
     val playbackEngine: AndroidPlaybackEngine? get() = null
@@ -143,6 +145,7 @@ expect fun PlatformPlayerSurface(
     /** Watches direct network streams and assigns usage from the final resolved provider host. */
     trackResolvedDebridUsage: Boolean = false,
     controlsVisible: Boolean = false,
+    surfaceCornerRadius: Dp = 0.dp,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit = { _, _ -> },
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,

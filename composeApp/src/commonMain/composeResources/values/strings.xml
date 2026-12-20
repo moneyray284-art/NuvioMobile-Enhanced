@@ -1619,6 +1619,9 @@
     <string name="settings_playback_threshold_mode">Next Episode Threshold Mode</string>
     <string name="settings_playback_threshold_mode_minutes_before_end">Minutes before end</string>
     <string name="settings_playback_threshold_mode_percentage">Percentage</string>
+    <string name="settings_playback_up_next_style">Up Next Style</string>
+    <string name="settings_playback_up_next_style_credits_pip">Credits PiP</string>
+    <string name="settings_playback_up_next_style_floating_card">Floating Card</string>
     <string name="settings_playback_threshold_percentage">Threshold Percentage</string>
     <string name="settings_playback_threshold_percentage_description">Fallback when no outro timestamp exists.</string>
     <string name="settings_playback_threshold_percentage_value">%1$s%</string>
@@ -1887,6 +1890,10 @@
     <string name="player_still_watching_title">Are you still watching?</string>
     <string name="player_still_watching_countdown">Stopping in %1$d</string>
     <string name="player_still_watching_exit">Exit</string>
+    <string name="player_credits_pip_play_now">Play Now</string>
+    <string name="player_credits_pip_continue_watching">Continue Watching</string>
+    <string name="player_credits_pip_watch_credits">Watch Credits</string>
+    <string name="player_credits_pip_expand_video">Expand video</string>
     <string name="player_skip">Skip</string>
     <string name="player_skip_intro">Skip Intro</string>
     <string name="player_skip_outro">Skip Outro</string>

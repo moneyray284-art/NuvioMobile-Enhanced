@@ -26,6 +26,7 @@ private enum NuvioComposeHost {
         _ contentController: UIViewController,
         backgroundColor: UIColor = nuvioBackgroundColor,
         disablesInteractiveContentPopGesture: Bool = false,
+        allowsInteractivePopGesture: Bool = false,
         passesThroughEmptyNavigationBarAreas: Bool = false,
         hidesContainingTabBar: Bool = false,
         ignoresSideSafeArea: Bool = false,
@@ -39,6 +40,7 @@ private enum NuvioComposeHost {
             contentController: contentController,
             backgroundColor: backgroundColor,
             disablesInteractiveContentPopGesture: disablesInteractiveContentPopGesture,
+            allowsInteractivePopGesture: allowsInteractivePopGesture,
             passesThroughEmptyNavigationBarAreas: passesThroughEmptyNavigationBarAreas,
             hidesContainingTabBar: hidesContainingTabBar,
             ignoresSideSafeArea: ignoresSideSafeArea,
@@ -53,6 +55,7 @@ final class RootComposeViewController: UIViewController {
     private let contentController: UIViewController
     private let backgroundColor: UIColor
     private let disablesInteractiveContentPopGesture: Bool
+    private let allowsInteractivePopGesture: Bool
     private let passesThroughEmptyNavigationBarAreas: Bool
     private let hidesContainingTabBar: Bool
     private let ignoresSideSafeArea: Bool
@@ -64,12 +67,12 @@ final class RootComposeViewController: UIViewController {
     private var trailingConstraint: NSLayoutConstraint?
     private var isHalfOpen = false
     private var foldBoundsSize = CGSize.zero
-    private var popGestureDelegate: KineticPopGestureDelegate?
 
     init(
         contentController: UIViewController,
         backgroundColor: UIColor,
         disablesInteractiveContentPopGesture: Bool,
+        allowsInteractivePopGesture: Bool = false,
         passesThroughEmptyNavigationBarAreas: Bool = false,
         hidesContainingTabBar: Bool,
         ignoresSideSafeArea: Bool,
@@ -80,6 +83,7 @@ final class RootComposeViewController: UIViewController {
         self.contentController = contentController
         self.backgroundColor = backgroundColor
         self.disablesInteractiveContentPopGesture = disablesInteractiveContentPopGesture
+        self.allowsInteractivePopGesture = allowsInteractivePopGesture
         self.passesThroughEmptyNavigationBarAreas = passesThroughEmptyNavigationBarAreas
         self.hidesContainingTabBar = hidesContainingTabBar
         self.ignoresSideSafeArea = ignoresSideSafeArea
@@ -285,6 +289,7 @@ final class RootComposeViewController: UIViewController {
         refreshContainingTabBarVisibility()
         refreshImmersiveSystemUI()
         setInteractiveContentPopGestureEnabled(false)
+        ensureInteractivePopGestureEnabled()
         setNavigationBarPassthroughEnabled(true)
     }
 
@@ -321,12 +326,21 @@ final class RootComposeViewController: UIViewController {
     }
 
     private func ensureInteractivePopGestureEnabled() {
-        guard let nav = navigationController, nav.viewControllers.count > 1 else { return }
-        let delegate = popGestureDelegate ?? KineticPopGestureDelegate(navigationController: nav)
-        delegate.navigationController = nav
-        popGestureDelegate = delegate
-        nav.interactivePopGestureRecognizer?.isEnabled = true
-        nav.interactivePopGestureRecognizer?.delegate = delegate
+        guard let nav = navigationController else { return }
+        let canPop = allowsInteractivePopGesture && nav.viewControllers.count > 1
+        if canPop {
+            KineticPopGestureDelegate.install(on: nav, allowsPop: true)
+        } else if let coordinator = nav.transitionCoordinator {
+            coordinator.animate(alongsideTransition: nil) { [weak self, weak nav] context in
+                guard let self, let nav, !context.isCancelled else { return }
+                let stillCannotPop = !(self.allowsInteractivePopGesture && nav.viewControllers.count > 1)
+                if stillCannotPop {
+                    KineticPopGestureDelegate.updateExisting(on: nav, allowsPop: false)
+                }
+            }
+        } else {
+            KineticPopGestureDelegate.updateExisting(on: nav, allowsPop: false)
+        }
     }
 
     private func setNavigationBarPassthroughEnabled(_ enabled: Bool) {
@@ -1495,6 +1509,7 @@ struct DetailComposeView: UIViewControllerRepresentable {
         return NuvioComposeHost.wrap(
             controller,
             disablesInteractiveContentPopGesture: true,
+            allowsInteractivePopGesture: !route.hidesNavigationBar,
             passesThroughEmptyNavigationBarAreas: true,
             ignoresSideSafeArea: route is PlayerRoute,
             verticalBar: verticalBar,
@@ -1647,15 +1662,48 @@ private struct NativeToolbarUIKitButton: UIViewRepresentable {
     }
 }
 
+@MainActor
 private final class KineticPopGestureDelegate: NSObject, UIGestureRecognizerDelegate {
-    weak var navigationController: UINavigationController?
+    private static let delegates = NSMapTable<UINavigationController, KineticPopGestureDelegate>.weakToStrongObjects()
 
-    init(navigationController: UINavigationController?) {
+    weak var navigationController: UINavigationController?
+    var isPopAllowed = false
+
+    private init(navigationController: UINavigationController) {
         self.navigationController = navigationController
+        super.init()
+    }
+
+    static func install(on navigationController: UINavigationController, allowsPop: Bool) {
+        let delegate: KineticPopGestureDelegate
+        if let existing = delegates.object(forKey: navigationController) {
+            delegate = existing
+        } else {
+            delegate = KineticPopGestureDelegate(navigationController: navigationController)
+            delegates.setObject(delegate, forKey: navigationController)
+        }
+        delegate.navigationController = navigationController
+        delegate.isPopAllowed = allowsPop
+        navigationController.interactivePopGestureRecognizer?.delegate = delegate
+        navigationController.interactivePopGestureRecognizer?.isEnabled = allowsPop
+    }
+
+    static func updateExisting(on navigationController: UINavigationController, allowsPop: Bool) {
+        if let existing = delegates.object(forKey: navigationController) {
+            existing.isPopAllowed = allowsPop
+            navigationController.interactivePopGestureRecognizer?.delegate = existing
+        }
+        navigationController.interactivePopGestureRecognizer?.isEnabled = allowsPop
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        (navigationController?.viewControllers.count ?? 0) > 1
+        guard isPopAllowed,
+              let nav = navigationController,
+              nav.viewControllers.count > 1,
+              nav.transitionCoordinator == nil else {
+            return false
+        }
+        return true
     }
 }
 

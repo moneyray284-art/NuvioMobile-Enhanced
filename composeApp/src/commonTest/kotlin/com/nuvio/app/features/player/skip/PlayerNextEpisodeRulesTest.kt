@@ -76,4 +76,230 @@ class PlayerNextEpisodeRulesTest {
     fun aShortHeuristicTailAfterAnOutroShowsNoCard() {
         assertFalse(shouldShowWithOutro(positionMs = 2_540_000L, durationMs = 2_550_000L))
     }
+
+    @Test
+    fun seriesCreditsPipTriggersImmediatelyAtVerifiedOutro() {
+        val intervals = listOf(outro(startSec = 2_400.0, endSec = 2_598.0))
+        assertFalse(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                positionMs = 2_399_000L,
+                durationMs = 2_600_000L,
+                isEnded = false,
+                skipIntervals = intervals,
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
+            ),
+        )
+        assertTrue(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                positionMs = 2_400_000L,
+                durationMs = 2_600_000L,
+                isEnded = false,
+                skipIntervals = intervals,
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
+            ),
+        )
+    }
+
+    @Test
+    fun seriesCreditsPipWaitsUntilPostCreditsFinishes() {
+        val intervals = listOf(
+            outro(startSec = 2_400.0, endSec = 2_520.0),
+            SkipInterval(startTime = 2_525.0, endTime = 2_580.0, type = "post-credits", provider = "introdb"),
+        )
+        assertFalse(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                positionMs = 2_450_000L,
+                durationMs = 2_600_000L,
+                isEnded = false,
+                skipIntervals = intervals,
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
+            ),
+        )
+        assertFalse(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                positionMs = 2_550_000L,
+                durationMs = 2_600_000L,
+                isEnded = false,
+                skipIntervals = intervals,
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
+            ),
+        )
+        assertTrue(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                positionMs = 2_580_000L,
+                durationMs = 2_600_000L,
+                isEnded = false,
+                skipIntervals = intervals,
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
+            ),
+        )
+    }
+
+    @Test
+    fun seriesCreditsPipWithoutOutroFollowsUserThresholdOrEnded() {
+        assertFalse(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                positionMs = 2_539_000L,
+                durationMs = 2_600_000L,
+                isEnded = false,
+                skipIntervals = emptyList(),
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
+            ),
+        )
+        assertTrue(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                positionMs = 2_540_000L,
+                durationMs = 2_600_000L,
+                isEnded = false,
+                skipIntervals = emptyList(),
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
+            ),
+        )
+        assertFalse(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                positionMs = 2_547_000L,
+                durationMs = 2_600_000L,
+                isEnded = false,
+                skipIntervals = emptyList(),
+                thresholdMode = NextEpisodeThresholdMode.PERCENTAGE,
+                thresholdPercent = 98f,
+                thresholdMinutesBeforeEnd = 1f,
+            ),
+        )
+        assertTrue(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                positionMs = 2_548_000L,
+                durationMs = 2_600_000L,
+                isEnded = false,
+                skipIntervals = emptyList(),
+                thresholdMode = NextEpisodeThresholdMode.PERCENTAGE,
+                thresholdPercent = 98f,
+                thresholdMinutesBeforeEnd = 1f,
+            ),
+        )
+        assertTrue(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                positionMs = 1_000L,
+                durationMs = 2_600_000L,
+                isEnded = true,
+                skipIntervals = emptyList(),
+                thresholdMode = NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+                thresholdPercent = 99f,
+                thresholdMinutesBeforeEnd = 1f,
+            ),
+        )
+    }
+
+    @Test
+    fun movieCreditsPipTriggersAtMovieCreditsAndRespectsPostCredits() {
+        val creditsOnly = listOf(
+            SkipInterval(startTime = 6_800.0, endTime = 7_198.0, type = "movie-credits", provider = "introdb"),
+        )
+        assertFalse(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                positionMs = 6_799_000L,
+                durationMs = 7_200_000L,
+                isEnded = false,
+                skipIntervals = creditsOnly,
+            ),
+        )
+        assertTrue(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                positionMs = 6_800_000L,
+                durationMs = 7_200_000L,
+                isEnded = false,
+                skipIntervals = creditsOnly,
+            ),
+        )
+
+        val withPostCredits = listOf(
+            SkipInterval(startTime = 6_800.0, endTime = 7_050.0, type = "movie-credits", provider = "introdb"),
+            SkipInterval(startTime = 7_060.0, endTime = 7_150.0, type = "post-credits", provider = "introdb"),
+        )
+        assertFalse(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                positionMs = 7_100_000L,
+                durationMs = 7_200_000L,
+                isEnded = false,
+                skipIntervals = withPostCredits,
+            ),
+        )
+        assertTrue(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                positionMs = 7_150_000L,
+                durationMs = 7_200_000L,
+                isEnded = false,
+                skipIntervals = withPostCredits,
+            ),
+        )
+    }
+
+    @Test
+    fun movieCreditsPipWithoutCreditsTriggersInFinal30Seconds() {
+        assertFalse(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                positionMs = 7_100_000L,
+                durationMs = 7_200_000L,
+                isEnded = false,
+                skipIntervals = emptyList(),
+            ),
+        )
+        assertTrue(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                positionMs = 7_170_000L,
+                durationMs = 7_200_000L,
+                isEnded = false,
+                skipIntervals = emptyList(),
+            ),
+        )
+    }
+
+    @Test
+    fun movieCreditsPipIgnoresShortTailAfterVerifiedCreditsButRespectsLongTail() {
+        val shortTailCredits = listOf(
+            SkipInterval(startTime = 6_800.0, endTime = 7_188.0, type = "movie-credits", provider = "introdb"),
+        )
+        assertTrue(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                positionMs = 6_800_000L,
+                durationMs = 7_200_000L,
+                isEnded = false,
+                skipIntervals = shortTailCredits,
+            ),
+        )
+
+        val longTailCredits = listOf(
+            SkipInterval(startTime = 6_800.0, endTime = 7_110.0, type = "movie-credits", provider = "introdb"),
+        )
+        assertFalse(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                positionMs = 6_850_000L,
+                durationMs = 7_200_000L,
+                isEnded = false,
+                skipIntervals = longTailCredits,
+            ),
+        )
+        assertTrue(
+            PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                positionMs = 7_170_000L,
+                durationMs = 7_200_000L,
+                isEnded = false,
+                skipIntervals = longTailCredits,
+            ),
+        )
+    }
 }

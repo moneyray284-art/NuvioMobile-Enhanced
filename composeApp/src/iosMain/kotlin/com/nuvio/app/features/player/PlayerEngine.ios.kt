@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntSize
@@ -131,6 +132,7 @@ actual fun PlatformPlayerSurface(
     trackPremiumizeUsage: Boolean,
     trackResolvedDebridUsage: Boolean,
     controlsVisible: Boolean,
+    surfaceCornerRadius: Dp,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit,
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
@@ -811,6 +813,12 @@ actual fun PlatformPlayerSurface(
     Box(modifier = modifier) {
         UIKitViewController(
             factory = { bridge.createPlayerViewController() },
+            update = { viewController ->
+                val radius = surfaceCornerRadius.value.toDouble()
+                viewController.view.layer.cornerRadius = radius
+                viewController.view.layer.masksToBounds = radius > 0.0
+                viewController.view.clipsToBounds = radius > 0.0
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { size ->
@@ -833,13 +841,15 @@ actual fun PlatformPlayerSurface(
             },
             interactive = false,
         )
-        val subtitleCues = remember(subtitleText) { parseMpvSubtitleText(subtitleText) }
-        StyledSubtitleOverlay(
-            subtitleCues,
-            subtitleStyle,
-            videoResizeMode = resizeMode,
-            controlsVisible = controlsVisible,
-        )
+        if (surfaceCornerRadius <= 0.dp) {
+            val subtitleCues = remember(subtitleText) { parseMpvSubtitleText(subtitleText) }
+            StyledSubtitleOverlay(
+                subtitleCues,
+                subtitleStyle,
+                videoResizeMode = resizeMode,
+                controlsVisible = controlsVisible,
+            )
+        }
         
         if (useNativeController) {
             var isPlayingLocal by remember { mutableStateOf(playWhenReady) }

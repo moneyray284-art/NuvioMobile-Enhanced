@@ -28,6 +28,11 @@ enum class NextEpisodeThresholdMode {
     MINUTES_BEFORE_END,
 }
 
+enum class UpNextDisplayStyle {
+    CREDITS_PIP,
+    FLOATING_CARD,
+}
+
 @Serializable
 data class ArmEntry(
     @SerialName("myanimelist") val myanimelist: Int? = null,

@@ -80,6 +80,7 @@ internal fun PlayerScreenRuntime.cancelNextEpisodeAutoPlay() {
     nextEpisodeAutoPlayJob?.cancel()
     nextEpisodeAutoPlayJob = null
     nextEpisodeAutoPlayAutomatic = false
+    nextEpisodeAutoPlaySkipCountdown = null
     nextEpisodeAutoPlaySearching = false
     nextEpisodeAutoPlaySourceName = null
     nextEpisodeAutoPlayCountdown = null
@@ -94,6 +95,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
     contentType: String?,
     settings: PlayerSettingsUiState,
     currentStreamBingeGroup: String?,
+    skipCountdown: CompletableDeferred<Unit>? = null,
     onDownloadedEpisodeSelected: (DownloadItem, MetaVideo) -> Unit,
     /** The source auto-play picked, the episode, and the sources tried before the source. */
     onEpisodeStreamSelected: (StreamItem, MetaVideo, PlayerSourceFallbackTried) -> Unit,
@@ -400,8 +402,17 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                 sanitizeAutoPlaySourceName(selected.name?.takeIf { it.isNotBlank() } ?: selected.addonName),
             )
             for (i in NEXT_EPISODE_AUTOPLAY_COUNTDOWN_SECONDS downTo 1) {
+                if (skipCountdown?.isCompleted == true) break
                 onCountdownChanged(i)
-                delay(1000)
+                if (skipCountdown != null) {
+                    val skipped = withTimeoutOrNull(1_000L) {
+                        skipCountdown.await()
+                        true
+                    } == true
+                    if (skipped) break
+                } else {
+                    delay(1_000L)
+                }
             }
             onEpisodeStreamSelected(selected, nextVideo, resolveRun.tried)
             onNextEpisodeCardVisibleChanged(false)

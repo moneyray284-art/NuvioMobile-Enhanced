@@ -240,6 +240,8 @@ internal expect object PlayerSettingsStorage {
     fun saveStreamAutoPlayReuseBingeGroup(enabled: Boolean)
     fun loadNextEpisodeThresholdMode(): String?
     fun saveNextEpisodeThresholdMode(mode: String)
+    fun loadUpNextDisplayStyle(): String?
+    fun saveUpNextDisplayStyle(style: String)
     fun loadNextEpisodeThresholdPercent(): Float?
     fun saveNextEpisodeThresholdPercent(percent: Float)
     fun loadNextEpisodeThresholdMinutesBeforeEnd(): Float?

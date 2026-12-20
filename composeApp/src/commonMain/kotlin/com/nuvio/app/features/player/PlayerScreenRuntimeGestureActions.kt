@@ -44,8 +44,11 @@ internal fun PlayerScreenRuntime.showGestureFeedback(feedback: GestureFeedbackSt
     }
 }
 
-internal fun PlayerScreenRuntime.showGestureMessage(message: String) {
-    showGestureFeedback(GestureFeedbackState(message = message))
+internal fun PlayerScreenRuntime.showGestureMessage(
+    message: String,
+    icon: GestureFeedbackIcon? = null,
+) {
+    showGestureFeedback(GestureFeedbackState(message = message, icon = icon))
 }
 
 internal fun PlayerScreenRuntime.clearLiveGestureFeedback() {
@@ -62,7 +65,11 @@ internal fun PlayerScreenRuntime.lockPlayerControls() {
     controlsVisible = false
     lockedOverlayVisible = false
     pausedOverlayVisible = false
+    cinemaPauseIdleVisible = false
+    showCinemaInfoOverlay = false
+    cinemaMoreMenuOpen = false
     isScrubbingTimeline = false
+    isTouchingTimeline = false
     scrubbingPositionMs = null
     gestureMessageJob?.cancel()
     gestureFeedback = null
@@ -80,6 +87,11 @@ internal fun PlayerScreenRuntime.lockPlayerControls() {
     showEpisodesPanel = false
     showChaptersPanel = false
     showDiscTitlesPanel = false
+    showSpeedPanel = false
+    showQualityPanel = false
+    showLiveChannelsPanel = false
+    showSubmitIntroModal = false
+    showSubtitleSyncByEar = false
     episodeStreamsPanelState = EpisodeStreamsPanelState()
     PlayerStreamsRepository.clearEpisodeStreams()
 }
@@ -350,7 +362,7 @@ internal fun PlayerScreenRuntime.setPlaybackSpeedFromPicker(speed: Float) {
     partyRateNudge = null
     playerController?.setPlaybackSpeed(speed)
     publishPartyPlayback(rate = speed)
-    showGestureMessage(formatPlaybackSpeedLabel(speed))
+    showGestureMessage(formatPlaybackSpeedLabel(speed), icon = GestureFeedbackIcon.Speed)
 }
 
 internal fun PlayerScreenRuntime.cyclePlaybackSpeed() {
@@ -361,7 +373,7 @@ internal fun PlayerScreenRuntime.cyclePlaybackSpeed() {
     partyRateNudge = null
     playerController?.setPlaybackSpeed(next)
     publishPartyPlayback(rate = next)
-    showGestureMessage(formatPlaybackSpeedLabel(next))
+    showGestureMessage(formatPlaybackSpeedLabel(next), icon = GestureFeedbackIcon.Speed)
     controlsVisible = true
 }
 
