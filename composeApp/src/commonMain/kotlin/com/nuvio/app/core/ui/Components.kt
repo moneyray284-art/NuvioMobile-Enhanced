@@ -256,8 +256,6 @@ fun NuvioScreenHeader(
                             modifier = Modifier
                                 .size(NuvioTokens.Space.s40)
                                 .clip(CircleShape)
-                                .background(palette.backgroundCard)
-                                .border(1.25.dp, palette.accentBrush(), CircleShape)
                                 .kineticOrbitalRimTrace(
                                     enabled = true,
                                     palette = palette,
@@ -402,14 +400,12 @@ fun NuvioBackButton(
             .background(containerColor)
             .then(
                 if (isKinetic) {
-                    Modifier
-                        .border(1.25.dp, palette.accentBrush(), shape)
-                        .kineticOrbitalRimTrace(
-                            enabled = true,
-                            palette = palette,
-                            triggerKey = Pair(currentTheme, tapCount),
-                            shape = shape,
-                        )
+                    Modifier.kineticOrbitalRimTrace(
+                        enabled = true,
+                        palette = palette,
+                        triggerKey = Pair(currentTheme, tapCount),
+                        shape = shape,
+                    )
                 } else {
                     Modifier
                 },
