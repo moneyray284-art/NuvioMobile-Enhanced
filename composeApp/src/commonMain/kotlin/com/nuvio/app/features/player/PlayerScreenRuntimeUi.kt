@@ -728,6 +728,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 autoPlayCountdownSec = nextEpisodeAutoPlayCountdown,
                 stillWatchingCountdownSec = stillWatchingCountdown,
                 glassEnabled = creditsPipGlassEnabled,
+                blurUnwatchedEpisodes = metaScreenSettingsUiState.blurUnwatchedEpisodes,
                 onPlayNext = {
                     if (stillWatchingCountdown != null) {
                         if (!partyBlocksControl()) onStillWatchingContinue()
