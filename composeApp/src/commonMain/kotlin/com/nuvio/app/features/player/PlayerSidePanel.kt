@@ -1,18 +1,12 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,12 +18,11 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.shape.CircleShape
@@ -50,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,7 +63,7 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.collections_tab_all
 import nuvio.composeapp.generated.resources.streams_refresh
 import org.jetbrains.compose.resources.stringResource
-import com.nuvio.app.core.ui.glass.ambientLiquidGlass
+import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 
 @Composable
 internal fun PlayerSidePanel(
@@ -85,17 +79,26 @@ internal fun PlayerSidePanel(
     val tokens = MaterialTheme.nuvio
     val backgroundInteraction = remember { MutableInteractionSource() }
     val panelInteraction = remember { MutableInteractionSource() }
-    val slideDirection = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    val layoutDirection = LocalLayoutDirection.current
+    val density = LocalDensity.current
+    val slideDirection = if (layoutDirection == LayoutDirection.Ltr) 1 else -1
 
     PlatformBackHandler(enabled = visible, onBack = onDismiss)
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(200)),
-        exit = fadeOut(tween(160)),
+        enter = playerPanelScrimEnter(),
+        exit = playerPanelScrimExit(),
         modifier = modifier,
     ) {
-        BoxWithConstraints(
+        val shape = if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
+        val safePadding = WindowInsets.safeContent.asPaddingValues()
+        val safeTop = safePadding.calculateTopPadding()
+        val safeBottom = safePadding.calculateBottomPadding()
+        val safeLeft = safePadding.calculateLeftPadding(layoutDirection)
+        val safeRight = safePadding.calculateRightPadding(layoutDirection)
+
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
@@ -118,22 +121,13 @@ internal fun PlayerSidePanel(
                     },
                 ),
         ) {
-            val safePadding = WindowInsets.safeContent.asPaddingValues()
-            val safeTop = safePadding.calculateTopPadding()
-            val safeBottom = safePadding.calculateBottomPadding()
-            val safeLeft = safePadding.calculateLeftPadding(LocalLayoutDirection.current)
-            val safeRight = safePadding.calculateRightPadding(LocalLayoutDirection.current)
-            val popoverMaxWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
-            val popoverMaxHeight = (maxHeight - safeTop - safeBottom - 28.dp).coerceAtLeast(0.dp)
-            val resolvedWidth = minOf(maxWidth, width)
-            val shape = if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
-
             Column(
                 modifier = Modifier
                     .align(if (floating) Alignment.BottomEnd else Alignment.CenterEnd)
                     .then(
                         if (floating) {
                             Modifier.padding(
+                                start = safeLeft + 16.dp,
                                 end = safeRight + 16.dp,
                                 top = safeTop + 12.dp,
                                 bottom = safeBottom + 16.dp,
@@ -141,31 +135,25 @@ internal fun PlayerSidePanel(
                         } else Modifier,
                     )
                     .animateEnterExit(
-                        enter = slideInHorizontally(tween(250)) { it * slideDirection },
-                        exit = slideOutHorizontally(tween(200)) { it * slideDirection },
-                    )
-                    .width(if (floating) minOf(380.dp, popoverMaxWidth) else resolvedWidth)
-                    .then(
-                        if (floating) Modifier.heightIn(max = popoverMaxHeight).fillMaxHeight()
-                        else Modifier.fillMaxHeight(),
-                    )
-                    .then(
-                        if (cinemaDenseSurface) {
-                            Modifier.cinemaDenseFrostedSurface(shape)
+                        enter = if (floating) {
+                            playerFloatingPanelEnter(density)
                         } else {
-                            Modifier
-                                .clip(shape)
-                                .ambientLiquidGlass(
-                                    shape = shape,
-                                    tint = if (floating) Color(0xD9101116) else tokens.colors.surfaceElevated.copy(alpha = tokens.colors.surfaceElevated.alpha * 0.72f),
-                                    fallback = if (floating) Color(0xF2101116) else tokens.colors.surfaceElevated,
-                                    blurRadius = if (floating) 20.dp else 28.dp,
-                                    refractionHeight = if (floating) 8.dp else 10.dp,
-                                    refractionAmount = if (floating) 12.dp else 18.dp,
-                                )
+                            playerSidePanelEnter(slideDirection, density)
+                        },
+                        exit = if (floating) {
+                            playerFloatingPanelExit(density)
+                        } else {
+                            playerSidePanelExit(slideDirection, density)
                         },
                     )
-                    .then(if (floating) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), shape) else Modifier)
+                    .widthIn(max = if (floating) 380.dp else width)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .playerFrostedPanelSurface(
+                        shape = shape,
+                        blurRadius = if (floating) 20.dp else 28.dp,
+                        rim = true,
+                    )
                     .clickable(
                         interactionSource = panelInteraction,
                         indication = null,
@@ -173,7 +161,12 @@ internal fun PlayerSidePanel(
                     )
                     .then(if (floating) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.End))),
             ) {
-                CompositionLocalProvider(LocalContentColor provides tokens.colors.textPrimary) {
+                // Prevent scrollable/nested children (e.g. StreamCard) from registering stacked
+                // native UIGlassEffect regions inside this frosted panel.
+                CompositionLocalProvider(
+                    LocalContentColor provides tokens.colors.textPrimary,
+                    LocalNativeGlassSurfaceHost provides null,
+                ) {
                     content()
                 }
             }

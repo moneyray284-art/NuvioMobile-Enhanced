@@ -1,13 +1,9 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,27 +11,26 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContent
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.PlatformBackHandler
-import com.nuvio.app.core.ui.glass.ambientLiquidGlass
+import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_close
 import org.jetbrains.compose.resources.stringResource
@@ -51,24 +46,24 @@ internal fun PlayerOverlayScaffold(
     floatingTitle: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     PlatformBackHandler(enabled = visible, onBack = onDismiss)
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(250)),
-        exit = fadeOut(tween(200)),
+        enter = playerPanelScrimEnter(),
+        exit = playerPanelScrimExit(),
         modifier = modifier,
     ) {
         val interactionSource = remember { MutableInteractionSource() }
         if (floating) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val safePadding = WindowInsets.safeContent.asPaddingValues()
-                val safeTop = safePadding.calculateTopPadding()
-                val safeBottom = safePadding.calculateBottomPadding()
-                val safeLeft = safePadding.calculateLeftPadding(LocalLayoutDirection.current)
-                val safeRight = safePadding.calculateRightPadding(LocalLayoutDirection.current)
-                val maxPopoverWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
-                val maxPopoverHeight = (maxHeight - safeTop - safeBottom - 28.dp).coerceAtLeast(0.dp)
+            val safePadding = WindowInsets.safeContent.asPaddingValues()
+            val safeTop = safePadding.calculateTopPadding()
+            val safeBottom = safePadding.calculateBottomPadding()
+            val safeLeft = safePadding.calculateLeftPadding(layoutDirection)
+            val safeRight = safePadding.calculateRightPadding(layoutDirection)
+            Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -82,21 +77,23 @@ internal fun PlayerOverlayScaffold(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = safeRight + 16.dp, top = safeTop + 12.dp, bottom = safeBottom + 16.dp)
-                        .width(maxPopoverWidth)
-                        .heightIn(max = maxPopoverHeight)
-                        .clip(shape)
-                        .ambientLiquidGlass(
-                            shape = shape,
-                            tint = Color(0xD9101116),
-                            fallback = Color(0xF2101116),
-                            blurRadius = 20.dp,
-                            refractionHeight = 8.dp,
-                            refractionAmount = 12.dp,
-                            withVibrancy = false,
-                            withHighlight = true,
+                        .padding(
+                            start = safeLeft + 16.dp,
+                            end = safeRight + 16.dp,
+                            top = safeTop + 12.dp,
+                            bottom = safeBottom + 16.dp,
                         )
-                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), shape)
+                        .animateEnterExit(
+                            enter = playerFloatingPanelEnter(density),
+                            exit = playerFloatingPanelExit(density),
+                        )
+                        .widthIn(max = 380.dp)
+                        .fillMaxWidth()
+                        .playerFrostedPanelSurface(
+                            shape = shape,
+                            blurRadius = 20.dp,
+                            rim = true,
+                        )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -104,20 +101,22 @@ internal fun PlayerOverlayScaffold(
                         )
                         .padding(16.dp),
                 ) {
-                    Column(Modifier.fillMaxSize()) {
-                        if (floatingTitle != null) {
-                            PlayerPanelHeader(title = floatingTitle) {
-                                PlayerDialogButton(
-                                    label = stringResource(Res.string.action_close),
-                                    onClick = onDismiss,
-                                )
+                    CompositionLocalProvider(LocalNativeGlassSurfaceHost provides null) {
+                        Column(Modifier.fillMaxSize()) {
+                            if (floatingTitle != null) {
+                                PlayerPanelHeader(title = floatingTitle) {
+                                    PlayerDialogButton(
+                                        label = stringResource(Res.string.action_close),
+                                        onClick = onDismiss,
+                                    )
+                                }
+                                Spacer(Modifier.height(12.dp))
                             }
-                            Spacer(Modifier.height(12.dp))
+                            Box(
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                content = content,
+                            )
                         }
-                        Box(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            content = content,
-                        )
                     }
                 }
             }

@@ -281,7 +281,65 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func getMediaInfoJson() -> String { playerVC?.getMediaInfoJson() ?? "{}" }
     func getProperty(name: String) -> String { playerVC?.getPropertyString(name) ?? "" }
 
+    func setNativeGlassRegion(
+        id: Int32,
+        x: Double,
+        y: Double,
+        width: Double,
+        height: Double,
+        topLeftRadius: Double,
+        topRightRadius: Double,
+        bottomLeftRadius: Double,
+        bottomRightRadius: Double,
+        tintRed: Double,
+        tintGreen: Double,
+        tintBlue: Double,
+        tintAlpha: Double,
+        alpha: Double
+    ) {
+        let spec = PlayerGlassOverlayView.RegionSpec(
+            frame: CGRect(x: x, y: y, width: width, height: height),
+            topLeftRadius: CGFloat(topLeftRadius),
+            topRightRadius: CGFloat(topRightRadius),
+            bottomLeftRadius: CGFloat(bottomLeftRadius),
+            bottomRightRadius: CGFloat(bottomRightRadius),
+            tintRed: CGFloat(tintRed),
+            tintGreen: CGFloat(tintGreen),
+            tintBlue: CGFloat(tintBlue),
+            tintAlpha: CGFloat(tintAlpha),
+            alpha: CGFloat(alpha)
+        )
+        if Thread.isMainThread {
+            hostVC?.setGlassRegion(id: id, spec: spec)
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.hostVC?.setGlassRegion(id: id, spec: spec)
+            }
+        }
+    }
+
+    func removeNativeGlassRegion(id: Int32) {
+        if Thread.isMainThread {
+            hostVC?.removeGlassRegion(id: id)
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.hostVC?.removeGlassRegion(id: id)
+            }
+        }
+    }
+
+    func clearNativeGlassRegions() {
+        if Thread.isMainThread {
+            hostVC?.clearGlassRegions()
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.hostVC?.clearGlassRegions()
+            }
+        }
+    }
+
     func releaseForExit() {
+        hostVC?.clearGlassRegions()
         guard let playerVC, !playerVC.isPictureInPictureActive() else { return }
         InAppLogBridge.shared.info(tag: "MPV/iOS", message: "Releasing the player before leaving it")
         playerVC.systemControlHandler = nil
@@ -3387,6 +3445,7 @@ final class MPVPlayerViewController: UIViewController {
 
 final class PlayerHostViewController: UIViewController {
     private var player: MPVPlayerViewController?
+    private let glassOverlay = PlayerGlassOverlayView()
 
     init(player: MPVPlayerViewController) {
         self.player = player
@@ -3401,23 +3460,45 @@ final class PlayerHostViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        guard let player else { return }
-        addChild(player)
-        player.view.autoresizingMask = []
-        player.view.frame = view.bounds
-        view.addSubview(player.view)
-        player.didMove(toParent: self)
+        if let player {
+            addChild(player)
+            player.view.autoresizingMask = []
+            player.view.frame = view.bounds
+            view.addSubview(player.view)
+            player.didMove(toParent: self)
+        }
+        glassOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        glassOverlay.frame = view.bounds
+        view.addSubview(glassOverlay)
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard let playerView = player?.viewIfLoaded, playerView.superview === view else { return }
-        if playerView.frame != view.bounds {
+        if let playerView = player?.viewIfLoaded, playerView.superview === view, playerView.frame != view.bounds {
             playerView.frame = view.bounds
+        }
+        if glassOverlay.superview === view {
+            if glassOverlay.frame != view.bounds {
+                glassOverlay.frame = view.bounds
+            }
+            view.bringSubviewToFront(glassOverlay)
         }
     }
 
+    func setGlassRegion(id: Int32, spec: PlayerGlassOverlayView.RegionSpec) {
+        glassOverlay.setRegion(id: id, spec: spec)
+    }
+
+    func removeGlassRegion(id: Int32) {
+        glassOverlay.removeRegion(id: id)
+    }
+
+    func clearGlassRegions() {
+        glassOverlay.clearRegions()
+    }
+
     func detachPlayer() {
+        glassOverlay.clearRegions()
         guard let player else { return }
         player.willMove(toParent: nil)
         player.view.removeFromSuperview()

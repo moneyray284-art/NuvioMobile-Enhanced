@@ -1,11 +1,6 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,7 +81,7 @@ import nuvio.composeapp.generated.resources.live_tv_no_matching_channels_message
 import nuvio.composeapp.generated.resources.live_tv_no_matching_channels_title
 import nuvio.composeapp.generated.resources.live_tv_search_placeholder
 import org.jetbrains.compose.resources.stringResource
-import com.nuvio.app.core.ui.glass.ambientLiquidGlass
+import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 
 @Composable
 fun PlayerLiveChannelsPanel(
@@ -167,11 +164,14 @@ fun PlayerLiveChannelsPanel(
         }
     }
 
+    val density = LocalDensity.current
+
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(200)),
-        exit = fadeOut(tween(200)),
+        enter = playerPanelScrimEnter(),
+        exit = playerPanelScrimExit(),
     ) {
+        val panelShape = RoundedCornerShape(24.dp)
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -183,44 +183,23 @@ fun PlayerLiveChannelsPanel(
                 .background(colorScheme.scrim.copy(alpha = 0.52f)),
             contentAlignment = Alignment.Center,
         ) {
-            AnimatedVisibility(
-                visible = visible,
-                enter = slideInVertically(tween(300)) { it / 3 } + fadeIn(tween(300)),
-                exit = slideOutVertically(tween(250)) { it / 3 } + fadeOut(tween(250)),
+            Box(
+                modifier = Modifier
+                    .animateEnterExit(
+                        enter = playerModalPanelEnter(density),
+                        exit = playerModalPanelExit(density),
+                    )
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth(0.92f)
+                    .heightIn(max = 640.dp)
+                    .playerFrostedPanelSurface(shape = panelShape, rim = true)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = {},
+                    ),
             ) {
-                val panelShape = RoundedCornerShape(24.dp)
-                Box(
-                    modifier = Modifier
-                        .widthIn(max = 520.dp)
-                        .fillMaxWidth(0.92f)
-                        .heightIn(max = 640.dp)
-                        .then(
-                            if (cinemaDenseSurface) {
-                                Modifier.cinemaDenseFrostedSurface(panelShape)
-                            } else {
-                                Modifier
-                                    .clip(panelShape)
-                                    .ambientLiquidGlass(
-                                        shape = panelShape,
-                                        tint = colorScheme.surface.copy(alpha = colorScheme.surface.alpha * 0.74f),
-                                        fallback = colorScheme.surface,
-                                        blurRadius = 28.dp,
-                                        refractionHeight = 10.dp,
-                                        refractionAmount = 18.dp,
-                                    )
-                            },
-                        )
-                        .border(
-                            1.dp,
-                            if (cinemaDenseSurface) Color.White.copy(alpha = 0.16f) else colorScheme.outlineVariant.copy(alpha = 0.8f),
-                            panelShape,
-                        )
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                            onClick = {},
-                        ),
-                ) {
+                CompositionLocalProvider(LocalNativeGlassSurfaceHost provides null) {
                     Column {
                         Row(
                             modifier = Modifier

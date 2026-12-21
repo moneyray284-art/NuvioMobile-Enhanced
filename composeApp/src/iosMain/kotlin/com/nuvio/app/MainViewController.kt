@@ -1,6 +1,7 @@
 package com.nuvio.app
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
@@ -8,6 +9,10 @@ import com.nuvio.app.core.ui.LocalFold
 import com.nuvio.app.core.ui.LocalVerticalBarPadding
 import com.nuvio.app.core.ui.LocalVerticalBarWidth
 import com.nuvio.app.core.ui.NativeProfileSwitcherController
+import com.nuvio.app.core.ui.NuvioSheetBackdrop
+import com.nuvio.app.core.ui.NuvioSheetBackdropHost
+import com.nuvio.app.core.ui.glass.IosLiquidGlassAccessibility
+import com.nuvio.app.core.ui.glass.rememberNuvioBackdrop
 import com.nuvio.app.features.profiles.ProfileBiometricAuth
 import com.nuvio.app.features.autosync.AutoSyncPreferencesIos
 import com.nuvio.app.navigation.AppRoute
@@ -96,7 +101,9 @@ fun AppGateViewController(
     onMainContentMountChanged: (Boolean) -> Unit,
     onMainContentVisibleChanged: (Boolean) -> Unit,
     verticalBar: VerticalBar,
-): UIViewController = ComposeUIViewController(
+): UIViewController {
+    IosLiquidGlassAccessibility.initialize()
+    return ComposeUIViewController(
     configure = {
         onFocusBehavior = OnFocusBehavior.DoNothing
         opaque = false
@@ -117,6 +124,7 @@ fun AppGateViewController(
     ProfileBiometricAuth.initialize(this)
     view.backgroundColor = UIColor.clearColor
 }
+}
 
 private fun nuvioComposeViewController(
     verticalBar: VerticalBar = VerticalBar(),
@@ -124,15 +132,21 @@ private fun nuvioComposeViewController(
     content: @androidx.compose.runtime.Composable () -> Unit,
 ): UIViewController {
     AutoSyncPreferencesIos.initialize()
+    IosLiquidGlassAccessibility.initialize()
     return ComposeUIViewController(
         configure = { onFocusBehavior = OnFocusBehavior.DoNothing },
         content = {
+            val sheetBackdropSource = rememberNuvioBackdrop()
+            val sheetBackdrop = remember(sheetBackdropSource) { NuvioSheetBackdrop(sheetBackdropSource) }
             CompositionLocalProvider(
                 LocalVerticalBarPadding provides verticalBar.padding,
                 LocalVerticalBarWidth provides verticalBar.width,
                 LocalFold provides hinge.fold,
-                content = content,
-            )
+            ) {
+                NuvioSheetBackdropHost(sheetBackdrop = sheetBackdrop) {
+                    content()
+                }
+            }
         },
     ).apply {
         ProfileBiometricAuth.initialize(this)

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.LocalFold
+import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
@@ -225,10 +226,14 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
                 runCatching { controller.getMediaInfo().hdr.isNotEmpty() }.getOrDefault(value)
             }
         }
+        val nativePlayerGlassHost = rememberNativePlayerGlassHost(
+            enabled = !runtime.isMiniPresentation && isLiquidGlassSupported(),
+        )
         CompositionLocalProvider(
             LocalLiquidGlassBackdrop provides rememberVideoFrameBackdrop(
                 enabled = !runtime.isMiniPresentation && isLiquidGlassSupported() && !hdrVideo,
             ),
+            LocalNativeGlassSurfaceHost provides nativePlayerGlassHost,
             LocalPlayerControlGlassEnabled provides playerSettingsUiState.playerControlGlassEnabled,
             LocalPlayerAvoidDisplayCutout provides playerSettingsUiState.avoidDisplayCutout,
             LocalAppGlass provides null,

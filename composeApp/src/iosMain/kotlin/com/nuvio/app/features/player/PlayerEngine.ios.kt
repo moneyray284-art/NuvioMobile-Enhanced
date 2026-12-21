@@ -3,6 +3,7 @@ package com.nuvio.app.features.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -30,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.ui.collectAfterPlayback
+import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import com.nuvio.app.core.ui.trimImageMemoryForPlayback
 import com.nuvio.app.features.autosync.AutoSyncMpvCoordinator
 import com.nuvio.app.features.autosync.AutoSyncMpvEngineController
@@ -809,6 +812,17 @@ actual fun PlatformPlayerSurface(
         }
     }
 
+    val nativeGlassHost = LocalNativeGlassSurfaceHost.current as? IosNativePlayerGlassHost
+    SideEffect {
+        nativeGlassHost?.setFullSurface(surfaceCornerRadius <= 0.dp)
+    }
+    DisposableEffect(nativeGlassHost, bridge) {
+        nativeGlassHost?.attachBridge(bridge)
+        onDispose {
+            nativeGlassHost?.detachBridge(bridge)
+        }
+    }
+
     // Render the player view
     Box(modifier = modifier) {
         UIKitViewController(
@@ -821,6 +835,9 @@ actual fun PlatformPlayerSurface(
             },
             modifier = Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { coordinates ->
+                    nativeGlassHost?.updateSurfaceCoordinates(coordinates)
+                }
                 .onSizeChanged { size ->
                     surfaceSize = size
                     if (size.width > 1 && size.height > 1) {

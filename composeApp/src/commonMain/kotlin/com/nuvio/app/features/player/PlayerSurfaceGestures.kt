@@ -23,14 +23,17 @@ internal fun Modifier.playerSurfaceTapGestures(
     deactivateHoldToSpeedState: State<() -> Unit>,
     revealLockedOverlayState: State<() -> Unit>,
 ): Modifier =
-    pointerInput(layoutSize, playbackGesturesEnabled) {
+    pointerInput(layoutSize, playbackGesturesEnabled, playerControlsLockedState.value) {
+        val controlsLocked = playerControlsLockedState.value
         detectTapGestures(
             onPress = {
                 tryAwaitRelease()
                 deactivateHoldToSpeedState.value()
             },
             onTap = { offset -> onSurfaceTap.value(offset) },
-            onDoubleTap = if (playbackGesturesEnabled) {
+            // Skip double-tap wait while locked so tapping reveals the unlock overlay immediately
+            // instead of stalling for the full doubleTapTimeoutMillis (~300ms).
+            onDoubleTap = if (playbackGesturesEnabled && !controlsLocked) {
                 { offset -> onSurfaceDoubleTap.value(offset) }
             } else null,
             onLongPress = if (playbackGesturesEnabled) {

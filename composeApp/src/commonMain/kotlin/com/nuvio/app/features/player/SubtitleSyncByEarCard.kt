@@ -1,6 +1,10 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -27,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +52,7 @@ import nuvio.composeapp.generated.resources.compose_player_sync_by_ear_waiting_h
 import nuvio.composeapp.generated.resources.compose_player_sync_by_ear_waiting_saw
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
+import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
 
 @Composable
@@ -68,7 +74,13 @@ fun SubtitleSyncByEarCard(
         enter = fadeIn() + slideInVertically { -it / 4 },
         exit = fadeOut() + slideOutVertically { -it / 4 },
     ) {
-        Column(
+        @OptIn(ExperimentalAnimationApi::class)
+        val cardGlassAlpha = transition.animateFloat(
+            transitionSpec = { tween(200) },
+            label = "subtitle_sync_by_ear_glass_alpha",
+        ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
+        CompositionLocalProvider(LocalNativeGlassAlphaState provides cardGlassAlpha) {
+            Column(
             modifier = Modifier
                 .widthIn(max = 340.dp)
                 .fillMaxWidth()
@@ -162,6 +174,7 @@ fun SubtitleSyncByEarCard(
                 color = if (heardCaptured || sawCaptured) tokens.colors.accent else Color.White.copy(alpha = 0.6f),
                 style = MaterialTheme.typography.labelMedium,
             )
+        }
         }
     }
 }

@@ -1,9 +1,12 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
 import com.nuvio.app.features.p2p.P2pLoadingStatus
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.player.skip.MovieRecommendationCard
@@ -113,19 +118,30 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     }
     AnimatedVisibility(
         visible = playerControlsLocked && lockedOverlayVisible,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(150)),
     ) {
-        LockedPlayerOverlay(
-            playbackSnapshot = playbackSnapshot,
-            displayedPositionMs = displayedPositionMs,
-            metrics = metrics,
-            horizontalSafePadding = horizontalSafePadding,
-            onUnlock = onUnlock,
-            useLegacyLayout = useLegacyLayout,
-            showRemainingTime = showRemainingTime,
-            modifier = Modifier.fillMaxSize(),
-        )
+        @OptIn(ExperimentalAnimationApi::class)
+        val lockedOverlayGlassAlpha = transition.animateFloat(
+            transitionSpec = {
+                if (targetState == EnterExitState.Visible) tween(180) else tween(150)
+            },
+            label = "locked_overlay_glass_alpha",
+        ) { state ->
+            if (state == EnterExitState.Visible) 1f else 0f
+        }
+        CompositionLocalProvider(LocalNativeGlassAlphaState provides lockedOverlayGlassAlpha) {
+            LockedPlayerOverlay(
+                playbackSnapshot = playbackSnapshot,
+                displayedPositionMs = displayedPositionMs,
+                metrics = metrics,
+                horizontalSafePadding = horizontalSafePadding,
+                onUnlock = onUnlock,
+                useLegacyLayout = useLegacyLayout,
+                showRemainingTime = showRemainingTime,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 
     AnimatedVisibility(

@@ -27,15 +27,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.window.DialogProperties
+import com.nuvio.app.core.ui.glass.isLiquidGlassSupported
 
 enum class DialogButtonStyle {
     Primary,
@@ -54,16 +57,37 @@ fun DialogSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
+    val sheetBackdrop = LocalNuvioSheetBackdrop.current
+    if (sheetBackdrop != null) {
+        DisposableEffect(sheetBackdrop) {
+            sheetBackdrop.activeSheets += 1
+            onDispose { sheetBackdrop.activeSheets -= 1 }
+        }
+    }
+    val dialogGlassReady = sheetBackdrop != null && sheetBackdrop.backdrop.isReady && isLiquidGlassSupported()
     BasicAlertDialog(onDismissRequest = onDismissRequest, properties = properties) {
         Surface(
             modifier = modifier
                 .fillMaxWidth()
                 .widthIn(max = tokens.components.dialogMaxWidth)
-                .appGlassBackdrop(tokens.shapes.dialog),
+                .appGlassBackdrop(tokens.shapes.dialog)
+                .then(
+                    if (dialogGlassReady) {
+                        Modifier
+                            .clip(tokens.shapes.dialog)
+                            .nuvioSheetSurface(
+                                backdrop = sheetBackdrop?.backdrop,
+                                shape = tokens.shapes.dialog,
+                                containerColor = tokens.colors.surfaceDialog,
+                            )
+                    } else {
+                        Modifier
+                    },
+                ),
             shape = tokens.shapes.dialog,
-            color = tokens.colors.surfaceDialog,
+            color = if (dialogGlassReady) Color.Transparent else tokens.colors.surfaceDialog,
             contentColor = tokens.colors.textPrimary,
-            border = BorderStroke(tokens.borders.thin, SurfaceEdge),
+            border = if (dialogGlassReady) null else BorderStroke(tokens.borders.thin, SurfaceEdge),
         ) {
             Column(
                 modifier = Modifier.padding(tokens.spacing.dialogPadding),

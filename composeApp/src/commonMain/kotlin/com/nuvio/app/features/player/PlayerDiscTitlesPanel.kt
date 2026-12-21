@@ -1,11 +1,6 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,15 +33,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.PlatformBackHandler
+import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import com.nuvio.app.core.ui.nuvio
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -67,6 +67,8 @@ internal fun PlayerDiscTitlesPanel(
     }
 
     val tokens = MaterialTheme.nuvio
+    val density = LocalDensity.current
+    val slideDirection = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
     val backgroundInteraction = remember { MutableInteractionSource() }
     val panelInteraction = remember { MutableInteractionSource() }
 
@@ -74,10 +76,11 @@ internal fun PlayerDiscTitlesPanel(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(200)),
-        exit = fadeOut(tween(160)),
+        enter = playerPanelScrimEnter(),
+        exit = playerPanelScrimExit(),
         modifier = modifier,
     ) {
+        val shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -90,36 +93,31 @@ internal fun PlayerDiscTitlesPanel(
         ) {
             val panelWidth = if (maxWidth < 600.dp) maxWidth * 0.86f else maxWidth * 0.42f
             val panelHeight = maxHeight * 0.74f
-            val shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
 
-            AnimatedVisibility(
-                visible = visible,
-                enter = slideInHorizontally(tween(250)) { it },
-                exit = slideOutHorizontally(tween(200)) { it },
-                modifier = Modifier.align(Alignment.CenterEnd),
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .animateEnterExit(
+                        enter = playerSidePanelEnter(slideDirection, density),
+                        exit = playerSidePanelExit(slideDirection, density),
+                    )
+                    .width(panelWidth)
+                    .height(panelHeight)
+                    .playerFrostedPanelSurface(
+                        shape = shape,
+                        blurRadius = 24.dp,
+                        tint = PlayerGlassTint,
+                        rim = true,
+                    )
+                    .clickable(
+                        interactionSource = panelInteraction,
+                        indication = null,
+                        onClick = {},
+                    )
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.End))
+                    .padding(16.dp),
             ) {
-                Column(
-                    modifier = Modifier
-                        .width(panelWidth)
-                        .height(panelHeight)
-                        .playerLiquidGlass(
-                            isControl = false,
-                            shape = shape,
-                            blurRadius = 24.dp,
-                            refractionHeight = 10.dp,
-                            refractionAmount = 18.dp,
-                            tint = PlayerGlassTint,
-                            fallback = tokens.colors.surfaceElevated,
-                            backdropOpacity = 1f,
-                        )
-                        .clickable(
-                            interactionSource = panelInteraction,
-                            indication = null,
-                            onClick = {},
-                        )
-                        .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.End))
-                        .padding(16.dp),
-                ) {
+                CompositionLocalProvider(LocalNativeGlassSurfaceHost provides null) {
                     PlayerPanelHeader(
                         title = stringResource(Res.string.player_disc_titles_count, titles.size),
                     ) {

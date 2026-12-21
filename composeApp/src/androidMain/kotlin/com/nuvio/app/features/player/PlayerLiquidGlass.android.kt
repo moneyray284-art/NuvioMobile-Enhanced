@@ -17,6 +17,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
+import com.nuvio.app.core.ui.glass.NativeGlassSurfaceHost
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -108,6 +109,9 @@ internal actual fun rememberVideoFrameBackdrop(enabled: Boolean): VideoFrameBack
     }
     return backdrop
 }
+
+@Composable
+internal actual fun rememberNativePlayerGlassHost(enabled: Boolean): NativeGlassSurfaceHost? = null
 
 /**
  * Finds the SurfaceView that actually carries decoded video.

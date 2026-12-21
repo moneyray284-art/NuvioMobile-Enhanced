@@ -160,4 +160,26 @@ class LiquidGlassEffectSettingsTest {
         assertEquals(LiquidGlassStyle(LiquidGlassMaterial.CLEAR, vibrancy = false, edgeHighlight = false, shadow = true, selectionLens = false), legacy)
         assertEquals(legacy, LiquidGlassStyle.decode(legacy.encode()))
     }
+
+    @Test
+    fun systemReduceTransparencyDisablesGlassWithoutMutatingUserPreference() {
+        val prevChoice = LiquidGlassSettings.userChoice
+        val prevGlassUi = LiquidGlassSettings.glassUiActive
+        val prevReduce = LiquidGlassSettings.systemReduceTransparency
+        try {
+            LiquidGlassSettings.userChoice = true
+            LiquidGlassSettings.glassUiActive = false
+            LiquidGlassSettings.systemReduceTransparency = true
+
+            assertEquals(true, LiquidGlassSettings.enabled)
+            assertEquals(false, isLiquidGlassSupported())
+
+            LiquidGlassSettings.systemReduceTransparency = false
+            assertEquals(isLiquidGlassAvailable(), isLiquidGlassSupported())
+        } finally {
+            LiquidGlassSettings.userChoice = prevChoice
+            LiquidGlassSettings.glassUiActive = prevGlassUi
+            LiquidGlassSettings.systemReduceTransparency = prevReduce
+        }
+    }
 }

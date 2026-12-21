@@ -12,14 +12,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.uikit.LocalUIViewController
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.window.ComposeUIViewController
+import com.nuvio.app.core.ui.glass.isLiquidGlassSupported
 import platform.UIKit.UIAdaptivePresentationControllerDelegateProtocol
 import platform.UIKit.UIColor
+import platform.UIKit.UIDevice
 import platform.UIKit.UIModalPresentationPageSheet
 import platform.UIKit.UIPresentationController
 import platform.UIKit.UISheetPresentationController
@@ -34,7 +37,10 @@ internal actual val usesNativeNuvioBottomSheet: Boolean = true
 private var activeNativeBottomSheet: UIViewController? = null
 private var activeNativeBottomSheetDelegate: NuvioNativeBottomSheetDelegate? = null
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun isIos26NativeSheetGlassAvailable(): Boolean =
+    (UIDevice.currentDevice.systemVersion.substringBefore(".").toIntOrNull() ?: 0) >= 26
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 internal actual fun NuvioNativeModalBottomSheet(
     onDismissRequest: () -> Unit,
@@ -60,6 +66,7 @@ internal actual fun NuvioNativeModalBottomSheet(
     val themePalette = LocalThemePalette.current
     val density = LocalDensity.current
     val rippleConfiguration = LocalRippleConfiguration.current
+    val useNativeGlassSheet = isIos26NativeSheetGlassAvailable() && isLiquidGlassSupported()
 
     val latestColorScheme = rememberUpdatedState(colorScheme)
     val latestTypography = rememberUpdatedState(typography)
@@ -70,9 +77,15 @@ internal actual fun NuvioNativeModalBottomSheet(
     val latestThemePalette = rememberUpdatedState(themePalette)
     val latestDensity = rememberUpdatedState(density)
     val latestRippleConfiguration = rememberUpdatedState(rippleConfiguration)
+    val latestUseNativeGlassSheet = rememberUpdatedState(useNativeGlassSheet)
 
     DisposableEffect(parentViewController) {
-        val contentController = ComposeUIViewController {
+        val initialNativeGlass = latestUseNativeGlassSheet.value
+        val contentController = ComposeUIViewController(
+            configure = {
+                opaque = !initialNativeGlass
+            },
+        ) {
             CompositionLocalProvider(
                 LocalDensity provides Density(
                     density = latestDensity.value.density,
@@ -92,10 +105,15 @@ internal actual fun NuvioNativeModalBottomSheet(
                     CompositionLocalProvider(
                         LocalContentColor provides latestContentColor.value,
                     ) {
+                        val sheetFill = if (latestUseNativeGlassSheet.value) {
+                            latestContainerColor.value.copy(alpha = 0.28f)
+                        } else {
+                            latestContainerColor.value
+                        }
                         Column(
                             modifier = latestModifier.value
                                 .fillMaxSize()
-                                .background(latestContainerColor.value)
+                                .background(sheetFill)
                                 .padding(top = NuvioTokens.Space.s20),
                         ) {
                             latestContent.value(this)
@@ -106,7 +124,12 @@ internal actual fun NuvioNativeModalBottomSheet(
         }
         val sheetController = contentController
         sheetController.modalPresentationStyle = UIModalPresentationPageSheet
-        sheetController.view.backgroundColor = latestContainerColor.value.toUIColor()
+        sheetController.overrideUserInterfaceStyle = parentViewController.overrideUserInterfaceStyle
+        sheetController.view.backgroundColor = if (initialNativeGlass) {
+            UIColor.clearColor
+        } else {
+            latestContainerColor.value.toUIColor()
+        }
         (sheetController.presentationController() as? UISheetPresentationController)?.apply {
             if (fullHeight) {
                 detents = listOf(UISheetPresentationControllerDetent.largeDetent())

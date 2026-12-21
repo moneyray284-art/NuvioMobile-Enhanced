@@ -1,6 +1,8 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -53,10 +55,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
+import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
+import com.nuvio.app.core.ui.glass.isLiquidGlassSupported
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -639,13 +646,17 @@ internal fun CinemaPlayerControls(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
-                        modifier = Modifier
-                            .playerLiquidGlass(
-                                shape = PlayerGlassCapsule,
-                                refractionHeight = 6.dp,
-                                refractionAmount = 8.dp,
-                            )
-                            .padding(4.dp),
+                        modifier = if (showSkipButtons) {
+                            Modifier
+                                .playerLiquidGlass(
+                                    shape = PlayerGlassCapsule,
+                                    refractionHeight = 6.dp,
+                                    refractionAmount = 8.dp,
+                                )
+                                .padding(4.dp)
+                        } else {
+                            Modifier
+                        },
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -664,6 +675,7 @@ internal fun CinemaPlayerControls(
                         }
                         CinemaPlaybackButton(
                             isPlaying = playbackSnapshot.isPlaying,
+                            insideGlassCapsule = showSkipButtons,
                             onClick = {
                                 onInteraction()
                                 onTogglePlayback()
@@ -740,29 +752,34 @@ internal fun CinemaPlayerControls(
         }
 
         if (infoOverlayVisible) {
-            CinemaSynopsisOverlay(
-                title = title,
-                titleLogo = titleLogo,
-                showTitleLogo = showTitleLogo,
-                seasonNumber = seasonNumber,
-                episodeNumber = episodeNumber,
-                episodeTitle = episodeTitle,
-                detailsLine = detailsLine,
-                synopsis = synopsis,
-                castPeople = castPeople,
-                metadataKey = metadataKey,
-                onResume = {
-                    onInfoOverlayDismiss()
-                    onResumePlayback()
-                    onWake()
-                },
-                onShowControls = {
-                    onInfoOverlayDismiss()
-                    onWake()
-                },
-                onDismiss = onInfoOverlayDismiss,
-                safeHorizontalPadding = safeHorizontal,
-            )
+            // Synopsis overlay paints a full-screen dark gradient above the video surface and
+            // holds horizontally/vertically scrollable cast chips, so suppress native iOS glass
+            // regions inside it to avoid unclipped glass pills leaking behind the gradient.
+            CompositionLocalProvider(LocalNativeGlassSurfaceHost provides null) {
+                CinemaSynopsisOverlay(
+                    title = title,
+                    titleLogo = titleLogo,
+                    showTitleLogo = showTitleLogo,
+                    seasonNumber = seasonNumber,
+                    episodeNumber = episodeNumber,
+                    episodeTitle = episodeTitle,
+                    detailsLine = detailsLine,
+                    synopsis = synopsis,
+                    castPeople = castPeople,
+                    metadataKey = metadataKey,
+                    onResume = {
+                        onInfoOverlayDismiss()
+                        onResumePlayback()
+                        onWake()
+                    },
+                    onShowControls = {
+                        onInfoOverlayDismiss()
+                        onWake()
+                    },
+                    onDismiss = onInfoOverlayDismiss,
+                    safeHorizontalPadding = safeHorizontal,
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -774,33 +791,48 @@ internal fun CinemaPlayerControls(
                 .windowInsetsPadding(playerToolbarTopInsets(metrics))
                 .padding(horizontal = safeHorizontal),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CinemaEndTimePill(
-                    positionMs = displayedPositionMs,
-                    durationMs = playbackSnapshot.durationMs,
-                    playbackSpeed = playbackSnapshot.playbackSpeed,
-                    enabled = settings.showEndTime,
-                    glassEnabled = glassEnabled,
-                )
-                PlayerHeaderIconButton(
-                    icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                    contentDescription = stringResource(
-                        if (isLocked) Res.string.compose_player_unlock_controls else Res.string.compose_player_lock_controls,
-                    ),
-                    buttonSize = 44.dp,
-                    iconSize = 21.dp,
-                    onClick = onLockToggle,
-                )
-                PlayerHeaderIconButton(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(Res.string.compose_player_close),
-                    buttonSize = 44.dp,
-                    iconSize = 22.dp,
-                    onClick = onBack,
-                )
+            @OptIn(ExperimentalAnimationApi::class)
+            val topRightFadeAlpha = transition.animateFloat(
+                transitionSpec = {
+                    if (targetState == EnterExitState.Visible) tween(150) else tween(120)
+                },
+                label = "cinema_top_right_glass_alpha",
+            ) { state ->
+                if (state == EnterExitState.Visible) 1f else 0f
+            }
+            val parentGlassAlpha = LocalNativeGlassAlphaState.current
+            val combinedTopRightAlpha = remember(topRightFadeAlpha, parentGlassAlpha) {
+                derivedStateOf { topRightFadeAlpha.value * (parentGlassAlpha?.value ?: 1f) }
+            }
+            CompositionLocalProvider(LocalNativeGlassAlphaState provides combinedTopRightAlpha) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CinemaEndTimePill(
+                        positionMs = displayedPositionMs,
+                        durationMs = playbackSnapshot.durationMs,
+                        playbackSpeed = playbackSnapshot.playbackSpeed,
+                        enabled = settings.showEndTime,
+                        glassEnabled = glassEnabled,
+                    )
+                    PlayerHeaderIconButton(
+                        icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                        contentDescription = stringResource(
+                            if (isLocked) Res.string.compose_player_unlock_controls else Res.string.compose_player_lock_controls,
+                        ),
+                        buttonSize = 44.dp,
+                        iconSize = 21.dp,
+                        onClick = onLockToggle,
+                    )
+                    PlayerHeaderIconButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(Res.string.compose_player_close),
+                        buttonSize = 44.dp,
+                        iconSize = 22.dp,
+                        onClick = onBack,
+                    )
+                }
             }
         }
 
@@ -900,28 +932,49 @@ private fun CinemaTitleAndMetadata(
 @Composable
 private fun CinemaPlaybackButton(
     isPlaying: Boolean,
+    insideGlassCapsule: Boolean,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .height(36.dp)
+    val useGlass = LocalPlayerControlGlassEnabled.current && isLiquidGlassSupported()
+    val buttonHeight = if (insideGlassCapsule) 36.dp else 44.dp
+    val horizontalPadding = if (insideGlassCapsule) 13.dp else 16.dp
+    val contentColor = if (useGlass) Color.White else Color.Black
+    val surfaceModifier = when {
+        !useGlass -> Modifier
             .clip(CircleShape)
             .background(Color.White)
+        insideGlassCapsule -> Modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.20f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+        else -> Modifier.playerLiquidGlass(
+            shape = CircleShape,
+            refractionHeight = 6.dp,
+            refractionAmount = 8.dp,
+            tint = Color.White.copy(alpha = 0.24f),
+            fallback = Color.White.copy(alpha = 0.22f),
+        )
+    }
+
+    Row(
+        modifier = Modifier
+            .height(buttonHeight)
+            .then(surfaceModifier)
             .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp),
+            .padding(horizontal = horizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
             contentDescription = null,
-            tint = Color.Black,
+            tint = contentColor,
             modifier = Modifier.size(18.dp),
         )
         Text(
             text = stringResource(if (isPlaying) Res.string.mini_player_pause else Res.string.mini_player_play),
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = Color.Black,
+            color = contentColor,
         )
     }
 }

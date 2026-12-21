@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -52,6 +54,7 @@ import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.ui.LocalAppTheme
@@ -65,8 +68,10 @@ import nuvio.composeapp.generated.resources.player_skip_recap
 import nuvio.composeapp.generated.resources.player_skip_movie_credits
 import nuvio.composeapp.generated.resources.player_skip_to_post_credits
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private object FixedMotionDurationScale : MotionDurationScale {
     override val scaleFactor: Float = 1f
@@ -166,19 +171,20 @@ fun SkipIntroButton(
         exit = scaleOut(tween(200), targetScale = 0.8f),
         modifier = modifier,
     ) {
-        val contentAlpha by transition.animateFloat(
+        val contentAlphaState = transition.animateFloat(
             transitionSpec = { tween(if (targetState == EnterExitState.Visible) 300 else 200) },
             label = "skip_intro_alpha",
         ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
         val shape = RoundedCornerShape(16.dp)
-        Column(
-            modifier = Modifier
-                .width(IntrinsicSize.Max)
-                .graphicsLayer {
-                    translationX = animatedOffsetX
-                    alpha = contentAlpha
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                }
+        CompositionLocalProvider(LocalNativeGlassAlphaState provides contentAlphaState) {
+            Column(
+                modifier = Modifier
+                    .width(IntrinsicSize.Max)
+                    .offset { IntOffset(animatedOffsetX.roundToInt(), 0) }
+                    .graphicsLayer {
+                        alpha = contentAlphaState.value
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }
                 .clip(shape)
                 .then(
                     if (glassEnabled) {
@@ -318,6 +324,7 @@ fun SkipIntroButton(
                     }
                 }
             }
+        }
         }
     }
 }

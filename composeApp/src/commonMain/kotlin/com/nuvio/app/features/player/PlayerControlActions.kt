@@ -428,12 +428,19 @@ internal fun PlayerControlActions(
             contentAlignment = Alignment.CenterEnd,
         ) {
             if (primaryActions.isNotEmpty() || hasCinemaMenuContent) {
+                val soloSolidMoreButton = primaryActions.isEmpty() && hasCinemaMenuContent && expanded
                 Row(
                     modifier = Modifier
-                        .playerLiquidGlass(
-                            shape = PlayerGlassCapsule,
-                            refractionHeight = 6.dp,
-                            refractionAmount = 8.dp,
+                        .then(
+                            if (soloSolidMoreButton) {
+                                Modifier
+                            } else {
+                                Modifier.playerLiquidGlass(
+                                    shape = if (primaryActions.isEmpty()) CircleShape else PlayerGlassCapsule,
+                                    refractionHeight = 6.dp,
+                                    refractionAmount = 8.dp,
+                                )
+                            },
                         )
                         .padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,

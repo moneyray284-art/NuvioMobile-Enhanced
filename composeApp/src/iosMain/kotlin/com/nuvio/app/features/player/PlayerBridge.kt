@@ -120,6 +120,24 @@ interface NuvioPlayerBridge {
     fun setKeyboardShortcutsEnabled(enabled: Boolean)
     fun setKeyboardShortcutHandler(handler: ((String) -> Unit)?)
     fun getProperty(name: String): String
+    fun setNativeGlassRegion(
+        id: Int,
+        x: Double,
+        y: Double,
+        width: Double,
+        height: Double,
+        topLeftRadius: Double,
+        topRightRadius: Double,
+        bottomLeftRadius: Double,
+        bottomRightRadius: Double,
+        tintRed: Double,
+        tintGreen: Double,
+        tintBlue: Double,
+        tintAlpha: Double,
+        alpha: Double,
+    )
+    fun removeNativeGlassRegion(id: Int)
+    fun clearNativeGlassRegions()
     fun destroy()
     fun releaseForExit()
 }

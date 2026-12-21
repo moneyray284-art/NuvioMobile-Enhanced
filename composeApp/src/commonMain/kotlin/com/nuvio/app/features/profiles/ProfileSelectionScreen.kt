@@ -50,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,6 +85,10 @@ import com.nuvio.app.core.ui.LocalVerticalBarPadding
 import com.nuvio.app.core.ui.NuvioAsyncImage
 import com.nuvio.app.core.ui.NuvioBackButton
 import com.nuvio.app.core.ui.NuvioToastHost
+import com.nuvio.app.core.ui.glass.LocalLiquidGlassBackdrop
+import com.nuvio.app.core.ui.glass.ambientLiquidGlass
+import com.nuvio.app.core.ui.glass.nuvioBackdropSource
+import com.nuvio.app.core.ui.glass.rememberNuvioBackdrop
 import com.nuvio.app.features.settings.AppBrandWordmark
 import com.nuvio.app.features.settings.SupporterBadgeIfPresent
 import com.nuvio.app.isIos
@@ -280,6 +285,8 @@ fun ProfileSelectionScreen(
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val profileGlassBackdrop = rememberNuvioBackdrop()
+
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
     ) {
@@ -287,9 +294,14 @@ fun ProfileSelectionScreen(
 
         ProfileBackgroundBackdrop(
             profile = focusedProfile,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nuvioBackdropSource(profileGlassBackdrop),
         )
 
+        CompositionLocalProvider(
+            LocalLiquidGlassBackdrop provides profileGlassBackdrop,
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -495,6 +507,7 @@ fun ProfileSelectionScreen(
         }
 
         NuvioToastHost(modifier = Modifier.align(Alignment.TopCenter))
+        }
     }
 
     pendingPinSelection?.let { (profile, tapCenter) ->
@@ -678,16 +691,6 @@ private fun ProfileHeroAvatar(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(CircleShape)
-            .border(1.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = null,
-                onClickLabel = stringResource(Res.string.profile_select_accessibility),
-                onClick = onClick,
-            )
-            .semantics { role = Role.Button }
             .onGloballyPositioned { coordinates ->
                 onAvatarPositioned(
                     coordinates.positionInWindow() + Offset(
@@ -698,28 +701,53 @@ private fun ProfileHeroAvatar(
             },
         contentAlignment = Alignment.Center,
     ) {
-        ProfileAvatarCircle(
-            profile = profile,
-            avatars = avatars,
-            size = size,
-            initialFontSize = (size.value * 0.36f).sp,
-        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(CircleShape)
+                .border(1.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClickLabel = stringResource(Res.string.profile_select_accessibility),
+                    onClick = onClick,
+                )
+                .semantics { role = Role.Button },
+            contentAlignment = Alignment.Center,
+        ) {
+            ProfileAvatarCircle(
+                profile = profile,
+                avatars = avatars,
+                size = size,
+                initialFontSize = (size.value * 0.36f).sp,
+            )
+        }
 
         if (profile.pinEnabled) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(4.dp)
+                    .padding(2.dp)
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF0B0D14))
-                    .border(1.5.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                    .ambientLiquidGlass(
+                        shape = CircleShape,
+                        tint = Color(0xFF0B0D14).copy(alpha = 0.45f),
+                        fallback = Color(0xFF0B0D14),
+                        blurRadius = 14.dp,
+                        refractionHeight = 6.dp,
+                        refractionAmount = 10.dp,
+                        withVibrancy = true,
+                        withHighlight = true,
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Lock,
                     contentDescription = stringResource(Res.string.profile_locked_accessibility),
-                    tint = Color.White.copy(alpha = 0.9f),
+                    tint = Color.White.copy(alpha = 0.94f),
                     modifier = Modifier.size(13.dp),
                 )
             }
@@ -743,11 +771,21 @@ private fun VerticalThumbWheelRail(
     val slotPitchPx = with(density) { (RailSlotSize + RailSlotSpacing).toPx() }
     val topPaddingPx = with(density) { RailPadding.toPx() }
 
+    val railShape = RoundedCornerShape(999.dp)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color(0xFF12141C).copy(alpha = 0.58f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+            .clip(railShape)
+            .ambientLiquidGlass(
+                shape = railShape,
+                tint = Color(0xFF12141C).copy(alpha = 0.36f),
+                fallback = Color(0xFF12141C).copy(alpha = 0.58f),
+                blurRadius = 22.dp,
+                refractionHeight = 10.dp,
+                refractionAmount = 16.dp,
+                withVibrancy = true,
+                withHighlight = true,
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.16f), railShape)
             .pointerInput(profiles.size, enabled) {
                 if (!enabled || profiles.size <= 1) return@pointerInput
                 detectVerticalDragGestures { change, _ ->
@@ -850,11 +888,21 @@ private fun HorizontalProfileGlassDock(
     onAddProfile: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dockShape = RoundedCornerShape(999.dp)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color(0xFF12141C).copy(alpha = 0.58f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+            .clip(dockShape)
+            .ambientLiquidGlass(
+                shape = dockShape,
+                tint = Color(0xFF12141C).copy(alpha = 0.36f),
+                fallback = Color(0xFF12141C).copy(alpha = 0.58f),
+                blurRadius = 22.dp,
+                refractionHeight = 10.dp,
+                refractionAmount = 16.dp,
+                withVibrancy = true,
+                withHighlight = true,
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.16f), dockShape)
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1023,12 +1071,23 @@ private fun ProfileStatusChip(
         profile.pinEnabled -> "PIN Protected"
         else -> "Primary"
     }
+    val chipShape = RoundedCornerShape(999.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color.White.copy(alpha = 0.1f))
+            .clip(chipShape)
+            .ambientLiquidGlass(
+                shape = chipShape,
+                tint = Color.White.copy(alpha = 0.08f),
+                fallback = Color.White.copy(alpha = 0.1f),
+                blurRadius = 14.dp,
+                refractionHeight = 6.dp,
+                refractionAmount = 10.dp,
+                withVibrancy = true,
+                withHighlight = true,
+            )
+            .border(0.75.dp, Color.White.copy(alpha = 0.18f), chipShape)
             .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
         if (profile.pinEnabled) {
@@ -1065,6 +1124,7 @@ private fun ContinueGlassPill(
         label = "continue_pill_scale",
     )
 
+    val pillShape = RoundedCornerShape(999.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1073,9 +1133,18 @@ private fun ContinueGlassPill(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color.White.copy(alpha = 0.14f))
-            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(999.dp))
+            .clip(pillShape)
+            .ambientLiquidGlass(
+                shape = pillShape,
+                tint = Color.White.copy(alpha = 0.12f),
+                fallback = Color.White.copy(alpha = 0.14f),
+                blurRadius = 18.dp,
+                refractionHeight = 8.dp,
+                refractionAmount = 14.dp,
+                withVibrancy = true,
+                withHighlight = true,
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.24f), pillShape)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -1112,7 +1181,16 @@ private fun GlassCircleIconButton(
         modifier = modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.09f))
+            .ambientLiquidGlass(
+                shape = CircleShape,
+                tint = Color.White.copy(alpha = 0.08f),
+                fallback = Color.White.copy(alpha = 0.09f),
+                blurRadius = 16.dp,
+                refractionHeight = 7.dp,
+                refractionAmount = 12.dp,
+                withVibrancy = true,
+                withHighlight = true,
+            )
             .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
             .clickable(
                 enabled = enabled,
@@ -1136,13 +1214,23 @@ private fun EmptyProfilesAddButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val buttonShape = RoundedCornerShape(999.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color.White.copy(alpha = 0.12f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+            .clip(buttonShape)
+            .ambientLiquidGlass(
+                shape = buttonShape,
+                tint = Color.White.copy(alpha = 0.10f),
+                fallback = Color.White.copy(alpha = 0.12f),
+                blurRadius = 18.dp,
+                refractionHeight = 8.dp,
+                refractionAmount = 14.dp,
+                withVibrancy = true,
+                withHighlight = true,
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.22f), buttonShape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
