@@ -183,6 +183,10 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     }
     val gestureCallbacks = rememberSurfaceGestureCallbacks()
     val onPinchZoom = rememberUpdatedState<(Float) -> Unit> { factor -> pinchVideoZoom(factor) }
+    val releaseZoomKey = videoZoomReleaseKey()
+    LaunchedEffect(releaseZoomKey) {
+        restoreVideoZoomForRelease()
+    }
     val isInPip = rememberIsInPictureInPicture()
     val fold = LocalFold.current?.takeIf { !isInPip }
     val videoModifier = if (fold != null) Modifier.fillMaxWidth().height(fold.top) else Modifier.fillMaxSize()

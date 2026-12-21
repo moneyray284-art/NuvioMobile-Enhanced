@@ -1,5 +1,7 @@
 package com.nuvio.app.core.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.nuvio.app.core.ui.background.appGlassBackdrop
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -54,6 +56,7 @@ fun DialogSurface(
     title: String? = null,
     message: String? = null,
     properties: DialogProperties = DialogProperties(),
+    scrollContent: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -90,7 +93,9 @@ fun DialogSurface(
             border = if (dialogGlassReady) null else BorderStroke(tokens.borders.thin, SurfaceEdge),
         ) {
             Column(
-                modifier = Modifier.padding(tokens.spacing.dialogPadding),
+                modifier = Modifier
+                    .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .padding(tokens.spacing.dialogPadding),
                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.listGap),
             ) {
                 if (title != null) {

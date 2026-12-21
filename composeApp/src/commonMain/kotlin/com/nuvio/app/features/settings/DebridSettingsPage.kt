@@ -678,6 +678,7 @@ private fun DebridPrepareCountDialog(
     val options = listOf(1, 2, 3, 5)
 
     DialogSurface(
+        scrollContent = false,
         onDismissRequest = onDismiss,
         title = stringResource(Res.string.settings_debrid_prepare_stream_count),
     ) {
@@ -716,6 +717,7 @@ private fun DebridTemplateDialog(
     var draft by rememberSaveable(currentValue) { mutableStateOf(currentValue) }
 
     DialogSurface(
+        scrollContent = false,
         onDismissRequest = onDismiss,
         title = title,
     ) {
@@ -1072,6 +1074,7 @@ private fun <T> DebridSingleChoiceDialog(
     onDismiss: () -> Unit,
 ) {
     DialogSurface(
+        scrollContent = false,
         onDismissRequest = onDismiss,
         title = title,
     ) {
@@ -1107,6 +1110,7 @@ private fun <T> DebridMultiChoiceDialog(
 ) {
     var draft by remember(selectedValues) { mutableStateOf(selectedValues) }
     DialogSurface(
+        scrollContent = false,
         onDismissRequest = onDismiss,
         title = title,
     ) {
@@ -1159,6 +1163,7 @@ private fun DebridTextListDialog(
 ) {
     var value by remember(selectedValues) { mutableStateOf(selectedValues.joinToString("\n")) }
     DialogSurface(
+        scrollContent = false,
         onDismissRequest = onDismiss,
         title = title,
     ) {
@@ -1488,6 +1493,7 @@ private fun DebridDeviceAuthDialog(
     }
 
     DialogSurface(
+        scrollContent = false,
         onDismissRequest = onDismiss,
         title = stringResource(
                 if (isConnected) Res.string.settings_debrid_disconnect_provider else Res.string.settings_debrid_connect_provider,
@@ -1698,6 +1704,7 @@ private fun DebridApiKeyDialog(
     }
 
     DialogSurface(
+        scrollContent = false,
         onDismissRequest = onDismiss,
         title = title,
     ) {
