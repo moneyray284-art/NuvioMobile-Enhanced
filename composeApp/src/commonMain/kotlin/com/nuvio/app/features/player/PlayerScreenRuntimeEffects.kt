@@ -475,6 +475,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         if (initialSeekApplied || playbackSnapshot.isLoading) return@LaunchedEffect
         if (isPartySynced && PartyRepository.playback.value != null) {
             initialSeekApplied = true
+            // The party decides where to be, so the own start position is no longer aimed for.
+            if (reachedPositionMs == null) reachedPositionMs = playbackSnapshot.itemPositionMs
             return@LaunchedEffect
         }
 
@@ -594,7 +596,8 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         showSpeedPanel,
         showToolbarCustomizer,
         playerSettingsUiState.playerLayoutMode,
-        isPanelOpen,
+        isPanelOpenBesidesParty,
+        isPartyPanelOverVideo,
         showCinemaInfoOverlay,
         errorMessage,
     ) {
@@ -607,7 +610,8 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
             showParentalGuide ||
             showSpeedPanel ||
             showToolbarCustomizer ||
-            (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA && (isPanelOpen || showCinemaInfoOverlay)) ||
+            (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
+                (isPanelOpenBesidesParty || isPartyPanelOverVideo || showCinemaInfoOverlay)) ||
             errorMessage != null
         ) {
             return@LaunchedEffect
@@ -891,7 +895,8 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         val autoSkip = if (controller != null &&
             isControllerOnActivePlayback() &&
             playerSettingsUiState.skipIntroEnabled && playbackSnapshot.isPlaying &&
-            !isScrubbingTimeline && initialSeekApplied && !isPartyControlLocked
+            // Until the resume seek lands, the position is still that of the intro at the start.
+            !isScrubbingTimeline && initialSeekApplied && reachedPositionMs != null && !isPartyControlLocked
         ) {
             eligible.filter { (interval, _) ->
                 positionSec >= maxOf(interval.startTime, interval.skipButtonStartTime(offsetSeconds)) &&
@@ -1308,7 +1313,6 @@ private fun PlayerScreenRuntime.retryServerSourceAfterError(message: String?): B
     val failedUrl = activeSourceUrl
     if (credentialRefreshAttemptedSourceUrl == failedUrl) return false
     credentialRefreshAttemptedSourceUrl = failedUrl
-    val savedPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
     errorMessage = null
     credentialRefreshJob = scope.launch {
         val playback = ServerPlayback.fallback(failedUrl)
@@ -1320,8 +1324,7 @@ private fun PlayerScreenRuntime.retryServerSourceAfterError(message: String?): B
         externalSubtitles = playback.subtitles
         activeSourceUrl = playback.url
         activeSourceHeaders = playback.headers
-        activeInitialPositionMs = savedPositionMs
-        activeInitialProgressFraction = null
+        continueFromReachedPosition()
     }
     return true
 }

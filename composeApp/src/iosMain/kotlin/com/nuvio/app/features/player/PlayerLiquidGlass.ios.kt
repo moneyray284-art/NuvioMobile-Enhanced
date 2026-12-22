@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,24 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
         val alpha: Float,
     )
 
+    private data class TrackedShade(
+        val coordinates: LayoutCoordinates,
+        val density: Density,
+        val topAlpha: Float,
+        val bottomAlpha: Float,
+        val alpha: Float,
+    )
+
+    private data class PushedShade(
+        val x: Double,
+        val y: Double,
+        val width: Double,
+        val height: Double,
+        val topAlpha: Double,
+        val bottomAlpha: Double,
+        val alpha: Double,
+    )
+
     private data class PushedRegion(
         val x: Double,
         val y: Double,
@@ -91,10 +110,13 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
     private var enabledState by mutableStateOf(initialEnabled)
     private var fullSurfaceState by mutableStateOf(true)
     private var bridgeAttachedState by mutableStateOf(false)
+    private var coverState by mutableStateOf<State<Float>?>(null)
     private var nextId = 1
 
     private val trackedRegions = LinkedHashMap<Int, TrackedRegion>()
     private val pushedRegions = HashMap<Int, PushedRegion>()
+    private val trackedShades = LinkedHashMap<Int, TrackedShade>()
+    private val pushedShades = HashMap<Int, PushedShade>()
 
     override val isActive: Boolean
         get() = enabledState && fullSurfaceState && bridgeAttachedState
@@ -123,10 +145,17 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
         }
     }
 
+    override val coverAlpha: Float
+        get() = coverState?.value ?: 0f
+
+    override fun setCover(alpha: State<Float>?) {
+        coverState = alpha
+    }
+
     fun attachBridge(newBridge: NuvioPlayerBridge) {
         if (bridge === newBridge) return
         bridge?.clearNativeGlassRegions()
-        pushedRegions.clear()
+        forgetPushed()
         bridge = newBridge
         bridgeAttachedState = true
         if (isActive) {
@@ -137,7 +166,7 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
     fun detachBridge(oldBridge: NuvioPlayerBridge) {
         if (bridge !== oldBridge) return
         oldBridge.clearNativeGlassRegions()
-        pushedRegions.clear()
+        forgetPushed()
         bridge = null
         bridgeAttachedState = false
         surfaceCoordinates = null
@@ -153,8 +182,9 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
 
     fun dispose() {
         bridge?.clearNativeGlassRegions()
-        pushedRegions.clear()
+        forgetPushed()
         trackedRegions.clear()
+        trackedShades.clear()
         bridge = null
         bridgeAttachedState = false
         surfaceCoordinates = null
@@ -188,11 +218,74 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
         removePushed(id)
     }
 
+    override fun updateShade(
+        id: Int,
+        coordinates: LayoutCoordinates,
+        density: Density,
+        topAlpha: Float,
+        bottomAlpha: Float,
+        alpha: Float,
+    ) {
+        val shade = TrackedShade(coordinates, density, topAlpha, bottomAlpha, alpha)
+        trackedShades[id] = shade
+        if (isActive) {
+            projectAndPushShade(id, shade)
+        }
+    }
+
+    override fun removeShade(id: Int) {
+        trackedShades.remove(id)
+        removePushedShade(id)
+    }
+
+    private fun forgetPushed() {
+        pushedRegions.clear()
+        pushedShades.clear()
+    }
+
     private fun clearPushedRegions() {
-        if (pushedRegions.isNotEmpty()) {
-            pushedRegions.clear()
+        if (pushedRegions.isNotEmpty() || pushedShades.isNotEmpty()) {
+            forgetPushed()
             bridge?.clearNativeGlassRegions()
         }
+    }
+
+    private fun removePushedShade(id: Int) {
+        if (pushedShades.remove(id) != null) {
+            bridge?.removeNativeGlassShade(id)
+        }
+    }
+
+    private fun projectAndPushShade(id: Int, shade: TrackedShade) {
+        val activeBridge = bridge ?: return
+        val surface = surfaceCoordinates ?: return
+        if (!surface.isAttached || !shade.coordinates.isAttached || shade.alpha <= 0.001f) {
+            removePushedShade(id)
+            return
+        }
+        val bounds = computeLocalBoundsPx(surface, shade.coordinates) ?: return
+        val scale = shade.density.density.coerceAtLeast(1f).toDouble()
+        val next = PushedShade(
+            x = bounds.left.toDouble() / scale,
+            y = bounds.top.toDouble() / scale,
+            width = bounds.width.toDouble() / scale,
+            height = bounds.height.toDouble() / scale,
+            topAlpha = shade.topAlpha.toDouble(),
+            bottomAlpha = shade.bottomAlpha.toDouble(),
+            alpha = shade.alpha.coerceIn(0f, 1f).toDouble(),
+        )
+        if (pushedShades[id] == next) return
+        pushedShades[id] = next
+        activeBridge.setNativeGlassShade(
+            id = id,
+            x = next.x,
+            y = next.y,
+            width = next.width,
+            height = next.height,
+            topAlpha = next.topAlpha,
+            bottomAlpha = next.bottomAlpha,
+            alpha = next.alpha,
+        )
     }
 
     private fun removePushed(id: Int) {
@@ -202,7 +295,9 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
     }
 
     private fun reprojectAll() {
-        if (trackedRegions.isEmpty()) return
+        for ((id, shade) in trackedShades.entries.toList()) {
+            projectAndPushShade(id, shade)
+        }
         for ((id, region) in trackedRegions.entries.toList()) {
             projectAndPush(id, region)
         }

@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +57,7 @@ import nuvio.composeapp.generated.resources.details_more_like_this
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
+import com.nuvio.app.features.player.glassOutline
 
 @Composable
 fun MovieRecommendationCard(
@@ -119,7 +119,7 @@ fun MovieRecommendationCard(
                     refractionHeight = 10.dp,
                     refractionAmount = 14.dp,
                 )
-                .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+                .glassOutline(1.dp, Color.White.copy(alpha = 0.12f), shape)
                 .padding(vertical = 8.dp),
         ) {
             Row(

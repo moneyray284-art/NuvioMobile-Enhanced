@@ -111,6 +111,8 @@ import com.nuvio.app.core.ui.rememberArtworkBackdrop
 import com.nuvio.app.core.ui.rememberHeroStretchState
 import com.kyant.backdrop.Backdrop
 import com.nuvio.app.core.ui.glass.LocalLiquidGlassBackdrop
+import com.nuvio.app.core.ui.glass.LocalLiquidGlassScrollMotion
+import com.nuvio.app.core.ui.glass.rememberLiquidGlassScrollMotion
 import com.nuvio.app.core.ui.glass.nuvioBackdropSource
 import com.nuvio.app.core.ui.glass.rememberNuvioBackdrop
 import com.nuvio.app.features.details.components.BatchDownloadDialog
@@ -1202,6 +1204,15 @@ fun MetaDetailsScreen(
                     }
 
                     val cinematicGlassEnabled = backgroundMode == MetaScreenBackgroundMode.Cinematic
+                    // Phone cinematic only: there the glass samples a fixed, pre-blurred artwork
+                    // image, so cards can drop their live blur while the page scrolls. The tablet
+                    // backdrop moves with scroll and can play a trailer, so it keeps full glass.
+                    val detailGlassScrollMotion = rememberLiquidGlassScrollMotion(
+                        backdrop = cinematicArtworkBackdrop.takeIf {
+                            cinematicGlassEnabled && cinematicBackground && !useTabletLayout
+                        },
+                        isScrolling = { listState.isScrollInProgress },
+                    )
                     Box(modifier = Modifier.fillMaxSize()) {
                         Box(
                             Modifier
@@ -1211,6 +1222,7 @@ fun MetaDetailsScreen(
                         ) {
                             CompositionLocalProvider(
                                 LocalLiquidGlassBackdrop provides if (cinematicGlassEnabled) cinematicArtworkBackdrop else null,
+                                LocalLiquidGlassScrollMotion provides detailGlassScrollMotion,
                             ) {
                                 if (useTabletLayout) {
                                     Box(
@@ -1426,6 +1438,7 @@ fun MetaDetailsScreen(
                                         listState = listState,
                                         leadingItemCount = 1,
                                         stickyBackground = heroGradientColor ?: colorScheme.background,
+                                        stickyBackdrop = cinematicArtworkBackdrop.takeIf { cinematicBackground },
                                     )
 
                                     if (
@@ -2241,6 +2254,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     listState: LazyListState? = null,
     leadingItemCount: Int = 0,
     stickyBackground: Color = Color.Unspecified,
+    stickyBackdrop: Backdrop? = null,
     selectedSeason: Int?,
     onSeasonSelected: (Int) -> Unit,
 ) {
@@ -2353,6 +2367,7 @@ private fun LazyListScope.configuredMetaSectionItems(
             horizontalPadding = contentHorizontalPadding,
             contentMaxWidth = contentMaxWidth,
             stickyBackground = stickyBackground,
+            stickyBackdrop = stickyBackdrop,
             preferredSeasonNumber = preferredEpisodeSeasonNumber,
             progressByVideoId = progressByVideoId,
             watchedKeys = watchedKeys,

@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,7 +111,9 @@ import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Pause
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.core.ui.glass.LocalLiquidGlassScrollMotion
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
+import com.nuvio.app.core.ui.glass.rememberLiquidGlassScrollMotion
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.EpisodeDownloadIndex
@@ -913,6 +916,12 @@ private fun EpisodeHorizontalRow(
         }
     }
 
+    // Swiping the row counts as moving too, so its glass cards drop their live blur like the page.
+    val rowGlassScrollMotion = rememberLiquidGlassScrollMotion(
+        backdrop = LocalLiquidGlassScrollMotion.current?.backdrop,
+        isScrolling = { listState.isScrollInProgress },
+    )
+    CompositionLocalProvider(LocalLiquidGlassScrollMotion provides rowGlassScrollMotion) {
     LazyRow(
         state = listState,
         modifier = Modifier
@@ -961,6 +970,7 @@ private fun EpisodeHorizontalRow(
             )
             }
         }
+    }
     }
 }
 

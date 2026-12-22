@@ -289,6 +289,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             playerController?.setVideoZoom(if (creditsPipActive) 1f else videoZoom)
         }
     }
+    val surfaceResizeMode = if (partyPanelInset > 0.dp || creditsPipActive) PlayerResizeMode.Fit else resizeMode
     val playerSurfaceModifier = if (creditsPipActive) {
         Modifier
             .offset(x = creditsPipBounds.x, y = creditsPipBounds.y)
@@ -397,6 +398,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 layoutSize = layoutSize,
                 playbackGesturesEnabled = playbackGesturesEnabled,
                 playerControlsLockedState = gestureCallbacks.playerControlsLocked,
+                controlsVisibleState = gestureCallbacks.controlsVisible,
                 onSurfaceTap = gestureCallbacks.onSurfaceTap,
                 onSurfaceDoubleTap = gestureCallbacks.onSurfaceDoubleTap,
                 activateHoldToSpeedState = gestureCallbacks.activateHoldToSpeed,
@@ -591,7 +593,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
                     initialProgressFraction = activeInitialProgressFraction,
                     initialPositionRequestKey = initialPositionRequestKey,
-                    resizeMode = if (partyPanelInset > 0.dp || creditsPipActive) PlayerResizeMode.Fit else resizeMode,
+                    resizeMode = surfaceResizeMode,
                     playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
                     animeContent = animeContentState.value,
                     discPlaybackEnabled = !isLiveTvPlayback && !parentMetaType.equals("live", ignoreCase = true),
@@ -677,6 +679,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             isEpisode = isEpisode,
             folded = fold != null,
             creditsPipActive = creditsPipActive,
+            surfaceResizeMode = surfaceResizeMode,
             modifier = panelModifier,
         )
         Box(modifier = videoModifier) {
@@ -837,6 +840,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     isEpisode: Boolean,
     folded: Boolean,
     creditsPipActive: Boolean,
+    surfaceResizeMode: PlayerResizeMode,
     modifier: Modifier,
 ) {
     val isInPip = rememberIsInPictureInPicture()
@@ -959,7 +963,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val showPlayerTitleLogo = playerSettingsUiState.showPlayerTitleLogo && !isLiveTvPlayback
     val cinemaPickerOpen = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA && (
         showSubtitleModal || showAudioModal || showVideoSettingsModal || showSourcesPanel ||
-            showEpisodesPanel || showQualityPanel || showStreamInfoModal || showUserRatingSheet
+            showEpisodesPanel || showQualityPanel || showStreamInfoModal || showUserRatingSheet ||
+            showLiveChannelsPanel || showSubmitIntroModal || isPartyPanelOverVideo
         )
     val cinemaPauseIdleEligible = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
         playerSettingsUiState.pauseOverlayEnabled &&
@@ -1039,7 +1044,12 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         }
         if (seekLanding === landing) seekLanding = null
     }
-    com.nuvio.app.features.player.seekpreview.SeekPreviewLandingCover(seekLanding, Modifier.fillMaxSize())
+    com.nuvio.app.features.player.seekpreview.SeekPreviewLandingCover(
+        landing = seekLanding,
+        resizeMode = surfaceResizeMode,
+        zoom = if (creditsPipActive) 1f else videoZoom,
+        modifier = Modifier.fillMaxSize(),
+    )
     AnimatedVisibility(
         visible = !creditsPipActive &&
             (controlsVisible || folded || showParentalGuide || showCinemaInfoOverlay) && !playerControlsLocked && !isInPip &&

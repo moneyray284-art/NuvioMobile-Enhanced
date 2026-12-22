@@ -70,6 +70,7 @@ import com.nuvio.app.core.ui.isKineticTheme
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.player.NEXT_EPISODE_AUTOPLAY_COUNTDOWN_SECONDS
 import com.nuvio.app.features.player.STILL_WATCHING_COUNTDOWN_SECONDS
+import com.nuvio.app.features.player.glassOutline
 import com.nuvio.app.features.player.sanitizeAutoPlaySourceName
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_player_episode_title_format
@@ -449,7 +450,7 @@ internal fun BoxScope.SeriesCreditsPipOverlay(
                                         refractionHeight = 8.dp,
                                         refractionAmount = 10.dp,
                                     )
-                                    .border(1.dp, Color.White.copy(alpha = 0.22f), secondaryShape)
+                                    .glassOutline(1.dp, Color.White.copy(alpha = 0.22f), secondaryShape)
                             } else {
                                 Modifier
                                     .background(Color.White.copy(alpha = 0.14f))
@@ -616,7 +617,7 @@ internal fun BoxScope.MovieCreditsPipOverlay(
                                         refractionHeight = 6.dp,
                                         refractionAmount = 8.dp,
                                     )
-                                    .border(1.dp, Color.White.copy(alpha = 0.22f), buttonShape)
+                                    .glassOutline(1.dp, Color.White.copy(alpha = 0.22f), buttonShape)
                             } else {
                                 Modifier
                                     .background(Color.White.copy(alpha = 0.14f))
