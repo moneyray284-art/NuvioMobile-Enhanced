@@ -114,14 +114,14 @@ internal fun PremiumizeUsageSettingsCard(
     val horizontalPadding = if (isTablet) 20.dp else 16.dp
     val verticalPadding = if (isTablet) 16.dp else 14.dp
     val todayLabel = formatPremiumizeBytes(usageState.todayDownloadedBytes)
-    val summary = if (usageState.isPremium) {
-        stringResource(
+    val summary = when {
+        !usageState.accountLoaded -> "${stringResource(Res.string.settings_premiumize_usage_today)} $todayLabel"
+        usageState.isPremium -> stringResource(
             Res.string.settings_premiumize_usage_collapsed_days,
             (usageState.daysLeft ?: 0L).toString(),
             todayLabel,
         )
-    } else {
-        stringResource(Res.string.settings_premiumize_usage_collapsed_free, todayLabel)
+        else -> stringResource(Res.string.settings_premiumize_usage_collapsed_free, todayLabel)
     }
 
     SettingsGroup(isTablet = isTablet) {
@@ -239,7 +239,7 @@ internal fun PremiumizeUsageSettingsCard(
                     PremiumizeUsageStatsRow(state = usageState)
                     if (usageState.limitUsed != null) {
                         PremiumizeFairUseProgress(state = usageState)
-                    } else {
+                    } else if (usageState.accountLoaded) {
                         Text(
                             text = stringResource(Res.string.settings_premiumize_usage_fair_use_unavailable),
                             style = MaterialTheme.typography.bodySmall,
@@ -292,26 +292,29 @@ private fun PremiumizePlanSummaryRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = if (isPremium) {
-                            stringResource(Res.string.settings_premiumize_usage_premium)
-                        } else {
-                            stringResource(Res.string.settings_premiumize_usage_free)
+                        text = when {
+                            !state.accountLoaded -> "—"
+                            isPremium -> stringResource(Res.string.settings_premiumize_usage_premium)
+                            else -> stringResource(Res.string.settings_premiumize_usage_free)
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (isActive) PremiumizeAccentColor else tokens.colors.textPrimary,
                         fontWeight = FontWeight.SemiBold,
                     )
                     val statusText = when {
+                        !state.accountLoaded -> null
                         isActive -> stringResource(Res.string.settings_premiumize_usage_active)
                         !isPremium -> stringResource(Res.string.settings_premiumize_usage_free)
                         else -> stringResource(Res.string.settings_premiumize_usage_expired)
                     }
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isActive) PremiumizeAccentColor else tokens.colors.textMuted,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    if (statusText != null) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isActive) PremiumizeAccentColor else tokens.colors.textMuted,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -323,6 +326,12 @@ private fun PremiumizePlanSummaryRow(
                 if (state.premiumUntilEpochMs != null) {
                     Text(
                         text = formatPremiumizeDate(state.premiumUntilEpochMs),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tokens.colors.textSecondary,
+                    )
+                } else if (!state.accountLoaded) {
+                    Text(
+                        text = "—",
                         style = MaterialTheme.typography.bodyMedium,
                         color = tokens.colors.textSecondary,
                     )

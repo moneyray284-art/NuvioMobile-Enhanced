@@ -17,6 +17,8 @@ import kotlinx.datetime.TimeZone
 
 internal data class PremiumizeUsageUiState(
     val isLoading: Boolean = false,
+    /** False until the account has loaded once; the plan fields mean nothing before that. */
+    val accountLoaded: Boolean = false,
     val customerId: String? = null,
     val isActive: Boolean = false,
     val isPremium: Boolean = false,
@@ -50,6 +52,7 @@ internal class PremiumizeUsageStore(
     private var hasLoadedLocal = false
     private var dailyBytes: Map<String, Long> = emptyMap()
 
+    private var accountLoaded = false
     private var customerId: String? = null
     private var isActive = false
     private var isPremium = false
@@ -84,6 +87,7 @@ internal class PremiumizeUsageStore(
         stateGeneration += 1L
         hasLoadedLocal = false
         dailyBytes = emptyMap()
+        accountLoaded = false
         customerId = null
         isActive = false
         isPremium = false
@@ -124,6 +128,7 @@ internal class PremiumizeUsageStore(
                 if (stateGeneration != requestGeneration) return@withLock false
                 if (lastRefreshApiKey != normalizedApiKey) {
                     lastRefreshApiKey = normalizedApiKey
+                    accountLoaded = false
                     customerId = null
                     isActive = false
                     isPremium = false
@@ -246,6 +251,7 @@ internal class PremiumizeUsageStore(
         pointsUsed = clampedLimit?.let { (it * 1000.0).roundToInt() } ?: 0
         pointsRemaining = clampedLimit?.let { 1000 - (it * 1000.0).roundToInt() } ?: 1000
         boosterPoints = (data.boosterPoints ?: 0).coerceAtLeast(0)
+        accountLoaded = true
         return true
     }
 
@@ -268,6 +274,7 @@ internal class PremiumizeUsageStore(
 
         _uiState.value = PremiumizeUsageUiState(
             isLoading = loading,
+            accountLoaded = accountLoaded,
             customerId = customerId,
             isActive = isActive,
             isPremium = isPremium,

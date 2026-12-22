@@ -114,10 +114,11 @@ internal fun TorboxUsageSettingsCard(
     val todayLabel = formatTorboxBytes(usageState.todayDownloadedBytes)
     val isActive = usageState.isActivePlan()
     val isFreeAccount = !isActive && usageState.plan == TorboxPlan.FREE
-    val summary = if (isFreeAccount || usageState.plan == null) {
-        stringResource(Res.string.settings_torbox_usage_collapsed_free, todayLabel)
-    } else {
-        stringResource(
+    val summary = when {
+        // The account has not loaded (yet), so nothing is known about its plan.
+        usageState.plan == null -> "${stringResource(Res.string.settings_torbox_usage_today)} $todayLabel"
+        isFreeAccount -> stringResource(Res.string.settings_torbox_usage_collapsed_free, todayLabel)
+        else -> stringResource(
             Res.string.settings_torbox_usage_collapsed_days,
             (usageState.daysLeft ?: 0L).toString(),
             todayLabel,
@@ -293,17 +294,20 @@ private fun TorboxPlanSummaryRow(
                         fontWeight = FontWeight.SemiBold,
                     )
                     val statusString = when {
+                        plan == null -> null
                         state.isSubscribed -> Res.string.settings_torbox_usage_auto_renew
                         isActive -> Res.string.settings_torbox_usage_active
                         plan == TorboxPlan.FREE -> Res.string.settings_torbox_usage_free
                         else -> Res.string.settings_torbox_usage_expired
                     }
-                    Text(
-                        text = stringResource(statusString),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isActive) tokens.colors.success else tokens.colors.textMuted,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    if (statusString != null) {
+                        Text(
+                            text = stringResource(statusString),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isActive) tokens.colors.success else tokens.colors.textMuted,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -326,7 +330,7 @@ private fun TorboxPlanSummaryRow(
                 } else {
                     Text(
                         text = state.expiryEpochMs?.let(::formatTorboxDate)
-                            ?: stringResource(Res.string.settings_torbox_usage_no_renewal),
+                            ?: if (plan == null) "—" else stringResource(Res.string.settings_torbox_usage_no_renewal),
                         style = MaterialTheme.typography.bodyMedium,
                         color = tokens.colors.textSecondary,
                     )
@@ -445,7 +449,7 @@ private fun TorboxUsageStat(
 @Composable
 private fun TorboxUsageProgress(state: TorboxUsageUiState) {
     val tokens = MaterialTheme.nuvio
-    val allowanceBytes = (state.plan ?: TorboxPlan.FREE).monthlyAllowanceBytes
+    val allowanceBytes = state.plan?.monthlyAllowanceBytes ?: 0L
     val usageRatio = if (allowanceBytes <= 0L) {
         0f
     } else {
@@ -476,18 +480,20 @@ private fun TorboxUsageProgress(state: TorboxUsageUiState) {
                 text = stringResource(
                     Res.string.settings_torbox_usage_progress,
                     formatTorboxBytes(state.monthlyDownloadedBytes),
-                    formatTorboxBytes(allowanceBytes),
+                    if (state.plan == null) "—" else formatTorboxBytes(allowanceBytes),
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.colors.textMuted,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = "$percent%",
-                style = MaterialTheme.typography.bodySmall,
-                color = progressColor,
-                fontWeight = FontWeight.SemiBold,
-            )
+            if (state.plan != null) {
+                Text(
+                    text = "$percent%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = progressColor,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
         LinearProgressIndicator(
             progress = { fraction },
