@@ -138,12 +138,13 @@ internal class PlayerScreenRuntime(
     var controlsVisible by mutableStateOf(false)
     var showRemainingTime by mutableStateOf(false)
     var playerControlsLocked by mutableStateOf(false)
-    // Live TV plays an HLS master as it is, so ExoPlayer can switch quality with the connection.
+    // Live TV starts with the HLS master, so a channel does not wait for its qualities. ExoPlayer
+    // switches between them by itself; on iOS see adaptLiveQuality.
     private val shouldResolveInitialPlayerQuality: Boolean
         get() = !isLiveTvPlayback &&
             torrentInfoHash == null &&
             sourceAudioUrl == null &&
-            sourceUrl.contains(".m3u8", ignoreCase = true)
+            isHlsSource(sourceUrl, streamType)
 
     var activeSourceUrl by mutableStateOf(sourceUrl)
     var selectedPlayerQualityId by mutableStateOf<String?>(null)
@@ -155,6 +156,11 @@ internal class PlayerScreenRuntime(
     var playerQualityState by mutableStateOf(
         PlayerQualitySelectionState(isLoading = shouldResolveInitialPlayerQuality, sourceUrl = sourceUrl),
     )
+
+    /** What to go back to when the quality Auto just opened does not play. */
+    var autoQualityFallbackUrl: String? = null
+    /** Auto keeps the quality of this source after a change that failed. */
+    var autoQualityStopped by mutableStateOf(false)
 
     var activeSourceHeaders by mutableStateOf(sanitizePlaybackHeaders(sourceHeaders))
     var activeSourceResponseHeaders by mutableStateOf(sanitizePlaybackResponseHeaders(sourceResponseHeaders))

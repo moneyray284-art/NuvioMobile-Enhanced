@@ -131,6 +131,7 @@ Upstream Nuvio has no Live TV. This fork adds the whole feature.
 | **Stalker Portal** — connect with a portal URL and MAC address; login details optional. | Settings → Integrations → Live TV → **Providers** → Stalker Portal | Not configured |
 | **TV guide (EPG)** — now/next programmes in the channel list and the player, plus a full guide per channel. XMLTV guides linked in playlists and from Xtream/Stalker are found automatically; you can also add your own `.xml` or `.xml.gz` URLs. | Settings → Integrations → Live TV → **TV Guide (EPG)** | Auto-detect on |
 | **Quality chooser** — pick a quality on HLS channels that offer several; Auto stays the default. | Player screen overlay | Auto |
+| **Automatic quality on iOS** — on Auto, a live stream drops to a lower quality when the connection cannot keep up and goes back up when it can. Works for channels and sports addon streams that offer several qualities; each change reloads the stream for a moment. | Player quality panel → **Auto** | On |
 | **DRM channels** — channels protected with ClearKey or Widevine play when the playlist gives the license (`#KODIPROP` `license_type` / `license_key` / `drm_legacy`). ExoPlayer plays ClearKey and Widevine; mpv (iOS and Android libmpv) plays ClearKey with keys from the playlist. | — | Always on |
 | **Category search** — Live TV search also matches channel categories. | Live TV → search | Always on |
 | **Show Live TV in navigation** — the tab appears once at least one source is configured. | Settings → Integrations → Live TV → **Show Live TV in navigation** | On |

@@ -2,8 +2,9 @@ package com.nuvio.app.features.player
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.logging.InAppLogger
-import com.nuvio.app.features.addons.httpGetText
-import com.nuvio.app.features.addons.httpGetTextWithHeaders
+import com.nuvio.app.features.addons.RawHttpResponse
+import com.nuvio.app.features.addons.httpRequestRaw
+import kotlinx.coroutines.CancellationException
 
 internal const val PlayerQualityAutoId = "auto"
 
@@ -105,9 +106,10 @@ internal object PlayerQualityResolver {
     suspend fun resolve(
         sourceUrl: String,
         requestHeaders: Map<String, String> = emptyMap(),
+        streamType: String? = null,
     ): PlayerQualitySelectionState {
         val normalizedUrl = sourceUrl.trim()
-        if (!looksLikeHlsPlaylist(normalizedUrl)) {
+        if (!isHlsSource(normalizedUrl, streamType)) {
             InAppLogger.debug(
                 "Player/Quality",
                 "skip HLS quality inspection url=${InAppLogger.redactUrl(normalizedUrl)}",
@@ -121,12 +123,8 @@ internal object PlayerQualityResolver {
                 "requestHeaders=${InAppLogger.headerKeys(requestHeaders)}",
         )
 
-        val playlistText = runCatching {
-            if (requestHeaders.isEmpty()) {
-                httpGetText(normalizedUrl)
-            } else {
-                httpGetTextWithHeaders(url = normalizedUrl, headers = requestHeaders)
-            }
+        val playlist = runCatching {
+            fetchPlaylist(normalizedUrl, requestHeaders)
         }.onFailure { error ->
             log.w(error) { "Failed to fetch HLS master playlist for quality detection" }
             InAppLogger.warn(
@@ -139,6 +137,7 @@ internal object PlayerQualityResolver {
             errorMessage = "Unable to inspect HLS quality variants.",
         )
 
+        val playlistText = playlist.body
         if (!playlistText.contains("#EXT-X-STREAM-INF", ignoreCase = true)) {
             InAppLogger.debug(
                 "Player/Quality",
@@ -148,7 +147,8 @@ internal object PlayerQualityResolver {
             return PlayerQualitySelectionState(sourceUrl = normalizedUrl)
         }
 
-        val parsed = HlsMasterPlaylist.parse(normalizedUrl, playlistText)
+        // Links inside a playlist count from where it was found, which a redirect may have moved.
+        val parsed = HlsMasterPlaylist.parse(playlist.url.ifBlank { normalizedUrl }, playlistText)
         if (parsed.variants.isEmpty()) {
             InAppLogger.warn(
                 "Player/Quality",
@@ -200,6 +200,28 @@ internal object PlayerQualityResolver {
             variants = variants,
             recommendedVariantId = recommended?.id,
         )
+    }
+
+    /** Whether [variant] is a running broadcast; null when its playlist could not be read. */
+    suspend fun isLive(variant: PlayerQualityVariant, requestHeaders: Map<String, String>): Boolean? =
+        try {
+            isLiveHlsMediaPlaylist(fetchPlaylist(variant.absoluteUri, requestHeaders).body)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            InAppLogger.warn(
+                "Player/Quality",
+                "inspect HLS variant failed url=${InAppLogger.redactUrl(variant.absoluteUri)} " +
+                    "error=${InAppLogger.throwableSummary(error)}",
+            )
+            null
+        }
+
+    /** Reads no more than the size limit of [httpRequestRaw], as a link may turn out to be an endless stream. */
+    private suspend fun fetchPlaylist(url: String, headers: Map<String, String>): RawHttpResponse {
+        val response = httpRequestRaw(method = "GET", url = url, headers = headers, body = "")
+        check(response.status in 200..299) { "HTTP ${response.status}" }
+        return response
     }
 
     private fun chooseRecommendedVariant(variants: List<PlayerQualityVariant>): PlayerQualityVariant? {
@@ -335,9 +357,11 @@ private data class HlsVariant(
 
 internal expect fun writeTemporaryHlsPlaylist(playlistText: String): String?
 
-private fun looksLikeHlsPlaylist(url: String): Boolean {
-    val path = url.substringBefore('?').substringBefore('#').lowercase()
-    return path.endsWith(".m3u8") || url.contains(".m3u8", ignoreCase = true)
+/** Whether a source is HLS by its link, or by the type its playlist or addon gives: not every HLS link says so. */
+internal fun isHlsSource(url: String, streamType: String?): Boolean {
+    if (url.contains(".m3u8", ignoreCase = true)) return true
+    val type = streamType?.trim()?.lowercase() ?: return false
+    return type == "hls" || type == "m3u8" || type.contains("mpegurl")
 }
 
 internal fun playerQualityNameForResolution(

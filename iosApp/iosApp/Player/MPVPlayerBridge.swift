@@ -1405,6 +1405,10 @@ final class MPVPlayerViewController: UIViewController {
         )
         activeRequestHeaders = sanitizedHeaders
         applyRequestHeaders(sanitizedHeaders)
+        // A single HLS quality is opened through a playlist file. mpv takes that for local media and
+        // reads only about a second ahead, although the segments come from the network.
+        let opensPlaylistFile = request.urlString.hasPrefix("file://") && request.urlString.hasSuffix(".m3u8")
+        setStringProperty("cache", opensPlaylistFile ? "yes" : "auto")
         setStringProperty(
             "demuxer-lavf-o",
             request.lavfOptions.isEmpty ? MPVPlayerViewController.baseDemuxerLavfOptions : request.lavfOptions

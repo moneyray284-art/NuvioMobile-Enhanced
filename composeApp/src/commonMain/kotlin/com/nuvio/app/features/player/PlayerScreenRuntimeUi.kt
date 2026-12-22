@@ -307,9 +307,11 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         val resolvingTorrentInfoHash = activeTorrentInfoHash
 
         selectedPlayerQualityId = null
+        autoQualityFallbackUrl = null
+        autoQualityStopped = false
         val shouldInspectHls = activeTorrentInfoHash == null &&
             activeSourceAudioUrl == null &&
-            activeSourceUrl.contains(".m3u8", ignoreCase = true)
+            isHlsSource(activeSourceUrl, activeStreamType)
         val waitForQuality = shouldInspectHls && !isLiveTvPlayback
         activePlaybackSourceUrl = if (waitForQuality) null else activeSourceUrl
         playerQualityState = PlayerQualitySelectionState(
@@ -328,6 +330,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 PlayerQualityResolver.resolve(
                     sourceUrl = resolvingSourceUrl,
                     requestHeaders = resolvingHeaders,
+                    streamType = activeStreamType,
                 )
             }.getOrElse { error ->
                 InAppLogger.warn(
@@ -352,7 +355,15 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 return@LaunchedEffect
             }
 
-            if (isLiveTvPlayback) {
+            val best = resolved.selectedVariantFor(null)
+            if (isLiveTvPlayback && isIos && best != null && canOpenSingleQuality(resolved)) {
+                playerQualityState = resolved
+                // mpv reads the start of every quality before it plays a master, which takes long
+                // on a slow connection. A channel that already plays is left alone.
+                if (selectedPlayerQualityId == null && !initialLoadCompleted) {
+                    openAutoQuality(best, fallbackUrl = resolvingSourceUrl)
+                }
+            } else if (isLiveTvPlayback) {
                 playerQualityState = resolved.copy(recommendedVariantId = null)
                 if (selectedPlayerQualityId == null) activePlaybackSourceUrl = resolvingSourceUrl
             } else {
@@ -369,6 +380,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             playerQualityState = PlayerQualitySelectionState(sourceUrl = resolvingSourceUrl)
         }
     }
+
+    BindAutoQualityEffects()
 
     val keyboardFocusRequester = remember { FocusRequester() }
     val keyboardShortcutsEnabled = remember {
@@ -628,6 +641,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     },
                     onError = { message ->
                         if (!active.value || playbackKey != activePlaybackKey) return@PlatformPlayerSurface
+                        if (message != null && tryUndoAutoQualityAfterError(message)) {
+                            return@PlatformPlayerSurface
+                        }
                         if (message != null && tryRefreshExpiredLinkAfterError(message)) {
                             return@PlatformPlayerSurface
                         }
