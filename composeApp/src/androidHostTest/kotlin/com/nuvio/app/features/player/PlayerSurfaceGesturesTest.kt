@@ -33,7 +33,6 @@ class PlayerSurfaceGesturesTest {
     private val playbackReady = mutableStateOf(false)
     private var backGestureEdgePx = 0f
     private val controlsLocked = mutableStateOf(false)
-    private val controlsVisible = mutableStateOf(false)
     private var taps = 0
     private var doubleTaps = 0
     private var speedBoosts = 0
@@ -64,9 +63,8 @@ class PlayerSurfaceGesturesTest {
                         layoutSize = IntSize(320, 180),
                         playbackGesturesEnabled = playbackReady.value,
                         playerControlsLockedState = locked,
-                        controlsVisibleState = rememberUpdatedState(controlsVisible.value),
                         onSurfaceTap = rememberUpdatedState { _: Offset -> taps++ },
-                        onSurfaceDoubleTap = rememberUpdatedState { _: Offset, _: Boolean -> doubleTaps++ },
+                        onSurfaceDoubleTap = rememberUpdatedState { _: Offset -> doubleTaps++ },
                         activateHoldToSpeedState = rememberUpdatedState { speedBoosts++ },
                         deactivateHoldToSpeedState = noop,
                         revealLockedOverlayState = noop,
@@ -144,19 +142,6 @@ class PlayerSurfaceGesturesTest {
         }
         compose.mainClock.advanceTimeBy(400)
         compose.runOnIdle { assertEquals(1, taps) }
-    }
-
-    @Test
-    fun tappingVisibleControlsDoesNotWaitForASecondTap() {
-        playbackReady.value = true
-        controlsVisible.value = true
-        setContent()
-        compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("surface").performTouchInput { click(center) }
-        compose.mainClock.advanceTimeBy(48)
-        assertEquals(1, taps)
-        compose.mainClock.advanceTimeBy(1_000)
-        assertEquals(1, taps)
     }
 
     @Test

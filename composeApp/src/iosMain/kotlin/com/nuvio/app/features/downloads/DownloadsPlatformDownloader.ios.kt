@@ -70,12 +70,9 @@ import platform.posix.fflush
 import platform.posix.fopen
 import platform.posix.fread
 import platform.posix.fwrite
-import platform.darwin.DISPATCH_TIME_NOW
 import platform.darwin.NSObject
-import platform.darwin.dispatch_after
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
-import platform.darwin.dispatch_time
 
 private const val BACKGROUND_SESSION_IDENTIFIER = "com.nuvio.app.downloads"
 private const val DOWNLOAD_RESOURCE_TIMEOUT_SECONDS = 24.0 * 60.0 * 60.0
@@ -83,7 +80,6 @@ private const val LEGACY_DOWNLOAD_REQUEST_TIMEOUT_SECONDS = 60.0
 private const val TORRENT_DOWNLOAD_REQUEST_TIMEOUT_SECONDS = 5.0 * 60.0
 private const val PROGRESS_MIN_INTERVAL_SECONDS = 0.5
 private const val PROGRESS_MIN_BYTE_DELTA = 512L * 1024L
-private const val LOST_TRANSFER_CHECK_NANOS = 5_000_000_000L
 
 private val backgroundSessionCompletionHandlers = mutableMapOf<String, () -> Unit>()
 
@@ -94,9 +90,6 @@ private val backgroundSessionCompletionHandlers = mutableMapOf<String, () -> Uni
  */
 private val subtitlePreparationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 private val subtitlePreparationJobs = mutableMapOf<String, Job>()
-
-/** Moves files that finished in an earlier process into place, off the main thread. */
-private val finishedTransferScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
 @OptIn(ExperimentalForeignApi::class)
 private fun prepareDownloadSubtitles(downloadId: String, request: DownloadPlatformRequest) {
@@ -252,19 +245,11 @@ internal actual object DownloadsPlatformDownloader {
                 unregisterHybridHandle(handle)
                 onFailure(message)
             },
-            onPaused = {
-                unregisterHybridHandle(handle)
-                onPaused()
-            },
         )
         handle = HybridDownloadsTaskHandle(request.item.id, request, callbacks)
         registerHybridHandle(handle)
         val continueInBackgroundSession = request.item.torrentSource == null &&
-            (
-                IosBackgroundDownloadCoordinator.isTracking(request.item.id) ||
-                    request.item.id in BackgroundTransferRegistry ||
-                    hasResumeData(request.destinationFileName)
-                )
+            (IosBackgroundDownloadCoordinator.isTracking(request.item.id) || hasResumeData(request.destinationFileName))
         if (continueInBackgroundSession) {
             IosBackgroundDownloadCoordinator.startOrResume(
                 downloadId = request.item.id,
@@ -278,10 +263,8 @@ internal actual object DownloadsPlatformDownloader {
         return handle
     }
 
-    // A transfer in the background session kept going without the app, so its item stays active and
-    // start() reconnects to it. Everything else stopped with the process.
     actual fun restoreItem(item: DownloadItem): DownloadItem =
-        if (item.status == DownloadStatus.Downloading && item.id !in BackgroundTransferRegistry) {
+        if (item.status == DownloadStatus.Downloading) {
             item.copy(status = DownloadStatus.Paused, errorMessage = null)
         } else {
             item
@@ -398,21 +381,16 @@ private class DownloadCallbacks(
     val onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
     val onSuccess: (localFileUri: String, totalBytes: Long?) -> Unit,
     val onFailure: (message: String) -> Unit,
-    val onPaused: () -> Unit,
 )
 
 /** Bookkeeping for one in-flight NSURLSessionDownloadTask, alive only as long as this process is. */
 private class ActiveDownload(
     val request: DownloadPlatformRequest,
-    /** Null for a transfer adopted from an earlier process, until its task is seen. */
-    var taskIdentifier: ULong?,
+    val taskIdentifier: ULong,
     var callbacks: DownloadCallbacks?,
     /** The cellular rule this transfer runs under; resume data keeps it. */
     val allowsCellular: Boolean,
     val resumedFromData: Boolean = false,
-    /** Started by an earlier process and picked up again by this one. */
-    val adopted: Boolean = false,
-    var isFinishing: Boolean = false,
     var retriedWithoutRange: Boolean = false,
     var deliberatelyCancelled: Boolean = false,
     var lastProgressBytes: Long = -1L,
@@ -473,10 +451,6 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
         }
 
         if (rangeStart == null) {
-            BackgroundTransferRegistry[downloadId]?.let { transfer ->
-                adopt(downloadId, request, transfer, callbacks)
-                return
-            }
             val resumed = takeResumeData(request.destinationFileName)
             if (resumed != null) {
                 val (resumeData, allowsCellular) = resumed
@@ -490,10 +464,6 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
                     resumedFromData = true,
                 )
                 tasksByDownloadId[downloadId] = task
-                BackgroundTransferRegistry.put(
-                    downloadId,
-                    BackgroundTransfer(request.destinationFileName, allowsCellular),
-                )
                 task.resume()
                 return
             }
@@ -518,10 +488,6 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
                 allowsCellular = nativeRequest.allowsCellularAccess,
             )
             tasksByDownloadId[downloadId] = task
-            BackgroundTransferRegistry.put(
-                downloadId,
-                BackgroundTransfer(request.destinationFileName, nativeRequest.allowsCellularAccess),
-            )
             callbacks?.onProgress?.invoke(resumeFromBytes, null)
             task.resume()
         } finally {
@@ -529,133 +495,27 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
         }
     }
 
-    /** Reconnects to a transfer that an earlier process handed to the background session. */
-    private fun adopt(
-        downloadId: String,
-        request: DownloadPlatformRequest,
-        transfer: BackgroundTransfer,
-        callbacks: DownloadCallbacks?,
-    ) {
-        val active = ActiveDownload(
-            request = request,
-            taskIdentifier = null,
-            callbacks = callbacks,
-            allowsCellular = transfer.allowsCellular,
-            adopted = true,
-        )
-        activeDownloads[downloadId] = active
-        if (transfer.isFinished) {
-            claimFinishedTransfer(downloadId, active, transfer)
-            return
-        }
-        InAppLogger.info("Downloads/iOS", "Reconnecting to background download $downloadId")
-        findTask(downloadId) { task ->
-            if (activeDownloads[downloadId] !== active) return@findTask
-            if (task != null) {
-                tasksByDownloadId[downloadId] = task
-                return@findTask
-            }
-            // The task may have ended with its events still on their way; only then is it really gone.
-            val deadline = dispatch_time(DISPATCH_TIME_NOW, LOST_TRANSFER_CHECK_NANOS)
-            dispatch_after(deadline, dispatch_get_main_queue()) {
-                if (activeDownloads[downloadId] !== active || active.isFinishing) return@dispatch_after
-                activeDownloads.remove(downloadId)
-                if (BackgroundTransferRegistry[downloadId]?.isFinished != true) {
-                    BackgroundTransferRegistry.remove(downloadId)
-                }
-                startOrResume(downloadId, request, rangeStart = null, callbacks = active.callbacks)
-            }
-        }
-    }
-
-    private fun claimFinishedTransfer(downloadId: String, active: ActiveDownload, transfer: BackgroundTransfer) {
-        active.isFinishing = true
-        val fileName = active.request.destinationFileName
-        finishedTransferScope.launch {
-            val finished = moveIntoPlace(
-                fileName = fileName,
-                sourcePath = finishedTransferPath(downloadId),
-                append = transfer.resumeOffset > 0L,
-            )
-            dispatch_async(dispatch_get_main_queue()) {
-                if (activeDownloads[downloadId] !== active) {
-                    // Paused or deleted meanwhile, so nothing refers to the finished file any more.
-                    if (finished != null && !activeDownloads.containsKey(downloadId)) {
-                        DownloadsPlatformDownloader.removeFile(finished.localFileUri)
-                    }
-                    return@dispatch_async
-                }
-                if (finished == null) {
-                    removePathIfExists(finishedTransferPath(downloadId))
-                    finishWithFailure(
-                        downloadId,
-                        runBlocking { getString(Res.string.downloads_error_finalize_file_failed) },
-                    )
-                } else {
-                    activeDownloads.remove(downloadId)
-                    BackgroundTransferRegistry.remove(downloadId)
-                    active.callbacks?.onSuccess?.invoke(finished.localFileUri, finished.size)
-                }
-            }
-        }
-    }
-
-    /** Looks up the session's task for [downloadId] and reports it on the main queue. */
-    private fun findTask(downloadId: String, onResult: (NSURLSessionDownloadTask?) -> Unit) {
-        ensureSessionCreated().getAllTasksWithCompletionHandler { tasks ->
-            val task = tasks.orEmpty()
-                .filterIsInstance<NSURLSessionDownloadTask>()
-                .firstOrNull { it.taskDescription == downloadId }
-            dispatch_async(dispatch_get_main_queue()) { onResult(task) }
-        }
-    }
-
     fun cancelDownload(downloadId: String) {
         val active = activeDownloads.remove(downloadId)
-        val task = tasksByDownloadId.remove(downloadId)
-        if (active == null) {
-            task?.cancel()
+        active?.deliberatelyCancelled = true
+        val task = tasksByDownloadId.remove(downloadId) ?: return
+        val fileName = active?.request?.destinationFileName
+        if (fileName == null) {
+            task.cancel()
             return
         }
-        active.deliberatelyCancelled = true
-        BackgroundTransferRegistry.remove(downloadId)
-        removePathIfExists(finishedTransferPath(downloadId))
-        if (task == null && !active.adopted) return
 
-        val pending = PendingPause(active.request.destinationFileName)
+        val pending = PendingPause(fileName)
         pendingPauses[downloadId] = pending
-        if (task != null) {
-            pauseTask(downloadId, task, pending, active.allowsCellular)
-        } else {
-            findTask(downloadId) { found ->
-                if (found != null) {
-                    pauseTask(downloadId, found, pending, active.allowsCellular)
-                } else {
-                    finishPause(downloadId, pending)
-                }
-            }
-        }
-    }
-
-    private fun pauseTask(
-        downloadId: String,
-        task: NSURLSessionDownloadTask,
-        pending: PendingPause,
-        allowsCellular: Boolean,
-    ) {
         task.cancelByProducingResumeData { resumeData ->
             dispatch_async(dispatch_get_main_queue()) {
+                if (pendingPauses[downloadId] === pending) pendingPauses.remove(downloadId)
                 if (resumeData != null && !pending.discard) {
-                    writeResumeData(pending.fileName, resumeData, allowsCellular)
+                    writeResumeData(fileName, resumeData, active?.allowsCellular ?: mobileDataAllowed())
                 }
-                finishPause(downloadId, pending)
+                pending.deferredStart?.invoke()
             }
         }
-    }
-
-    private fun finishPause(downloadId: String, pending: PendingPause) {
-        if (pendingPauses[downloadId] === pending) pendingPauses.remove(downloadId)
-        pending.deferredStart?.invoke()
     }
 
     fun isTracking(downloadId: String): Boolean =
@@ -666,49 +526,13 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
             .filter { it.fileName == fileName }
             .forEach { it.discard = true }
         removeResumeData(fileName)
-        // A transfer from an earlier process that nothing has reconnected to yet.
-        BackgroundTransferRegistry.idsForFile(fileName)
-            .filterNot(activeDownloads::containsKey)
-            .forEach { downloadId ->
-                BackgroundTransferRegistry.remove(downloadId)
-                removePathIfExists(finishedTransferPath(downloadId))
-                findTask(downloadId) { task ->
-                    if (!activeDownloads.containsKey(downloadId)) task?.cancel()
-                }
-            }
     }
 
     private fun activeFor(task: NSURLSessionTask): Pair<String, ActiveDownload>? {
         val downloadId = task.taskDescription ?: return null
         val active = activeDownloads[downloadId] ?: return null
-        val knownIdentifier = active.taskIdentifier
-        if (knownIdentifier == null) {
-            active.taskIdentifier = task.taskIdentifier
-        } else if (knownIdentifier != task.taskIdentifier) {
-            return null
-        }
+        if (active.taskIdentifier != task.taskIdentifier) return null
         return downloadId to active
-    }
-
-    /** Keeps what a transfer fetched while no download was there to receive it. */
-    private fun keepUnclaimedFile(downloadId: String, downloadTask: NSURLSessionDownloadTask, path: String): Boolean {
-        val transfer = BackgroundTransferRegistry[downloadId] ?: return false
-        val statusCode = (downloadTask.response as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 200
-        val keptPath = finishedTransferPath(downloadId)
-        removePathIfExists(keptPath)
-        if (statusCode !in 200..299 || !moveOrCopy(path, keptPath)) {
-            BackgroundTransferRegistry.remove(downloadId)
-            return false
-        }
-        BackgroundTransferRegistry.put(
-            downloadId,
-            transfer.copy(
-                isFinished = true,
-                resumeOffset = if (statusCode == 206) resumeOffset(downloadTask) else 0L,
-            ),
-        )
-        InAppLogger.info("Downloads/iOS", "Background download $downloadId finished; kept until the app opens")
-        return true
     }
 
     override fun URLSession(
@@ -748,23 +572,21 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
     ) {
         val downloadId = downloadTask.taskDescription ?: return
         val active = activeFor(downloadTask)?.second
-        if (active == null) {
-            val path = didFinishDownloadingToURL.path.orEmpty()
-            if (!isTracking(downloadId) && keepUnclaimedFile(downloadId, downloadTask, path)) return
-            runCatching { NSFileManager.defaultManager.removeItemAtPath(path, null) }
+        val request = active?.request
+        if (request == null) {
+            runCatching { NSFileManager.defaultManager.removeItemAtPath(didFinishDownloadingToURL.path.orEmpty(), null) }
             return
         }
-        val request = active.request
-        active.isFinishing = true
 
         val statusCode = (downloadTask.response as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 200
         val base = resolveDownloadsBaseDirectory()
         val scopedStarted = base.scopedUrl?.startAccessingSecurityScopedResource() ?: false
         try {
             val tempPath = "${base.path}/${request.destinationFileName}.part"
+            val destinationPath = "${base.path}/${request.destinationFileName}"
             val requestedRange = resumeOffset(downloadTask)
 
-            if (statusCode == 416 && !active.retriedWithoutRange) {
+            if (statusCode == 416 && !( active?.retriedWithoutRange ?: false)) {
                 removePathIfExists(tempPath)
                 activeDownloads.remove(downloadId)
                 tasksByDownloadId.remove(downloadId)
@@ -772,7 +594,7 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
                     downloadId = downloadId,
                     request = request,
                     rangeStart = 0L,
-                    callbacks = active.callbacks,
+                    callbacks = active?.callbacks,
                 ).also {
                     activeDownloads[downloadId]?.retriedWithoutRange = true
                 }
@@ -788,12 +610,15 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
             }
 
             val isPartialResume = statusCode == 206 && requestedRange > 0L
-            val finished = moveIntoPlace(
-                fileName = request.destinationFileName,
-                sourcePath = didFinishDownloadingToURL.path.orEmpty(),
+            if (!isPartialResume) {
+                removePathIfExists(tempPath)
+            }
+            val appended = appendFile(
+                fromPath = didFinishDownloadingToURL.path.orEmpty(),
+                toPath = tempPath,
                 append = isPartialResume,
             )
-            if (finished == null) {
+            if (!appended) {
                 finishWithFailure(
                     downloadId,
                     runBlocking { getString(Res.string.downloads_error_finalize_file_failed) },
@@ -801,11 +626,22 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
                 return
             }
 
+            removePathIfExists(destinationPath)
+            val moved = moveOrCopy(tempPath, destinationPath)
+            if (!moved) {
+                finishWithFailure(
+                    downloadId,
+                    runBlocking { getString(Res.string.downloads_error_finalize_file_failed) },
+                )
+                return
+            }
+
+            val localFileUri = NSURL.fileURLWithPath(destinationPath).absoluteString ?: "file://$destinationPath"
+            val finalSize = fileSizeOrNull(destinationPath)
             val callbacks = activeDownloads.remove(downloadId)?.callbacks
             tasksByDownloadId.remove(downloadId)
-            BackgroundTransferRegistry.remove(downloadId)
             if (callbacks != null) {
-                callbacks.onSuccess(finished.localFileUri, finished.size)
+                callbacks.onSuccess(localFileUri, finalSize)
             }
         } finally {
             if (scopedStarted) base.scopedUrl?.stopAccessingSecurityScopedResource()
@@ -817,12 +653,7 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
         task: NSURLSessionTask,
         didCompleteWithError: NSError?,
     ) {
-        val tracked = activeFor(task)
-        if (tracked == null) {
-            if (didCompleteWithError != null) keepUnclaimedProgress(task, didCompleteWithError)
-            return
-        }
-        val (downloadId, active) = tracked
+        val (downloadId, active) = activeFor(task) ?: return
         tasksByDownloadId.remove(downloadId)
         if (didCompleteWithError == null) return
         if (active.deliberatelyCancelled) {
@@ -831,49 +662,24 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
         }
         val isCancelled = didCompleteWithError.domain == NSURLErrorDomain &&
             didCompleteWithError.code == NSURLErrorCancelled
-        val resumeData = didCompleteWithError.resumeData()
-        // Without new resume data the stored data could not be used, so start over. With it, a
-        // retry continues from here instead of losing what was already downloaded.
-        if (active.resumedFromData && !isCancelled && resumeData == null) {
+        if (active.resumedFromData && !isCancelled) {
             activeDownloads.remove(downloadId)
             startOrResume(downloadId, active.request, rangeStart = 0L, callbacks = active.callbacks)
             return
         }
-        if (resumeData != null) {
-            writeResumeData(active.request.destinationFileName, resumeData, active.allowsCellular)
-        }
-        if (active.adopted && isCancelled) {
-            // iOS cancels background transfers when the user closes the app from the app switcher.
-            activeDownloads.remove(downloadId)
-            BackgroundTransferRegistry.remove(downloadId)
-            active.callbacks?.onPaused?.invoke()
-            return
+        (didCompleteWithError.userInfo[NSURLSessionDownloadTaskResumeData] as? NSData)?.let { data ->
+            writeResumeData(active.request.destinationFileName, data, active.allowsCellular)
         }
         finishWithFailure(downloadId, didCompleteWithError.localizedDescription)
     }
 
-    /** Saves the progress of a transfer that stopped while no download was there to receive it. */
-    private fun keepUnclaimedProgress(task: NSURLSessionTask, error: NSError) {
-        val downloadId = task.taskDescription ?: return
-        if (isTracking(downloadId)) return
-        val transfer = BackgroundTransferRegistry[downloadId]?.takeUnless { it.isFinished } ?: return
-        error.resumeData()?.let { writeResumeData(transfer.fileName, it, transfer.allowsCellular) }
-        BackgroundTransferRegistry.remove(downloadId)
-    }
-
-    private fun NSError.resumeData(): NSData? = userInfo[NSURLSessionDownloadTaskResumeData] as? NSData
-
     override fun URLSessionDidFinishEventsForBackgroundURLSession(session: NSURLSession) {
         val identifier = session.configuration.identifier ?: return
-        // UIKit wants this on the main thread, and after the results posted there have been saved.
-        dispatch_async(dispatch_get_main_queue()) {
-            backgroundSessionCompletionHandlers.remove(identifier)?.invoke()
-        }
+        backgroundSessionCompletionHandlers.remove(identifier)?.invoke()
     }
 
     private fun finishWithFailure(downloadId: String, message: String) {
         val callbacks = activeDownloads.remove(downloadId)?.callbacks
-        BackgroundTransferRegistry.remove(downloadId)
         if (callbacks != null) {
             callbacks.onFailure(message)
         }
@@ -923,28 +729,6 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
         return nativeRequest
     }
 }
-
-private class FinishedDownload(val localFileUri: String, val size: Long?)
-
-/** Turns a downloaded file into the download's final file; null when it could not be written. */
-@OptIn(ExperimentalForeignApi::class)
-private fun moveIntoPlace(fileName: String, sourcePath: String, append: Boolean): FinishedDownload? =
-    resolveDownloadsBaseDirectory().withAccess { downloadsDirectory ->
-        val destinationPath = "$downloadsDirectory/$fileName"
-        val tempPath = "$destinationPath.part"
-        if (!append) removePathIfExists(tempPath)
-        if (!appendFile(fromPath = sourcePath, toPath = tempPath, append = append)) return@withAccess null
-        removePathIfExists(destinationPath)
-        if (!moveOrCopy(tempPath, destinationPath)) return@withAccess null
-        FinishedDownload(
-            localFileUri = NSURL.fileURLWithPath(destinationPath).absoluteString ?: "file://$destinationPath",
-            size = fileSizeOrNull(destinationPath),
-        )
-    }
-
-/** Where a finished background transfer waits in the app's own folder until it is claimed. */
-private fun finishedTransferPath(downloadId: String): String =
-    "${downloadsDirectoryPath()}/.$downloadId.finished"
 
 @OptIn(ExperimentalForeignApi::class)
 private fun appendFile(fromPath: String, toPath: String, append: Boolean): Boolean {

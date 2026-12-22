@@ -156,7 +156,6 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
         runtime.isLoadingAddonSubtitles = isLoadingAddonSubtitles
         runtime.horizontalSafePadding = horizontalSafePadding
         runtime.metrics = metrics
-        runtime.isPartyPanelDocked = dockPartyPanel
         runtime.sliderEdgePadding = horizontalSafePadding + metrics.horizontalPadding
         runtime.overlayBottomPadding = if (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.LEGACY) {
             sliderOverlayBottomPadding(metrics)

@@ -2462,9 +2462,9 @@
     <string name="player_external_downloading_subtitles">Загрузка субтитров…</string>
     <plurals name="entity_browse_title_count">
         <item quantity="one">Позиций: %1$d</item>
-        <item quantity="few">%1$d позиции</item>
-        <item quantity="many">%1$d позиций</item>
-        <item quantity="other">%1$d позиции</item>
+        <item quantity="few">%d позиции</item>
+        <item quantity="many">%d позиций</item>
+        <item quantity="other">%d позиции</item>
     </plurals>
     <string name="settings_playback_auto_skip_segments">Автопропуск фрагментов</string>
     <string name="settings_playback_auto_skip_none">Нет</string>

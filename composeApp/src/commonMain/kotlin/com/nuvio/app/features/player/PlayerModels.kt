@@ -307,8 +307,6 @@ internal data class PlaybackKey(
     val seasonNumber: Int?,
     val episodeNumber: Int?,
     val playbackEngine: AndroidPlaybackEngine? = null,
-    /** Goes up when the same source is opened anew, as for another quality of it. */
-    val reloadCount: Int = 0,
 )
 
 data class PlayerPlaybackSnapshot(

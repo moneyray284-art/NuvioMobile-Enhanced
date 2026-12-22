@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
 import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.debrid.DirectDebridPlayableResult
@@ -287,6 +288,8 @@ internal fun PlayerScreenRuntime.switchToP2pSourceStream(stream: StreamItem) {
         pendingP2pSwitch = PendingPlayerP2pSwitch(stream = stream, episode = null, isAutoPlay = false)
         return
     }
+    val leavingPlaceholder = isShortPlaceholderDuration(playbackSnapshot.durationMs)
+    val currentPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
     flushWatchProgress()
     stopActiveP2pStream()
     // A newer engine session has already replaced it; otherwise the source it played is left.
@@ -318,13 +321,16 @@ internal fun PlayerScreenRuntime.switchToP2pSourceStream(stream: StreamItem) {
     activeSubtitleExtras = SubtitleRequestExtras.from(stream.behaviorHints)
     currentStreamFilename = stream.behaviorHints.filename
     currentStreamInfoHash = stream.infoHash
-    continueFromReachedPosition()
+    if (!leavingPlaceholder) {
+        activeInitialPositionMs = currentPositionMs
+        activeInitialProgressFraction = null
+    }
     showSourcesPanel = false
     controlsVisible = true
     InAppLogger.info(
         "Player/P2P",
         "switch source hash=$infoHash fileIdx=${stream.p2pFileIdx ?: -1} filename=${stream.behaviorHints.filename.orEmpty()} " +
-            "trackers=${stream.p2pTrackers.size} resumeMs=$activeInitialPositionMs addon=${stream.addonName} stream=${stream.streamLabel}",
+            "trackers=${stream.p2pTrackers.size} resumeMs=$currentPositionMs addon=${stream.addonName} stream=${stream.streamLabel}",
     )
 }
 
@@ -493,6 +499,8 @@ internal fun PlayerScreenRuntime.switchToSource(
         )
         return
     }
+    val leavingPlaceholder = isShortPlaceholderDuration(playbackSnapshot.durationMs)
+    val currentPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
     flushWatchProgress()
     stopActiveP2pStream()
     // A newer engine session has already replaced it; otherwise the source it played is left.
@@ -519,7 +527,10 @@ internal fun PlayerScreenRuntime.switchToSource(
     activeSubtitleExtras = SubtitleRequestExtras.from(stream.behaviorHints, url)
     currentStreamFilename = stream.behaviorHints.filename
     currentStreamInfoHash = stream.infoHash
-    continueFromReachedPosition()
+    if (!leavingPlaceholder) {
+        activeInitialPositionMs = currentPositionMs
+        activeInitialProgressFraction = null
+    }
     showSourcesPanel = false
     controlsVisible = true
     InAppLogger.info(
@@ -927,22 +938,7 @@ internal fun PlayerScreenRuntime.saveDirectStreamForReuse(
 internal fun PlayerScreenRuntime.selectPlayerQuality(qualityId: String?) {
     selectedPlayerQualityId = qualityId.takeUnless { it == PlayerQualityAutoId }
     val selectedVariant = playerQualityState.selectedVariantFor(selectedPlayerQualityId)
-    val playbackUrl = playerQualityState.playbackUrlFor(selectedPlayerQualityId) ?: activeSourceUrl
-    showQualityPanel = false
-    showSpeedPanel = false
-    controlsVisible = true
-    // Auto and the quality it stands for are the same stream.
-    if (playbackUrl == activePlaybackSourceUrl && errorMessage == null) return
-    flushWatchProgress()
-    if (playbackSnapshot.isEnded) {
-        activeInitialPositionMs = 0L
-        activeInitialProgressFraction = null
-    } else {
-        continueFromReachedPosition()
-    }
-    rememberCurrentTrackPreferenceForEngineSwitch(playerController?.playbackEngine)
-    activePlaybackSourceUrl = playbackUrl
-    playbackReloadCount += 1
+    activePlaybackSourceUrl = playerQualityState.playbackUrlFor(selectedPlayerQualityId) ?: activeSourceUrl
     playbackSnapshot = playbackSnapshot.copy(
         isLoading = true,
         videoWidth = 0,
@@ -952,13 +948,15 @@ internal fun PlayerScreenRuntime.selectPlayerQuality(qualityId: String?) {
     initialLoadCompleted = false
     errorMessage = null
     shouldPlay = true
+    showQualityPanel = false
+    showSpeedPanel = false
+    controlsVisible = true
     InAppLogger.info(
         "Player/Quality",
         "selected requested=${if (selectedPlayerQualityId == null) "auto" else selectedPlayerQualityId} " +
             "label=${selectedVariant?.qualityName ?: "source"} variants=${playerQualityState.variants.size} " +
             "declared=${selectedVariant?.width ?: 0}x${selectedVariant?.height ?: 0} " +
             "bandwidth=${selectedVariant?.bandwidth ?: 0L} codecs=${selectedVariant?.codecs.orEmpty()} " +
-            "resumeMs=$activeInitialPositionMs " +
             "playbackUrl=${InAppLogger.redactUrl(activePlaybackSourceUrl)}",
     )
 }

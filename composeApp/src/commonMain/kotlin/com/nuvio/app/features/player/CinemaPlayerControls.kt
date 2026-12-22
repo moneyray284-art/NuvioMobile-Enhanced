@@ -64,7 +64,6 @@ import androidx.compose.runtime.getValue
 import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
 import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import com.nuvio.app.core.ui.glass.isLiquidGlassSupported
-import com.nuvio.app.core.ui.glass.shadeBehindGlass
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -72,7 +71,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -81,6 +79,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -170,7 +169,7 @@ internal fun CinemaBufferingIndicator() {
                     rim = false,
                     isControl = false,
                 )
-                .glassOutline(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(
@@ -465,7 +464,7 @@ internal fun CinemaPlayerControls(
     val safeHorizontal = horizontalSafePadding + metrics.horizontalPadding
     var moreMenuOpen by remember { mutableStateOf(false) }
     var barTouched by remember { mutableStateOf(false) }
-    val scrubFade = animateFloatAsState(
+    val scrubFadeAlpha by animateFloatAsState(
         targetValue = if (barTouched && seekPreview != null) 0f else 1f,
         animationSpec = tween(150),
         label = "cinemaScrubFadeAlpha",
@@ -520,14 +519,14 @@ internal fun CinemaPlayerControls(
                     .fillMaxWidth()
                     .height(156.dp)
                     .align(Alignment.TopCenter)
-                    .shadeBehindGlass(topAlpha = 0.52f, bottomAlpha = 0f),
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.52f), Color.Transparent))),
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
                     .align(Alignment.BottomCenter)
-                    .shadeBehindGlass(topAlpha = 0f, bottomAlpha = 0.72f),
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))),
             )
 
             val anchorOverTitleBlock = maxWidth < 560.dp || maxWidth < maxHeight
@@ -540,7 +539,7 @@ internal fun CinemaPlayerControls(
                     .padding(bottom = 8.dp)
                     .then(if (anchorOverTitleBlock) Modifier.cinemaPlayerEndTimeAnchor() else Modifier),
             ) {
-                PlayerScrubFade(scrubFade) { CinemaTitleAndMetadata(
+                CinemaTitleAndMetadata(
                     title = title,
                     titleLogo = titleLogo,
                     showTitleLogo = showTitleLogo,
@@ -558,8 +557,8 @@ internal fun CinemaPlayerControls(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .playerScrubFade(scrubFade),
-                ) }
+                        .graphicsLayer { alpha = scrubFadeAlpha },
+                )
 
                 Row(
                     modifier = Modifier
@@ -972,18 +971,11 @@ private fun CinemaPlaybackButton(
             tint = contentColor,
             modifier = Modifier.size(18.dp),
         )
-        // Both labels are laid out, so the button keeps its width and its neighbours don't move.
-        Box(contentAlignment = Alignment.Center) {
-            listOf(true, false).forEach { pauseLabel ->
-                Text(
-                    text = stringResource(if (pauseLabel) Res.string.mini_player_pause else Res.string.mini_player_play),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = contentColor,
-                    maxLines = 1,
-                    modifier = if (pauseLabel == isPlaying) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
-                )
-            }
-        }
+        Text(
+            text = stringResource(if (isPlaying) Res.string.mini_player_pause else Res.string.mini_player_play),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = contentColor,
+        )
     }
 }
 

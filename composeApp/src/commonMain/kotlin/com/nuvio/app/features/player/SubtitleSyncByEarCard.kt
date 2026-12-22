@@ -93,7 +93,7 @@ fun SubtitleSyncByEarCard(
                     refractionHeight = 10.dp,
                     refractionAmount = 14.dp,
                 )
-                .glassOutline(
+                .border(
                     width = 1.dp,
                     color = Color.White.copy(alpha = 0.1f),
                     shape = RoundedCornerShape(20.dp),

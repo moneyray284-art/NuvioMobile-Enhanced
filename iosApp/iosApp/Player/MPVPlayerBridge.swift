@@ -328,43 +328,6 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
         }
     }
 
-    func setNativeGlassShade(
-        id: Int32,
-        x: Double,
-        y: Double,
-        width: Double,
-        height: Double,
-        topAlpha: Double,
-        bottomAlpha: Double,
-        alpha: Double
-    ) {
-        let frame = CGRect(x: x, y: y, width: width, height: height)
-        let update: () -> Void = { [weak self] in
-            self?.hostVC?.setGlassShade(
-                id: id,
-                frame: frame,
-                topAlpha: CGFloat(topAlpha),
-                bottomAlpha: CGFloat(bottomAlpha),
-                alpha: CGFloat(alpha)
-            )
-        }
-        if Thread.isMainThread {
-            update()
-        } else {
-            DispatchQueue.main.async(execute: update)
-        }
-    }
-
-    func removeNativeGlassShade(id: Int32) {
-        if Thread.isMainThread {
-            hostVC?.removeGlassShade(id: id)
-        } else {
-            DispatchQueue.main.async { [weak self] in
-                self?.hostVC?.removeGlassShade(id: id)
-            }
-        }
-    }
-
     func clearNativeGlassRegions() {
         if Thread.isMainThread {
             hostVC?.clearGlassRegions()
@@ -502,10 +465,6 @@ final class MPVPlayerViewController: UIViewController {
             if lostHeadphones {
                 if self.isPlayerPlaying { self.pausePlayback() }
             }
-            self.audioHardwareChanged()
-        }
-        controller.onInterruptionEnded = { [weak self] in
-            guard let self, self.mpv != nil else { return }
             self.audioHardwareChanged()
         }
         return controller
@@ -1199,9 +1158,6 @@ final class MPVPlayerViewController: UIViewController {
 
     private static let backgroundGraceInterval: TimeInterval = 10
     private var backgroundGraceWorkItem: DispatchWorkItem?
-    /// False once playback was paused on purpose, so coming back to the app leaves it paused.
-    /// The pause at the end of the background grace period doesn't count.
-    private var resumesOnForeground = true
 
     func beginBackgroundGracePeriod() {
         cancelBackgroundGracePeriod()
@@ -1214,7 +1170,7 @@ final class MPVPlayerViewController: UIViewController {
                   UIApplication.shared.applicationState == .background,
                   self.pictureInPictureController?.keepsPlaybackAlive != true else { return }
             InAppLogBridge.shared.info(tag: "MPV/iOS", message: "Background grace period ended; pausing playback")
-            self.pauseUntilForeground()
+            self.pausePlayback()
         }
         backgroundGraceWorkItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.backgroundGraceInterval, execute: item)
@@ -1223,13 +1179,6 @@ final class MPVPlayerViewController: UIViewController {
     private func cancelBackgroundGracePeriod() {
         backgroundGraceWorkItem?.cancel()
         backgroundGraceWorkItem = nil
-    }
-
-    /// Pauses because the app can't keep playing in the background; coming back resumes playback.
-    func pauseUntilForeground() {
-        let resumes = resumesOnForeground
-        pausePlayback()
-        resumesOnForeground = resumes
     }
 
     func pauseBackgroundPlayback() {
@@ -1248,7 +1197,7 @@ final class MPVPlayerViewController: UIViewController {
         let wasInPictureInPicture = pictureInPictureController?.enteredForeground() == true
         if wasInPictureInPicture { return }
         restoreBackgroundVideo()
-        if resumesOnForeground { playPlayback() }
+        playPlayback()
     }
 
     @objc private func didBecomeActive() {
@@ -1467,7 +1416,6 @@ final class MPVPlayerViewController: UIViewController {
             publishNowPlayingForPlaybackSession()
         }
         setFlag("pause", false)
-        resumesOnForeground = true
         isPlayerPlaying = true
         playbackStateGeneration &+= 1
         let coreGeneration = mpvGeneration
@@ -1480,7 +1428,6 @@ final class MPVPlayerViewController: UIViewController {
     func pausePlayback() {
         guard mpv != nil else { return }
         setFlag("pause", true)
-        resumesOnForeground = false
         isPlayerPlaying = false
         playbackStateGeneration &+= 1
         if !isEmbeddedPreviewMode {
@@ -2602,8 +2549,7 @@ final class MPVPlayerViewController: UIViewController {
         guard mpv != nil else { return nil }
         let duration = getDouble("duration")
         let position = getDouble("time-pos")
-        // A timestamp in the video, not an amount ahead of the position.
-        let cachedUntil = getDouble("demuxer-cache-time")
+        let cached = getDouble("demuxer-cache-time")
         let speed = getDouble("speed")
         let paused = getFlag("pause")
         let eofReached = getFlag("eof-reached")
@@ -2623,7 +2569,7 @@ final class MPVPlayerViewController: UIViewController {
             isEnded: eofReached,
             durationMs: Int64(duration * 1000),
             positionMs: Int64(max(position, 0) * 1000),
-            bufferedMs: Int64(max(position, cachedUntil, 0) * 1000),
+            bufferedMs: Int64(max(position + cached, 0) * 1000),
             speed: Float(speed > 0 ? speed : 1.0),
             networkSpeedBytesPerSecond: cacheSpeed,
             streamPath: streamPath,
@@ -2705,14 +2651,12 @@ final class MPVPlayerViewController: UIViewController {
 
         let coreGeneration = mpvGeneration
         mpvQueue.async { [weak self] in
-            guard let self else { return }
-            defer {
-                self.stateRefreshLock.lock()
-                self.isTrackRefreshInFlight = false
-                self.stateRefreshLock.unlock()
-            }
-            guard self.mpvGeneration == coreGeneration else { return }
+            guard let self, self.mpvGeneration == coreGeneration else { return }
             let tracks = self.readTracks()
+
+            self.stateRefreshLock.lock()
+            self.isTrackRefreshInFlight = false
+            self.stateRefreshLock.unlock()
 
             guard let tracks else { return }
             DispatchQueue.main.async {
@@ -3547,14 +3491,6 @@ final class PlayerHostViewController: UIViewController {
 
     func removeGlassRegion(id: Int32) {
         glassOverlay.removeRegion(id: id)
-    }
-
-    func setGlassShade(id: Int32, frame: CGRect, topAlpha: CGFloat, bottomAlpha: CGFloat, alpha: CGFloat) {
-        glassOverlay.setShade(id: id, frame: frame, topAlpha: topAlpha, bottomAlpha: bottomAlpha, alpha: alpha)
-    }
-
-    func removeGlassShade(id: Int32) {
-        glassOverlay.removeShade(id: id)
     }
 
     func clearGlassRegions() {

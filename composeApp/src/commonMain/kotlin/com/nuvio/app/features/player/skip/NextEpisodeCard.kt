@@ -80,7 +80,6 @@ import kotlin.math.roundToInt
 import com.nuvio.app.core.ui.isKineticTheme
 import com.nuvio.app.features.player.NEXT_EPISODE_AUTOPLAY_COUNTDOWN_SECONDS
 import com.nuvio.app.features.player.STILL_WATCHING_COUNTDOWN_SECONDS
-import com.nuvio.app.features.player.glassOutline
 import com.nuvio.app.features.player.sanitizeAutoPlaySourceName
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_player_episode_title_format
@@ -211,7 +210,7 @@ fun NextEpisodeCard(
                                 refractionHeight = 10.dp,
                                 refractionAmount = 14.dp,
                             )
-                            .glassOutline(1.dp, Color.White.copy(alpha = 0.16f), shape)
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
                     } else {
                         Modifier
                             .background(Color(0xFF19191C).copy(alpha = 0.88f))

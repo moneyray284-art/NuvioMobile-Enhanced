@@ -105,19 +105,6 @@ final class PlayerGlassOverlayView: UIView {
         }
     }
 
-    /// Darkens the video behind the controls. Kept below the glass, which would look dull under it.
-    private final class ShadeView: UIView {
-        override class var layerClass: AnyClass { CAGradientLayer.self }
-
-        func update(topAlpha: CGFloat, bottomAlpha: CGFloat) {
-            (layer as? CAGradientLayer)?.colors = [
-                UIColor.black.withAlphaComponent(topAlpha).cgColor,
-                UIColor.black.withAlphaComponent(bottomAlpha).cgColor,
-            ]
-        }
-    }
-
-    private var shades: [Int32: ShadeView] = [:]
     private var glassContainerView: UIVisualEffectView?
     private let panelContainerView: UIView = {
         let view = UIView()
@@ -238,7 +225,7 @@ final class PlayerGlassOverlayView: UIView {
                 UIView.animate(
                     withDuration: remainingDuration,
                     delay: 0,
-                    options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]
+                    options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseIn]
                 ) {
                     view.effect = nil
                 } completion: { [weak self, weak pending] _ in
@@ -254,32 +241,7 @@ final class PlayerGlassOverlayView: UIView {
         updateContainerVisibility()
     }
 
-    func setShade(id: Int32, frame: CGRect, topAlpha: CGFloat, bottomAlpha: CGFloat, alpha: CGFloat) {
-        let shade: ShadeView
-        if let existing = shades[id] {
-            shade = existing
-        } else {
-            shade = ShadeView()
-            shade.isUserInteractionEnabled = false
-            shades[id] = shade
-            insertSubview(shade, at: 0)
-        }
-        UIView.performWithoutAnimation {
-            shade.frame = frame
-            shade.alpha = alpha
-            shade.update(topAlpha: topAlpha, bottomAlpha: bottomAlpha)
-        }
-    }
-
-    func removeShade(id: Int32) {
-        shades.removeValue(forKey: id)?.removeFromSuperview()
-    }
-
     func clearRegions() {
-        for shade in shades.values {
-            shade.removeFromSuperview()
-        }
-        shades.removeAll()
         for pending in dematerializingEntries {
             pending.cancel()
         }
@@ -430,13 +392,11 @@ final class PlayerGlassOverlayView: UIView {
         if alphaDelta < -0.002 && next.alpha < 0.96 {
             if entry.visualState != .dematerialized {
                 entry.visualState = .dematerialized
-                // Compose fades most of the way out early on (FastOutSlowInEasing). A slow start or
-                // a longer fade here leaves empty glass on screen after the icons are gone.
-                let duration = max(0.08, 0.13 * Double(next.alpha))
+                let duration = max(0.08, min(0.18, 0.18 * Double(next.alpha)))
                 UIView.animate(
                     withDuration: duration,
                     delay: 0,
-                    options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]
+                    options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseIn]
                 ) { [weak view] in
                     view?.effect = nil
                 }

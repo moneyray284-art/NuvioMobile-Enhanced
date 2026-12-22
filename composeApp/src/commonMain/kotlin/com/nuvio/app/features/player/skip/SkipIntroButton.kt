@@ -70,7 +70,6 @@ import nuvio.composeapp.generated.resources.player_skip_to_post_credits
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
-import com.nuvio.app.features.player.glassOutline
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -198,7 +197,7 @@ fun SkipIntroButton(
                                 refractionHeight = 10.dp,
                                 refractionAmount = 14.dp,
                             )
-                            .glassOutline(1.dp, Color.White.copy(alpha = 0.16f), shape)
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
                     } else {
                         Modifier
                             .background(Color(0xFF19191C).copy(alpha = 0.88f))

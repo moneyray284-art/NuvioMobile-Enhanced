@@ -13,55 +13,31 @@ import com.nuvio.app.core.logging.InAppLogger
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-/**
- * A single tap normally waits to see whether a second one follows. While the controls are visible
- * ([controlsVisibleState]) it only hides them, so [onSurfaceTap] runs as soon as the finger lifts. A
- * second tap still counts as a double tap.
- */
 internal fun Modifier.playerSurfaceTapGestures(
     layoutSize: IntSize,
     playbackGesturesEnabled: Boolean,
     playerControlsLockedState: State<Boolean>,
-    controlsVisibleState: State<Boolean>,
     onSurfaceTap: State<(Offset) -> Unit>,
-    onSurfaceDoubleTap: State<(offset: Offset, firstTapHandled: Boolean) -> Unit>,
+    onSurfaceDoubleTap: State<(Offset) -> Unit>,
     activateHoldToSpeedState: State<() -> Unit>,
     deactivateHoldToSpeedState: State<() -> Unit>,
     revealLockedOverlayState: State<() -> Unit>,
 ): Modifier =
     pointerInput(layoutSize, playbackGesturesEnabled, playerControlsLockedState.value) {
         val controlsLocked = playerControlsLockedState.value
-        // Skip double-tap wait while locked so tapping reveals the unlock overlay immediately
-        // instead of stalling for the full doubleTapTimeoutMillis (~300ms).
-        val waitsForDoubleTap = playbackGesturesEnabled && !controlsLocked
-        var longPressed = false
-        // The first tap of this gesture already ran, so what it is reported as next is not a new tap.
-        var tapHandled = false
         detectTapGestures(
-            onPress = { offset ->
-                longPressed = false
-                val tapNow = waitsForDoubleTap && !tapHandled && controlsVisibleState.value
-                val released = tryAwaitRelease()
+            onPress = {
+                tryAwaitRelease()
                 deactivateHoldToSpeedState.value()
-                if (tapNow && released && !longPressed) {
-                    tapHandled = true
-                    onSurfaceTap.value(offset)
-                }
             },
-            onTap = { offset ->
-                if (tapHandled) tapHandled = false else onSurfaceTap.value(offset)
-            },
-            onDoubleTap = if (waitsForDoubleTap) {
-                { offset ->
-                    onSurfaceDoubleTap.value(offset, tapHandled)
-                    tapHandled = false
-                }
+            onTap = { offset -> onSurfaceTap.value(offset) },
+            // Skip double-tap wait while locked so tapping reveals the unlock overlay immediately
+            // instead of stalling for the full doubleTapTimeoutMillis (~300ms).
+            onDoubleTap = if (playbackGesturesEnabled && !controlsLocked) {
+                { offset -> onSurfaceDoubleTap.value(offset) }
             } else null,
             onLongPress = if (playbackGesturesEnabled) {
                 {
-                    longPressed = true
-                    // A tap followed by a hold is only reported as the hold.
-                    tapHandled = false
                     if (playerControlsLockedState.value) {
                         revealLockedOverlayState.value()
                     } else {

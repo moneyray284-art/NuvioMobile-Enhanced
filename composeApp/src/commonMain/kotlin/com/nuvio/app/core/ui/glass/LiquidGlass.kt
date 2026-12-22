@@ -99,24 +99,6 @@ interface NativeGlassSurfaceHost {
         alpha: Float,
     )
     fun removeRegion(id: Int)
-
-    /** Places a vertical black gradient below the glass. */
-    fun updateShade(
-        id: Int,
-        coordinates: LayoutCoordinates,
-        density: Density,
-        topAlpha: Float,
-        bottomAlpha: Float,
-        alpha: Float,
-    )
-    fun removeShade(id: Int)
-
-    /**
-     * How strongly an opaque full-screen Compose layer hides the native glass, which sits below
-     * Compose. Controls draw their own backing this strongly, so the two cross-fade.
-     */
-    val coverAlpha: Float
-    fun setCover(alpha: State<Float>?)
 }
 
 val LocalLiquidGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
@@ -326,7 +308,6 @@ internal fun Modifier.liquidGlassSurface(
     withShadow: Boolean = false,
     fallbackBrush: Brush? = null,
     backdropOpacity: Float = 1f,
-    strength: State<Float>? = null,
 ): Modifier =
     if (backdrop == null || !isLiquidGlassSupported()) {
         val staticGlass = clip(shape).composed { appGlassBackdrop(shape) }
@@ -336,15 +317,12 @@ internal fun Modifier.liquidGlassSurface(
             backdrop = backdrop,
             shape = { shape },
             effects = {
-                // Read here, not in composition: the backdrop node re-applies its effects when
-                // this changes, without recomposing or re-creating the surface.
-                val effectStrength = strength?.value?.coerceIn(0f, 1f) ?: 1f
                 if (withVibrancy) vibrancy()
-                if (blurRadius > 0.dp && effectStrength > 0f) blur(blurRadius.toPx() * effectStrength)
-                if (shape is CornerBasedShape && refractionHeight > 0.dp && refractionAmount > 0.dp && effectStrength > 0f) {
+                if (blurRadius > 0.dp) blur(blurRadius.toPx())
+                if (shape is CornerBasedShape && refractionHeight > 0.dp && refractionAmount > 0.dp) {
                     lens(
                         refractionHeight = refractionHeight.toPx().coerceAtMost(size.minDimension / 2f),
-                        refractionAmount = refractionAmount.toPx() * effectStrength,
+                        refractionAmount = refractionAmount.toPx(),
                     )
                 }
                 if (backdropOpacity < 1f) opacity(backdropOpacity.coerceIn(0f, 1f))
@@ -373,18 +351,6 @@ internal fun Modifier.liquidGlassBlur(
                 shape = { RectangleShape },
                 effects = { blur(radius.toPx()) },
             )
-    }
-
-/** Draws [backdrop] as it is, so what is behind this element is hidden without a visible patch. */
-internal fun Modifier.liquidGlassBackdropCopy(backdrop: Backdrop?): Modifier =
-    if (backdrop == null || !isLiquidGlassAvailable()) {
-        this
-    } else {
-        drawPlainBackdrop(
-            backdrop = backdrop,
-            shape = { RectangleShape },
-            effects = {},
-        )
     }
 
 @Composable
@@ -423,7 +389,6 @@ internal fun Modifier.ambientLiquidGlass(
             host = nativeHost,
             shape = shape,
             tint = tint,
-            fallback = fallback,
             alphaState = alphaState,
         )
     }
@@ -452,27 +417,8 @@ internal fun Modifier.ambientLiquidGlass(
         withShadow = withShadow,
         fallbackBrush = fallbackBrush,
         backdropOpacity = backdropOpacity,
-        strength = LocalLiquidGlassScrollMotion.current
-            ?.takeIf { it.backdrop === backdrop }
-            ?.strength,
     )
 }
-
-/**
- * Darkens the video behind the controls, from [topAlpha] down to [bottomAlpha]. Native glass sits
- * below Compose, so there the shade goes below the glass; drawn here it would dull the glass too.
- */
-@Composable
-internal fun Modifier.shadeBehindGlass(topAlpha: Float, bottomAlpha: Float): Modifier {
-    val nativeHost = LocalNativeGlassSurfaceHost.current
-    if (nativeHost == null || !isNativeLiquidGlassActive()) {
-        return background(shadeBrush(topAlpha, bottomAlpha))
-    }
-    return this then NativeShadeElement(nativeHost, topAlpha, bottomAlpha, LocalNativeGlassAlphaState.current)
-}
-
-private fun shadeBrush(topAlpha: Float, bottomAlpha: Float): Brush =
-    Brush.verticalGradient(listOf(Color.Black.copy(alpha = topAlpha), Color.Black.copy(alpha = bottomAlpha)))
 
 private class StaticBackdropGlassElement(
     val backdrop: NuvioBackdrop,
@@ -528,11 +474,10 @@ private class NativeGlassRegionElement(
     val host: NativeGlassSurfaceHost,
     val shape: Shape,
     val tint: Color,
-    val fallback: Color,
     val alphaState: State<Float>?,
 ) : ModifierNodeElement<NativeGlassRegionNode>() {
 
-    override fun create(): NativeGlassRegionNode = NativeGlassRegionNode(host, shape, tint, fallback, alphaState)
+    override fun create(): NativeGlassRegionNode = NativeGlassRegionNode(host, shape, tint, alphaState)
 
     override fun update(node: NativeGlassRegionNode) {
         val hostChanged = node.host !== host
@@ -542,7 +487,6 @@ private class NativeGlassRegionElement(
         }
         node.shape = shape
         node.tint = tint
-        node.fallback = fallback
         node.alphaState = alphaState
         node.pushIfPositioned()
         node.invalidateDraw()
@@ -560,7 +504,6 @@ private class NativeGlassRegionElement(
         return host === other.host &&
             shape == other.shape &&
             tint == other.tint &&
-            fallback == other.fallback &&
             alphaState === other.alphaState
     }
 
@@ -568,7 +511,6 @@ private class NativeGlassRegionElement(
         var result = host.hashCode()
         result = 31 * result + shape.hashCode()
         result = 31 * result + tint.hashCode()
-        result = 31 * result + fallback.hashCode()
         result = 31 * result + (alphaState?.hashCode() ?: 0)
         return result
     }
@@ -578,7 +520,6 @@ private class NativeGlassRegionNode(
     var host: NativeGlassSurfaceHost,
     var shape: Shape,
     var tint: Color,
-    var fallback: Color,
     var alphaState: State<Float>?,
 ) : DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
 
@@ -635,107 +576,11 @@ private class NativeGlassRegionNode(
                 alpha = alpha,
             )
         }
-        val coverAlpha = host.coverAlpha
-        if (coverAlpha > 0f) drawRect(fallback, alpha = coverAlpha)
         drawContent()
     }
 
     override fun onDetach() {
         releaseRegion()
-        coordinates = null
-    }
-}
-
-private class NativeShadeElement(
-    val host: NativeGlassSurfaceHost,
-    val topAlpha: Float,
-    val bottomAlpha: Float,
-    val alphaState: State<Float>?,
-) : ModifierNodeElement<NativeShadeNode>() {
-
-    override fun create(): NativeShadeNode = NativeShadeNode(host, topAlpha, bottomAlpha, alphaState)
-
-    override fun update(node: NativeShadeNode) {
-        if (node.host !== host) {
-            node.releaseShade()
-            node.host = host
-        }
-        node.topAlpha = topAlpha
-        node.bottomAlpha = bottomAlpha
-        node.alphaState = alphaState
-        node.invalidateDraw()
-    }
-
-    override fun InspectorInfo.inspectableProperties() {
-        name = "nativeShade"
-        properties["topAlpha"] = topAlpha
-        properties["bottomAlpha"] = bottomAlpha
-    }
-
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is NativeShadeElement) return false
-        return host === other.host &&
-            topAlpha == other.topAlpha &&
-            bottomAlpha == other.bottomAlpha &&
-            alphaState === other.alphaState
-    }
-
-    override fun hashCode(): Int {
-        var result = host.hashCode()
-        result = 31 * result + topAlpha.hashCode()
-        result = 31 * result + bottomAlpha.hashCode()
-        result = 31 * result + (alphaState?.hashCode() ?: 0)
-        return result
-    }
-}
-
-private class NativeShadeNode(
-    var host: NativeGlassSurfaceHost,
-    var topAlpha: Float,
-    var bottomAlpha: Float,
-    var alphaState: State<Float>?,
-) : DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
-
-    private var shadeId: Int = 0
-    private var coordinates: LayoutCoordinates? = null
-
-    private fun push() {
-        val target = coordinates ?: return
-        if (!isAttached || !target.isAttached) return
-        if (shadeId == 0) shadeId = host.nextRegionId()
-        host.updateShade(
-            id = shadeId,
-            coordinates = target,
-            density = requireDensity(),
-            topAlpha = topAlpha,
-            bottomAlpha = bottomAlpha,
-            alpha = (alphaState?.value ?: 1f).coerceIn(0f, 1f),
-        )
-    }
-
-    fun releaseShade() {
-        if (shadeId != 0) {
-            host.removeShade(shadeId)
-            shadeId = 0
-        }
-    }
-
-    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        this.coordinates = coordinates
-        push()
-    }
-
-    override fun ContentDrawScope.draw() {
-        // Reads alphaState, so this runs again on every frame of a fade.
-        push()
-        val coverAlpha = host.coverAlpha
-        if (coverAlpha > 0f) drawRect(shadeBrush(topAlpha, bottomAlpha), alpha = coverAlpha)
-        drawContent()
-    }
-
-    override fun onDetach() {
-        releaseShade()
         coordinates = null
     }
 }

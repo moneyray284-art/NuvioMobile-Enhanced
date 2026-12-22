@@ -126,7 +126,7 @@ fun NuvioModalBottomSheet(
             contentColor = contentColor,
             showDragHandle = showDragHandle,
             fullHeight = fullHeight,
-            content = sheetContent,
+            content = content,
         )
     } else {
         val tokens = MaterialTheme.nuvio
@@ -240,9 +240,7 @@ suspend fun dismissNuvioBottomSheet(
 ) {
     if (usesNativeNuvioBottomSheet) {
         dismissNativeNuvioBottomSheet()
-    }
-    // With glass on, iOS shows the Compose sheet too; a native sheet never makes this state visible.
-    if (sheetState.isVisible) {
+    } else if (sheetState.isVisible) {
         sheetState.hide()
     }
     onDismiss()

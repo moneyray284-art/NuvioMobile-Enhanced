@@ -22,7 +22,7 @@ private enum class SubtitleCarryOverOutcome {
  * the selection can be restored on the new engine even though track ids and ordering differ.
  */
 internal fun PlayerScreenRuntime.rememberCurrentTrackPreferenceForEngineSwitch(
-    targetEngine: AndroidPlaybackEngine?,
+    targetEngine: AndroidPlaybackEngine,
 ) {
     val audio = captureCurrentAudioSelectionForEngineSwitch()
     val subtitle = captureCurrentSubtitleSelectionForEngineSwitch()
