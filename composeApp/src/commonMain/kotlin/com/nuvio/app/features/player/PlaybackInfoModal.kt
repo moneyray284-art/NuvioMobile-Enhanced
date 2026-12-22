@@ -80,6 +80,7 @@ internal fun PlaybackInfoModal(
             onDismiss = onDismiss,
             floating = floating,
             cinemaDenseSurface = true,
+            titleArtwork = true,
             modifier = modifier,
         ) {
             Column(
@@ -180,6 +181,7 @@ internal fun PlaybackInfoModal(
                         shape = panelShape,
                         blurRadius = if (floating) 20.dp else 28.dp,
                         rim = true,
+                        artwork = LocalPlayerPanelArtwork.current,
                     )
                     .clickable(
                         indication = null,
