@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import com.nuvio.app.core.ui.glass.PanelArtwork
+import com.nuvio.app.core.ui.glass.panelArtwork
 import com.nuvio.app.core.ui.glass.LiquidGlassBackdropHost
 import com.nuvio.app.core.ui.glass.LocalLiquidGlassBackdrop
 import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
@@ -168,8 +170,8 @@ internal val FrostedPanelRimBrush = Brush.verticalGradient(
  * moving live `UIGlassEffect` regions drops frames over MoltenVK video. A panel that wants the native
  * glass puts it on a box that stays still, see [PlayerSidePanel]. On Android,
  * when a live [LocalLiquidGlassBackdrop] is ready, it renders real frosted blur without lens
- * refraction; otherwise (including iOS) it renders a smoked translucent vertical sheen with a
- * specular hairline rim.
+ * refraction. Where there is no live backdrop at all (including iOS) it shows [artwork], and without
+ * a picture a smoked translucent vertical sheen. Both get a specular hairline rim.
  */
 @Composable
 internal fun Modifier.playerFrostedPanelSurface(
@@ -177,6 +179,7 @@ internal fun Modifier.playerFrostedPanelSurface(
     blurRadius: Dp = 28.dp,
     tint: Color = Color(0xFF0E0F13).copy(alpha = 0.66f),
     rim: Boolean = true,
+    artwork: PanelArtwork? = null,
 ): Modifier {
     val backdrop = LocalLiquidGlassBackdrop.current
     val host = backdrop as? LiquidGlassBackdropHost
@@ -202,6 +205,8 @@ internal fun Modifier.playerFrostedPanelSurface(
             fallbackBrush = FrostedPanelSurfaceBrush,
             backdropOpacity = 1f,
         )
+    } else if (artwork != null && backdrop == null) {
+        clip(shape).panelArtwork(artwork)
     } else {
         clip(shape).background(FrostedPanelSurfaceBrush)
     }

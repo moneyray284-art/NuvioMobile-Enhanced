@@ -73,7 +73,8 @@ import com.nuvio.app.core.ui.glass.nativePanelGlass
 private val PanelGlassTint = Color(0xFF101116).copy(alpha = 0.72f)
 
 /**
- * [nativeGlass] asks for the phone's own glass behind the panel, see [LocalPlayerPanelGlassEnabled].
+ * [nativeGlass] asks for the phone's own glass behind the panel, see [LocalPlayerPanelGlassEnabled],
+ * and for the title's blurred picture while there is no glass, see [LocalPlayerPanelArtwork].
  * Leave it off for a panel that stays open for a long time, such as the watch party: live glass over
  * the video costs power for as long as it is shown.
  */
@@ -99,6 +100,8 @@ internal fun PlayerSidePanel(
 
     val glassHost = LocalNativeGlassSurfaceHost.current
         ?.takeIf { nativeGlass && LocalPlayerPanelGlassEnabled.current && it.isActive }
+
+    val artwork = LocalPlayerPanelArtwork.current.takeIf { nativeGlass }
 
     PlatformBackHandler(enabled = visible, onBack = onDismiss)
 
@@ -180,6 +183,7 @@ internal fun PlayerSidePanel(
                             reveal = reveal,
                             fallback = FrostedPanelSurfaceBrush,
                             fallbackRim = FrostedPanelRimBrush,
+                            fallbackArtwork = artwork,
                         ),
                 )
             }
@@ -207,6 +211,7 @@ internal fun PlayerSidePanel(
                                 shape = shape,
                                 blurRadius = if (floating) 20.dp else 28.dp,
                                 rim = true,
+                                artwork = artwork,
                             )
                         },
                     )

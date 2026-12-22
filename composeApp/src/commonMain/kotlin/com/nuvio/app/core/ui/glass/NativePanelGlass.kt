@@ -5,10 +5,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
@@ -28,7 +31,8 @@ import androidx.compose.ui.unit.dp
  *
  * The glass sits below Compose, so everything Compose has drawn under the panel (subtitles, the
  * dimmed background) is cut out, following [reveal]. Where the host has no glass to offer, for
- * example because the panel reaches past the video, [fallback] and [fallbackRim] are drawn instead.
+ * example because the panel reaches past the video, [fallbackArtwork], or [fallback] without a picture,
+ * and [fallbackRim] are drawn instead.
  */
 internal fun Modifier.nativePanelGlass(
     host: NativeGlassSurfaceHost,
@@ -38,7 +42,9 @@ internal fun Modifier.nativePanelGlass(
     reveal: State<Float>,
     fallback: Brush,
     fallbackRim: Brush,
-): Modifier = this then NativePanelGlassElement(host, shape, tint, visible, reveal, fallback, fallbackRim)
+    fallbackArtwork: PanelArtwork? = null,
+): Modifier = this then
+    NativePanelGlassElement(host, shape, tint, visible, reveal, fallback, fallbackRim, fallbackArtwork)
 
 private data class NativePanelGlassElement(
     val host: NativeGlassSurfaceHost,
@@ -48,10 +54,11 @@ private data class NativePanelGlassElement(
     val reveal: State<Float>,
     val fallback: Brush,
     val fallbackRim: Brush,
+    val fallbackArtwork: PanelArtwork?,
 ) : ModifierNodeElement<NativePanelGlassNode>() {
 
     override fun create(): NativePanelGlassNode =
-        NativePanelGlassNode(host, shape, tint, visible, reveal, fallback, fallbackRim)
+        NativePanelGlassNode(host, shape, tint, visible, reveal, fallback, fallbackRim, fallbackArtwork)
 
     override fun update(node: NativePanelGlassNode) {
         if (node.host !== host) {
@@ -64,6 +71,7 @@ private data class NativePanelGlassElement(
         node.reveal = reveal
         node.fallback = fallback
         node.fallbackRim = fallbackRim
+        node.fallbackArtwork = fallbackArtwork
         node.place()
         node.invalidateDraw()
     }
@@ -84,6 +92,7 @@ private class NativePanelGlassNode(
     var reveal: State<Float>,
     var fallback: Brush,
     var fallbackRim: Brush,
+    var fallbackArtwork: PanelArtwork?,
 ) : DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
 
     private var panelId: Int = 0
@@ -127,7 +136,12 @@ private class NativePanelGlassNode(
             if (hasGlass) {
                 drawOutline(outline, Color.Black, alpha = alpha, blendMode = BlendMode.DstOut)
             } else {
-                drawOutline(outline, fallback, alpha = alpha)
+                val artwork = fallbackArtwork
+                if (artwork != null) {
+                    clipPath(Path().apply { addOutline(outline) }) { drawPanelArtwork(artwork, alpha) }
+                } else {
+                    drawOutline(outline, fallback, alpha = alpha)
+                }
                 drawOutline(outline, fallbackRim, alpha = alpha, style = Stroke(0.85.dp.toPx()))
             }
         }

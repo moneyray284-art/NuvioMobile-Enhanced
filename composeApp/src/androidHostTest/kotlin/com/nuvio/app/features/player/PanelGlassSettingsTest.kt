@@ -30,15 +30,15 @@ class PanelGlassSettingsTest {
     }
 
     @Test
-    fun panelGlassIsOnAtFirstAndKeepsTheSavedChoiceWithoutTouchingTheControls() {
+    fun panelGlassIsOffAtFirstAndKeepsTheSavedChoiceWithoutTouchingTheControls() {
         PlayerSettingsRepository.ensureLoaded()
-        assertTrue(PlayerSettingsRepository.uiState.value.playerPanelGlassEnabled)
+        assertFalse(PlayerSettingsRepository.uiState.value.playerPanelGlassEnabled)
 
-        PlayerSettingsRepository.setPlayerPanelGlassEnabled(false)
+        PlayerSettingsRepository.setPlayerPanelGlassEnabled(true)
         PlayerSettingsRepository.onProfileChanged()
 
-        assertFalse(PlayerSettingsRepository.uiState.value.playerPanelGlassEnabled)
-        assertEquals(false, PlayerSettingsStorage.loadPlayerPanelGlassEnabled())
+        assertTrue(PlayerSettingsRepository.uiState.value.playerPanelGlassEnabled)
+        assertEquals(true, PlayerSettingsStorage.loadPlayerPanelGlassEnabled())
         assertTrue(PlayerSettingsRepository.uiState.value.playerControlGlassEnabled)
     }
 }

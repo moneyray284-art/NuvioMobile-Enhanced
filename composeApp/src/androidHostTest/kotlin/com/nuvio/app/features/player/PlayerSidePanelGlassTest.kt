@@ -18,7 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalView
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import com.nuvio.app.core.ui.glass.NativeGlassSurfaceHost
+import com.nuvio.app.core.ui.glass.PanelArtwork
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +51,7 @@ class PlayerSidePanelGlassTest {
     private val host = FakeGlassHost()
     private var open by mutableStateOf(false)
     private var glassEnabled by mutableStateOf(true)
+    private var artwork by mutableStateOf<PanelArtwork?>(null)
     private var hostSeenByContent: NativeGlassSurfaceHost? = host
     private val contentInstances = mutableListOf<Any>()
     private lateinit var view: View
@@ -60,6 +64,7 @@ class PlayerSidePanelGlassTest {
                 CompositionLocalProvider(
                     LocalNativeGlassSurfaceHost provides host,
                     LocalPlayerPanelGlassEnabled provides glassEnabled,
+                    LocalPlayerPanelArtwork provides artwork,
                 ) {
                     Box(Modifier.size(800.dp, 360.dp).background(Color.Red)) {
                         PlayerSidePanel(
@@ -177,6 +182,62 @@ class PlayerSidePanelGlassTest {
 
         assertTrue(host.placements.isEmpty())
         assertTrue(pixel(650, 180).let { it.alpha == 1f && it.red < 0.25f })
+    }
+
+    private fun greenPicture(colors: ColorMatrix = ColorMatrix()): PanelArtwork {
+        val bitmap = Bitmap.createBitmap(40, 22, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF00FF00.toInt()) }
+        return PanelArtwork(bitmap.asImageBitmap(), colors)
+    }
+
+    @Test
+    fun withoutGlassThePanelShowsTheDimmedPictureAndNothingUnderIt() {
+        glassEnabled = false
+        artwork = greenPicture(ColorMatrix().apply { setToScale(0.5f, 0.5f, 0.5f, 1f) })
+        setPlayer()
+        open = true
+        compose.waitForIdle()
+
+        for ((x, y) in listOf(520 to 30, 650 to 180, 795 to 330)) {
+            val panel = pixel(x, y)
+            assertEquals(1f, panel.alpha)
+            assertEquals(0f, panel.red, 0.01f)
+            assertEquals(0.5f, panel.green, 0.01f)
+        }
+        val corner = pixel(501, 1)
+        assertTrue(corner.red > corner.green, "rounded corner, was $corner")
+    }
+
+    @Test
+    fun besideTheVideoThePictureStandsInForTheGlass() {
+        host.onVideo = false
+        artwork = greenPicture()
+        setPlayer()
+        open = true
+        compose.waitForIdle()
+
+        assertEquals(Color.Green, pixel(650, 180))
+        val corner = pixel(501, 1)
+        assertTrue(corner.red > corner.green, "rounded corner, was $corner")
+    }
+
+    @Test
+    fun glassOnTheVideoIsNotCoveredByThePicture() {
+        artwork = greenPicture()
+        setPlayer()
+        open = true
+        compose.waitForIdle()
+
+        assertEquals(0f, pixel(650, 180).alpha)
+    }
+
+    @Test
+    fun otherPanelsKeepTheDarkLookEvenWithAPicture() {
+        artwork = greenPicture()
+        setPlayer(nativeGlass = false)
+        open = true
+        compose.waitForIdle()
+
+        assertTrue(pixel(650, 180).let { it.alpha == 1f && it.green < 0.25f })
     }
 
     private fun <T> List<T>.dedupe(): List<T> = filterIndexed { index, item -> index == 0 || this[index - 1] != item }

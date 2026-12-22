@@ -53,6 +53,7 @@ import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.background.LocalAppGlass
 import com.nuvio.app.core.ui.glass.LocalLiquidGlassBackdrop
 import com.nuvio.app.core.ui.glass.isLiquidGlassSupported
+import com.nuvio.app.core.ui.glass.rememberPanelArtwork
 
 @Composable
 internal fun PlayerScreenContent(args: PlayerScreenArgs) {
@@ -233,13 +234,21 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
         val panelGlassAffordable = rememberPanelGlassAffordable()
         val panelGlassEnabled = playerSettingsUiState.playerPanelGlassEnabled &&
             isNativePanelGlassSupported() && isLiquidGlassSupported() && panelGlassAffordable
+        val videoBackdrop = rememberVideoFrameBackdrop(
+            enabled = !runtime.isMiniPresentation && isLiquidGlassSupported() && !hdrVideo,
+        )
+        // Loaded before a panel opens, so that the panel does not change its look while it is open.
+        // Live channels only have a logo, which makes no background.
+        val panelArtwork = rememberPanelArtwork(
+            (runtime.background?.takeIf { it.isNotBlank() } ?: runtime.poster)
+                .takeIf { videoBackdrop == null && !runtime.isMiniPresentation && !runtime.isLiveTvPlayback },
+        )
         CompositionLocalProvider(
-            LocalLiquidGlassBackdrop provides rememberVideoFrameBackdrop(
-                enabled = !runtime.isMiniPresentation && isLiquidGlassSupported() && !hdrVideo,
-            ),
+            LocalLiquidGlassBackdrop provides videoBackdrop,
             LocalNativeGlassSurfaceHost provides nativePlayerGlassHost,
             LocalPlayerControlGlassEnabled provides playerSettingsUiState.playerControlGlassEnabled,
             LocalPlayerPanelGlassEnabled provides panelGlassEnabled,
+            LocalPlayerPanelArtwork provides panelArtwork,
             LocalPlayerAvoidDisplayCutout provides playerSettingsUiState.avoidDisplayCutout,
             LocalAppGlass provides null,
         ) {

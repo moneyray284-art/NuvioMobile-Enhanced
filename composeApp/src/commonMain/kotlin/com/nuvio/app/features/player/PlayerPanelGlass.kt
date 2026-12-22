@@ -2,9 +2,13 @@ package com.nuvio.app.features.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import com.nuvio.app.core.ui.glass.PanelArtwork
 
-/** Whether panels that can use the phone's own glass do so now. Off, they keep the frosted look. */
+/** Whether panels that can use the phone's own glass do so now. Off, they show [LocalPlayerPanelArtwork]. */
 internal val LocalPlayerPanelGlassEnabled = compositionLocalOf { false }
+
+/** The title's blurred picture for the back of the same panels. Without one they keep the dark look. */
+internal val LocalPlayerPanelArtwork = compositionLocalOf<PanelArtwork?> { null }
 
 /** True where the system has its own glass for panels: iOS 26 and later. */
 internal expect fun isNativePanelGlassSupported(): Boolean
