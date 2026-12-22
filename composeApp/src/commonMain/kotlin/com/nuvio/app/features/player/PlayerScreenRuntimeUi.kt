@@ -2013,6 +2013,8 @@ internal val PlayerScreenRuntime.movieRecommendationCandidates: List<MetaPreview
         return (playerMoreLikeThis ?: playerMeta?.moreLikeThis).orEmpty()
             .asSequence()
             .filterNot { it.id == parentMetaId }
+            // The suggestion rows key their items by type and id, and a repeated key crashes them.
+            .distinctBy { it.type to it.id }
             .filterNot { WatchingState.isPosterWatched(watchedKeys = watchedKeys, item = it) }
             .take(MOVIE_RECOMMENDATION_LIMIT)
             .toList()
