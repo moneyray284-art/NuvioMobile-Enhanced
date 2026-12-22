@@ -21,10 +21,11 @@ class BackendRateLimitTest {
     }
 
     @Test
-    fun `retry delay uses bounded fallback and adds jitter`() {
+    fun `retry delay is capped and adds jitter`() {
         assertEquals(1_250L, backendRetryDelayMillis(0, null, nowEpochMs = 0L, jitterMs = 250L))
         assertEquals(30_500L, backendRetryDelayMillis(10, null, nowEpochMs = 0L, jitterMs = 500L))
-        assertEquals(60_250L, backendRetryDelayMillis(0, "60", nowEpochMs = 0L, jitterMs = 250L))
+        assertEquals(20_250L, backendRetryDelayMillis(0, "20", nowEpochMs = 0L, jitterMs = 250L))
+        assertEquals(30_250L, backendRetryDelayMillis(0, "60", nowEpochMs = 0L, jitterMs = 250L))
     }
 
     @Test

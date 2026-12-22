@@ -6,7 +6,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
@@ -21,9 +20,11 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w390dp-h844dp")
@@ -34,6 +35,8 @@ class HomeHeroPagerTest {
     private val items = List(8) { index ->
         MetaPreview(id = "hero-$index", type = "movie", name = "Hero $index")
     }
+    private var restingTitleX = 0f
+    private var titleTravelPerPage = 0f
 
     @Test
     fun swipingAcrossEitherEndOnlyShowsTheFirstAndLastTitles() {
@@ -83,6 +86,10 @@ class HomeHeroPagerTest {
             }
         }
         compose.onNodeWithText("Hero 0").assertIsDisplayed()
+        restingTitleX = compose.onNodeWithText("Hero 0").fetchSemanticsNode().positionInRoot.x
+        // The neighbour rests exactly one page away.
+        titleTravelPerPage = compose.onNodeWithText("Hero 1").fetchSemanticsNode().positionInRoot.x - restingTitleX
+        assertTrue(titleTravelPerPage > 0f)
         compose.mainClock.autoAdvance = false
     }
 
@@ -98,7 +105,11 @@ class HomeHeroPagerTest {
             .reduce { matcher, next -> matcher or next }
         repeat(100) {
             compose.mainClock.advanceTimeByFrame()
-            compose.onAllNodes(intermediateTitle).assertCountEquals(0)
+            // The titles next to the current one stay composed, invisible from half a page away.
+            compose.onAllNodes(intermediateTitle).fetchSemanticsNodes().forEach { title ->
+                val distance = abs(title.positionInRoot.x - restingTitleX)
+                assertTrue(distance >= titleTravelPerPage / 2f, "${title.config} came into view")
+            }
         }
         compose.onNodeWithText("Hero $expectedIndex").assertIsDisplayed()
     }

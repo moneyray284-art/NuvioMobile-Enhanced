@@ -2,15 +2,41 @@ package com.nuvio.app
 
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.navigation.DetailRoute
 import com.nuvio.app.navigation.NuvioNavigator
+import kotlin.coroutines.CoroutineContext
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class OpenPreviewNavigationTest {
     private val ironMan = DetailRoute(type = "movie", id = "tt0371746", title = "Iron Man")
+
+    @BeforeTest
+    fun setMainDispatcher() {
+        // Opening a title also queues loading its details. Only the navigation matters here,
+        // so that work stays queued and never touches the network.
+        Dispatchers.setMain(object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = Unit
+        })
+    }
+
+    @AfterTest
+    fun resetMainDispatcher() {
+        MetaDetailsRepository.clear()
+        Dispatchers.resetMain()
+    }
 
     @Test
     fun openingTheTitleAlreadyOnScreenDoesNotPushADuplicateDetailRoute() {

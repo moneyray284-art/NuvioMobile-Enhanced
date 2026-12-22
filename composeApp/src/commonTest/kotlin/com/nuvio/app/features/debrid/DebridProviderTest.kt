@@ -15,9 +15,9 @@ class DebridProviderTest {
     }
 
     @Test
-    fun `premiumize exposes oauth and cloud service capabilities`() {
+    fun `premiumize exposes api key and cloud service capabilities`() {
         assertTrue(DebridProviders.Premiumize.visibleInUi)
-        assertTrue(DebridProviders.Premiumize.authMethod == DebridProviderAuthMethod.DeviceCode)
+        assertTrue(DebridProviders.Premiumize.authMethod == DebridProviderAuthMethod.ApiKey)
         assertTrue(DebridProviders.Premiumize.supports(DebridProviderCapability.ClientResolve))
         assertTrue(DebridProviders.Premiumize.supports(DebridProviderCapability.LocalTorrentCacheCheck))
         assertTrue(DebridProviders.Premiumize.supports(DebridProviderCapability.LocalTorrentResolve))

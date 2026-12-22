@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import com.nuvio.app.features.tracking.WatchProgressSource
+import com.nuvio.app.features.player.PlayerSettingsStorage
 import com.nuvio.app.features.watchprogress.CachedNextUpItem
 import com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentCache
 import com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentStorage
@@ -31,6 +32,8 @@ class LocalAccountDataCleanerTest {
         preferences = context.getSharedPreferences("nuvio_cw_enrichment", Context.MODE_PRIVATE)
         preferences.edit().clear().commit()
         ContinueWatchingEnrichmentStorage.initialize(context)
+        // The wipe first moves the subtitle preferences out of the player settings.
+        PlayerSettingsStorage.initialize(context)
         PlatformLocalAccountDataCleaner.initialize(context)
         ContinueWatchingEnrichmentCache.clearLocalState()
     }

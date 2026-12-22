@@ -68,7 +68,8 @@ class PlayerSubtitleRestoreTest {
         val runtime = runtime()
         val controller = advanceToEpisodeTwo(runtime)
 
-        runtime.refreshTracks()
+        // The first scan settles the audio track, the next one picks the subtitle for it.
+        repeat(2) { runtime.refreshTracks() }
 
         assertEquals(listOf(episodeTwoSubtitle.url), controller.subtitleUrls)
     }
@@ -281,7 +282,7 @@ class PlayerSubtitleRestoreTest {
             subtitleSelections += index
         }
 
-        override fun getAudioTracks() = emptyList<AudioTrack>()
+        override fun getAudioTracks() = listOf(AudioTrack(0, "1", "Japanese", "ja", isSelected = true))
         override fun getSubtitleTracks() = emptyList<SubtitleTrack>()
         override fun play() = Unit
         override fun pause() = Unit

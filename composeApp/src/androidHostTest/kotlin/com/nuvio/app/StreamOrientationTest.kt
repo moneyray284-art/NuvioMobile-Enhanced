@@ -128,6 +128,8 @@ class StreamOrientationTest {
             type = "series",
             videoId = "orientation-series:1:1",
             title = "Example series",
+            // Without a logo the page looks one up, which would take a stream answer from the queue.
+            logo = "file:///logo.png",
             parentMetaId = "orientation-series",
             parentMetaType = "series",
             seasonNumber = 1,
