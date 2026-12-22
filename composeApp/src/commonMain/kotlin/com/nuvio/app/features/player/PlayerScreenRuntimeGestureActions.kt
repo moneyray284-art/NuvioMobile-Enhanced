@@ -18,7 +18,7 @@ import kotlin.time.TimeSource
 
 internal data class PlayerSurfaceGestureCallbacks(
     val onSurfaceTap: State<(Offset) -> Unit>,
-    val onSurfaceDoubleTap: State<(Offset) -> Unit>,
+    val onSurfaceDoubleTap: State<(offset: Offset, firstTapHandled: Boolean) -> Unit>,
     val activateHoldToSpeed: State<() -> Unit>,
     val deactivateHoldToSpeed: State<() -> Unit>,
     val showHorizontalSeekPreview: State<(Long, Long) -> Unit>,
@@ -30,6 +30,7 @@ internal data class PlayerSurfaceGestureCallbacks(
     val touchGesturesEnabled: State<Boolean>,
     val swipeToSeekEnabled: State<Boolean>,
     val playerControlsLocked: State<Boolean>,
+    val controlsVisible: State<Boolean>,
     val currentPositionMs: State<Long>,
     val currentDurationMs: State<Long>,
     val commitHorizontalSeek: State<(Long) -> Unit>,
@@ -208,7 +209,13 @@ internal fun PlayerScreenRuntime.togglePlayback() {
 
 /** Sets the requested state; system controls may send pause, skip and play in a row. */
 internal fun PlayerScreenRuntime.setPlaybackPlaying(playing: Boolean) {
-    if (playing == shouldPlay) return
+    if (playing == shouldPlay) {
+        // The lock screen or a headphone disconnect can stop the player without asking for it here.
+        if (playing != playbackSnapshot.isPlaying) {
+            if (playing) playerController?.play() else playerController?.pause()
+        }
+        return
+    }
     if (isPartyControlLocked) {
         toggleOwnPlayback()
         return
@@ -442,13 +449,13 @@ internal fun PlayerScreenRuntime.rememberSurfaceGestureCallbacks(): PlayerSurfac
             controlsVisible = !controlsVisible
         }
     }
-    val onSurfaceDoubleTap = rememberUpdatedState { offset: Offset ->
+    val onSurfaceDoubleTap = rememberUpdatedState { offset: Offset, firstTapHandled: Boolean ->
         if (playerControlsLocked) {
             revealLockedOverlay()
             return@rememberUpdatedState
         }
         if (!playerSettingsUiState.touchGesturesEnabled) {
-            controlsVisible = !controlsVisible
+            if (!firstTapHandled) controlsVisible = !controlsVisible
             return@rememberUpdatedState
         }
         when {
@@ -458,7 +465,7 @@ internal fun PlayerScreenRuntime.rememberSurfaceGestureCallbacks(): PlayerSurfac
             offset.x > layoutSize.width * PlayerRightGestureBoundary -> {
                 handleDoubleTapSeek(PlayerSeekDirection.Forward)
             }
-            else -> controlsVisible = !controlsVisible
+            else -> if (!firstTapHandled) controlsVisible = !controlsVisible
         }
     }
     return PlayerSurfaceGestureCallbacks(
@@ -475,6 +482,7 @@ internal fun PlayerScreenRuntime.rememberSurfaceGestureCallbacks(): PlayerSurfac
         touchGesturesEnabled = rememberUpdatedState(playerSettingsUiState.touchGesturesEnabled),
         swipeToSeekEnabled = rememberUpdatedState(playerSettingsUiState.swipeToSeekEnabled),
         playerControlsLocked = rememberUpdatedState(playerControlsLocked),
+        controlsVisible = rememberUpdatedState(controlsVisible),
         currentPositionMs = remember(this) { derivedStateOf { playbackSnapshot.positionMs.coerceAtLeast(0L) } },
         currentDurationMs = remember(this) { derivedStateOf { playbackSnapshot.durationMs } },
         commitHorizontalSeek = rememberUpdatedState { requestedPositionMs: Long ->

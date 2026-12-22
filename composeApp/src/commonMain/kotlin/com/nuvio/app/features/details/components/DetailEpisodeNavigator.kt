@@ -2,6 +2,7 @@ package com.nuvio.app.features.details.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -9,9 +10,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import com.kyant.backdrop.Backdrop
 import com.nuvio.app.features.details.EpisodeRatingsVisibility
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.downloads.DownloadItem
@@ -77,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioBottomSheetActionRow
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
+import com.nuvio.app.core.ui.glass.liquidGlassBackdropCopy
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
@@ -554,6 +558,7 @@ internal fun LazyListScope.detailEpisodeListItems(
     horizontalPadding: Dp,
     contentMaxWidth: Dp,
     stickyBackground: Color,
+    stickyBackdrop: Backdrop?,
     preferredSeasonNumber: Int?,
     progressByVideoId: Map<String, WatchProgressEntry>,
     watchedKeys: Set<String>,
@@ -606,6 +611,7 @@ internal fun LazyListScope.detailEpisodeListItems(
                 firstEpisodeIndex = firstEpisodeIndex,
                 isWatched = isWatched,
                 background = stickyBackground,
+                backdrop = stickyBackdrop,
                 horizontalPadding = horizontalPadding,
                 contentMaxWidth = contentMaxWidth,
             )
@@ -649,6 +655,9 @@ internal fun LazyListScope.detailEpisodeListItems(
 
 private const val STICKY_BAR_KEY = "detail-episodes-navigator-bar"
 
+/** The bar's background fades in over this much scroll, before any row reaches its text. */
+private val StickyBarBackgroundFade = 8.dp
+
 @Composable
 private fun EpisodeSectionContainer(
     horizontalPadding: Dp,
@@ -686,12 +695,30 @@ private fun EpisodeNavigatorStickyBar(
     firstEpisodeIndex: Int,
     isWatched: (MetaVideo) -> Boolean,
     background: Color,
+    backdrop: Backdrop?,
     horizontalPadding: Dp,
     contentMaxWidth: Dp,
 ) {
     val density = LocalDensity.current
     val floatingHeaderPx = with(density) { detailFloatingHeaderHeight().toPx() }
     var barHeightPx by remember { mutableStateOf(0) }
+    val barOffsetPx: () -> Int = {
+        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == STICKY_BAR_KEY }?.offset ?: Int.MAX_VALUE
+    }
+    // How far the bar is held below the top of the list so it stays clear of the header. Zero until
+    // it reaches the header, so it also tells whether rows are passing behind the bar.
+    val pinnedShiftPx: () -> Float = { (floatingHeaderPx - barOffsetPx()).coerceIn(0f, floatingHeaderPx) }
+    // The item right after the last episode, or after the "no episodes" text.
+    val endItemIndex = firstEpisodeIndex + shownCount.coerceAtLeast(1)
+    // The bar leaves with the last episode instead of staying over the sections that follow.
+    val leavingShiftPx: () -> Float = {
+        val endItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == endItemIndex }
+        when {
+            endItem != null -> (endItem.offset - barOffsetPx() - barHeightPx).toFloat()
+            listState.firstVisibleItemIndex > endItemIndex -> -barHeightPx.toFloat()
+            else -> Float.MAX_VALUE
+        }
+    }
     val scope = rememberCoroutineScope()
 
     var orderInitialized by remember { mutableStateOf(false) }
@@ -731,15 +758,18 @@ private fun EpisodeNavigatorStickyBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                val offset = listState.layoutInfo.visibleItemsInfo
-                    .firstOrNull { it.key == STICKY_BAR_KEY }
-                    ?.offset
-                    ?: Int.MAX_VALUE
-                translationY = (floatingHeaderPx - offset).coerceIn(0f, floatingHeaderPx)
-            }
-            .onSizeChanged { barHeightPx = it.height },
+            .graphicsLayer { translationY = minOf(pinnedShiftPx(), leavingShiftPx()) }
+            .onSizeChanged { barHeightPx = it.height }
+            // Rows pass behind the bar, so a tap between its buttons must not open one of them.
+            .pointerInput(Unit) { detectTapGestures { } },
     ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = (pinnedShiftPx() / StickyBarBackgroundFade.toPx()).coerceIn(0f, 1f) }
+                .background(background)
+                .liquidGlassBackdropCopy(backdrop),
+        )
         EpisodeSectionContainer(horizontalPadding, contentMaxWidth, bottom = 0.dp, modifier = Modifier.padding(vertical = 10.dp)) {
             EpisodeNavigatorBar(
                 state = navigator,

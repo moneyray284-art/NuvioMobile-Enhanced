@@ -1,11 +1,16 @@
 import AVFoundation
 import CallKit
+import UIKit
 
 /// Keeps normal playback eligible for Now Playing without taking audio away from calls.
 final class PlayerAudioSessionController: NSObject, CXCallObserverDelegate {
     private let callObserver = CXCallObserver()
     private var isActive = false
     private var interruptionObserver: NSObjectProtocol?
+    private var activeObserver: NSObjectProtocol?
+    private var isInterrupted = false
+    /// The system stopped the audio output; mpv doesn't notice and has to open it again.
+    var onInterruptionEnded: (() -> Void)?
     var onConfigurationChanged: (() -> Void)?
     var onRouteChanged: ((_ lostHeadphones: Bool) -> Void)?
     private var routeObserver: NSObjectProtocol?
@@ -18,15 +23,43 @@ final class PlayerAudioSessionController: NSObject, CXCallObserverDelegate {
                 forName: AVAudioSession.interruptionNotification,
                 object: AVAudioSession.sharedInstance(), queue: .main
             ) { [weak self] notification in
-                guard let self, self.isActive,
-                      let value = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-                      AVAudioSession.InterruptionType(rawValue: value) == .ended else { return }
-                // Restore the session, but leave the player's play/pause decision unchanged.
+                self?.handleInterruption(notification)
+            }
+            activeObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                // iOS doesn't always report the end of an interruption.
+                guard let self, self.isActive, self.isInterrupted else { return }
                 self.configure()
+                self.finishInterruption()
             }
         }
         observeRoute()
         configure()
+    }
+
+    private func handleInterruption(_ notification: Notification) {
+        guard isActive,
+              let value = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: value) else { return }
+        guard type == .ended else {
+            isInterrupted = true
+            return
+        }
+        // Restore the session, but leave the player's play/pause decision unchanged.
+        configure()
+        let options = AVAudioSession.InterruptionOptions(
+            rawValue: notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+        )
+        // In the background, only start making sound again when iOS says so.
+        if options.contains(.shouldResume) || UIApplication.shared.applicationState == .active {
+            finishInterruption()
+        }
+    }
+
+    private func finishInterruption() {
+        isInterrupted = false
+        onInterruptionEnded?()
     }
 
     private func observeRoute() {
@@ -58,6 +91,11 @@ final class PlayerAudioSessionController: NSObject, CXCallObserverDelegate {
             NotificationCenter.default.removeObserver(interruptionObserver)
             self.interruptionObserver = nil
         }
+        if let activeObserver {
+            NotificationCenter.default.removeObserver(activeObserver)
+            self.activeObserver = nil
+        }
+        isInterrupted = false
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         } catch {
@@ -98,5 +136,6 @@ final class PlayerAudioSessionController: NSObject, CXCallObserverDelegate {
         if let interruptionObserver {
             NotificationCenter.default.removeObserver(interruptionObserver)
         }
+        if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
     }
 }

@@ -2688,8 +2688,8 @@
     <string name="player_external_loading_subtitles">Memuat subtitle dari addon…</string>
     <string name="player_external_downloading_subtitles">Mengunduh subtitle...</string>
     <plurals name="entity_browse_title_count">
-        <item quantity="one">%d judul</item>
-        <item quantity="other">%d judul</item>
+        <item quantity="one">%1$d judul</item>
+        <item quantity="other">%1$d judul</item>
     </plurals>
     <string name="settings_playback_auto_skip_segments">Skip Otomatis</string>
     <string name="settings_playback_auto_skip_none">Tidak ada</string>

@@ -137,6 +137,17 @@ interface NuvioPlayerBridge {
         alpha: Double,
     )
     fun removeNativeGlassRegion(id: Int)
+    fun setNativeGlassShade(
+        id: Int,
+        x: Double,
+        y: Double,
+        width: Double,
+        height: Double,
+        topAlpha: Double,
+        bottomAlpha: Double,
+        alpha: Double,
+    )
+    fun removeNativeGlassShade(id: Int)
     fun clearNativeGlassRegions()
     fun destroy()
     fun releaseForExit()

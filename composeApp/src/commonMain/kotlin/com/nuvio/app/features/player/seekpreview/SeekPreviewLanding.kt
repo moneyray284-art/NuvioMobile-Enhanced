@@ -1,6 +1,9 @@
 package com.nuvio.app.features.player.seekpreview
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,16 +13,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
+import com.nuvio.app.features.player.PlayerResizeMode
 import kotlin.math.abs
 import kotlin.time.TimeSource
 
@@ -63,8 +71,14 @@ internal fun SeekLanding.doneReason(
     }
 }
 
+/** [resizeMode] and [zoom] are the video's, so the picture takes up the same space the video does. */
 @Composable
-internal fun SeekPreviewLandingCover(landing: SeekLanding?, modifier: Modifier = Modifier) {
+internal fun SeekPreviewLandingCover(
+    landing: SeekLanding?,
+    resizeMode: PlayerResizeMode,
+    zoom: Float,
+    modifier: Modifier = Modifier,
+) {
     // Keep the last picture while fading out, so it doesn't vanish before the fade ends.
     var lastBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     if (landing != null) lastBitmap = landing.bitmap
@@ -74,11 +88,38 @@ internal fun SeekPreviewLandingCover(landing: SeekLanding?, modifier: Modifier =
         exit = fadeOut(tween(220)),
         modifier = modifier,
     ) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // Follows the fade above, so the buttons change backing exactly as the picture comes and goes.
+        @OptIn(ExperimentalAnimationApi::class)
+        val coverAlpha = transition.animateFloat(
+            transitionSpec = { tween(if (targetState == EnterExitState.Visible) 120 else 220) },
+            label = "seek_landing_cover_alpha",
+        ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
+        val nativeGlassHost = LocalNativeGlassSurfaceHost.current
+        DisposableEffect(nativeGlassHost, coverAlpha) {
+            nativeGlassHost?.setCover(coverAlpha)
+            onDispose { nativeGlassHost?.setCover(null) }
+        }
+        Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
             lastBitmap?.let { bitmap ->
-                Image(bitmap, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    contentScale = resizeMode.pictureContentScale(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = zoom
+                            scaleY = zoom
+                        },
+                )
             }
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
         }
     }
+}
+
+internal fun PlayerResizeMode.pictureContentScale(): ContentScale = when (this) {
+    PlayerResizeMode.Fit -> ContentScale.Fit
+    PlayerResizeMode.Fill -> ContentScale.FillBounds
+    PlayerResizeMode.Zoom -> ContentScale.Crop
 }
