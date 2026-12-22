@@ -385,12 +385,14 @@ fun NuvioBackButton(
     iconSize: Dp = NuvioTokens.Icon.md,
     contentDescription: String = stringResource(Res.string.action_back),
     hiddenUnderNativeNavigation: Boolean = true,
+    /** Off over a video, where the light around the rim would run each time the controls show. */
+    kineticRim: Boolean = true,
 ) {
     if (hiddenUnderNativeNavigation && LocalUseNativeNavigation.current && !LocalNativeNavigationBarHidden.current) return
 
     val currentTheme = MaterialTheme.appTheme
     val palette = MaterialTheme.themePalette
-    val isKinetic = currentTheme.isKineticTheme
+    val isKinetic = kineticRim && currentTheme.isKineticTheme
     var tapCount by remember { mutableIntStateOf(0) }
 
     Box(

@@ -171,6 +171,7 @@ internal fun PlayerToolbar(
             buttonSize = 48.dp,
             iconSize = 24.dp,
             contentDescription = stringResource(Res.string.compose_player_close),
+            kineticRim = false,
         )
     }
 }

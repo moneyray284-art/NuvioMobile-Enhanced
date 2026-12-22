@@ -133,6 +133,7 @@ internal fun OpeningOverlay(
             buttonSize = 44.dp,
             iconSize = 24.dp,
             contentDescription = stringResource(Res.string.compose_player_close),
+            kineticRim = false,
         )
 
         val targetProgress = progress?.coerceIn(0f, 1f)
