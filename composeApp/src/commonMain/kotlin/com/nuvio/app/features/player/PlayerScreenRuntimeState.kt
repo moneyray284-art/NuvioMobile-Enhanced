@@ -223,6 +223,8 @@ internal class PlayerScreenRuntime(
     var renderedGestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
     var lockedOverlayVisible by mutableStateOf(false)
     var gestureMessageJob by mutableStateOf<Job?>(null)
+    var levelGestureActive = false
+    var volumeBoostJob: Job? = null
     var accumulatedSeekResetJob by mutableStateOf<Job?>(null)
     var seekProgressSyncJob by mutableStateOf<Job?>(null)
     var accumulatedSeekState by mutableStateOf<PlayerAccumulatedSeekState?>(null)

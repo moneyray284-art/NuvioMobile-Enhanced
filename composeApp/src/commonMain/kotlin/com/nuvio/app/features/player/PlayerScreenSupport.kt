@@ -12,6 +12,11 @@ internal const val PlayerRightGestureBoundary = 0.6f
 internal const val PlayerVerticalGestureSensitivity = 1.15f
 internal const val PlayerNormalVolumeCeiling = 1f
 internal const val PlayerMaxVolumeBoost = 2f
+/** The system volume reaches its maximum in steps, so a level this close counts as 100%. */
+internal const val PlayerFullVolumeThreshold = 0.995f
+internal const val PlayerGestureFeedbackMs = 900L
+internal const val PlayerVolumeBoostCheckMs = 300L
+internal const val PlayerVolumeBoostDropTolerance = 0.02f
 internal const val PlayerVerticalGestureTouchSlopMultiplier = 3f
 internal const val PlayerVerticalGestureMinHeightFraction = 0.06f
 internal const val PlayerVerticalGestureDominanceRatio = 1.2f
@@ -107,6 +112,10 @@ internal fun currentCombinedVolumeLevel(
         isMuted = boostFraction <= 0.001f,
     )
 }
+
+/** Boost above 100% needs a swipe of its own, so one that starts lower stops at 100%. */
+internal fun volumeGestureCeiling(startLevel: Float): Float =
+    if (startLevel < PlayerFullVolumeThreshold) PlayerNormalVolumeCeiling else PlayerMaxVolumeBoost
 
 internal fun setCombinedVolumeLevel(
     target: Float,

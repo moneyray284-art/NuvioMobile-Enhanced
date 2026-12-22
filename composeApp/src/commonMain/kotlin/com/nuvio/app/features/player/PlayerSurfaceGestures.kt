@@ -89,6 +89,7 @@ internal fun Modifier.playerSurfaceDragGestures(
     showHorizontalSeekPreviewState: State<(Long, Long) -> Unit>,
     showBrightnessFeedbackState: State<(Float) -> Unit>,
     showVolumeFeedbackState: State<(PlayerAudioLevel) -> Unit>,
+    onLevelGestureActiveState: State<(Boolean) -> Unit>,
     clearLiveGestureFeedbackState: State<() -> Unit>,
     revealLockedOverlayState: State<() -> Unit>,
     commitHorizontalSeekState: State<(Long) -> Unit>,
@@ -152,118 +153,130 @@ internal fun Modifier.playerSurfaceDragGestures(
             val horizontalSeekBaselineMs = currentPositionMsState.value
             var horizontalSeekPreviewMs = horizontalSeekBaselineMs
             var lastVolumeTarget: Float? = null
+            var volumeTarget = initialVolume?.fraction ?: 0f
+            val volumeCeiling = volumeGestureCeiling(volumeTarget)
             var interruptedByPinch = false
 
-            while (true) {
-                val event = awaitPointerEvent()
-                if (event.changes.count { it.pressed } > 1) {
-                    interruptedByPinch = true
-                    break
-                }
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) break
-
-                val delta = change.position - change.previousPosition
-                totalDx += delta.x
-                totalDy += delta.y
-
-                if (gestureMode == null) {
-                    val holdToSpeedActive = isHoldToSpeedGestureActiveState.value
-                    val verticalGestureActivationSlop = maxOf(
-                        viewConfiguration.touchSlop * PlayerVerticalGestureTouchSlopMultiplier,
-                        height * PlayerVerticalGestureMinHeightFraction,
-                    )
-                    val horizontalGestureActivationSlop =
-                        viewConfiguration.touchSlop * PlayerHorizontalGestureTouchSlopMultiplier
-                    val horizontalDominant =
-                        !holdToSpeedActive &&
-                            swipeToSeekEnabledState.value &&
-                            !isInBackGestureEdge &&
-                            abs(totalDx) > horizontalGestureActivationSlop &&
-                            abs(totalDx) > abs(totalDy) * PlayerHorizontalGestureDominanceRatio
-                    val verticalDominant =
-                        !holdToSpeedActive &&
-                            abs(totalDy) > verticalGestureActivationSlop &&
-                            abs(totalDy) > abs(totalDx) * PlayerVerticalGestureDominanceRatio
-
-                    gestureMode = when {
-                        horizontalDominant -> {
-                            deactivateHoldToSpeedState.value()
-                            PlayerGestureMode.HorizontalSeek
-                        }
-
-                        verticalDominant && region == PlayerSideGesture.Brightness && initialBrightness != null -> {
-                            verticalGestureActivationDy = totalDy
-                            PlayerGestureMode.Brightness
-                        }
-
-                        verticalDominant && region == PlayerSideGesture.Volume && initialVolume != null -> {
-                            verticalGestureActivationDy = totalDy
-                            PlayerGestureMode.Volume
-                        }
-
-                        else -> null
+            if (region == PlayerSideGesture.Volume) controller?.setVolumeGestureActive(true)
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    if (event.changes.count { it.pressed } > 1) {
+                        interruptedByPinch = true
+                        break
                     }
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+
+                    val delta = change.position - change.previousPosition
+                    totalDx += delta.x
+                    totalDy += delta.y
 
                     if (gestureMode == null) {
-                        // A moving finger is not a press-and-hold. Consuming the movement
-                        // cancels the pending long press in playerSurfaceTapGestures, so a
-                        // slow system back swipe from the edge does not trigger 2x speed.
-                        val touchSlop = viewConfiguration.touchSlop
-                        if (!holdToSpeedActive &&
-                            totalDx * totalDx + totalDy * totalDy > touchSlop * touchSlop
-                        ) {
-                            change.consume()
-                        }
-                        continue
-                    }
-                }
-
-                when (gestureMode) {
-                    PlayerGestureMode.HorizontalSeek -> {
-                        val sensitivitySeconds = when {
-                            currentDurationMsState.value >= 3_600_000L -> 120f
-                            currentDurationMsState.value >= 1_800_000L -> 90f
-                            else -> 60f
-                        }
-                        val previewOffsetMs =
-                            ((totalDx / width) * sensitivitySeconds * 1000f).roundToLong()
-                        val unclampedPreviewMs = horizontalSeekBaselineMs + previewOffsetMs
-                        horizontalSeekPreviewMs = currentDurationMsState.value
-                            .takeIf { it > 0L }
-                            ?.let { durationMs ->
-                                unclampedPreviewMs.coerceIn(0L, durationMs)
-                            }
-                            ?: unclampedPreviewMs.coerceAtLeast(0L)
-                        showHorizontalSeekPreviewState.value(
-                            horizontalSeekPreviewMs,
-                            horizontalSeekBaselineMs,
+                        val holdToSpeedActive = isHoldToSpeedGestureActiveState.value
+                        val verticalGestureActivationSlop = maxOf(
+                            viewConfiguration.touchSlop * PlayerVerticalGestureTouchSlopMultiplier,
+                            height * PlayerVerticalGestureMinHeightFraction,
                         )
+                        val horizontalGestureActivationSlop =
+                            viewConfiguration.touchSlop * PlayerHorizontalGestureTouchSlopMultiplier
+                        val horizontalDominant =
+                            !holdToSpeedActive &&
+                                swipeToSeekEnabledState.value &&
+                                !isInBackGestureEdge &&
+                                abs(totalDx) > horizontalGestureActivationSlop &&
+                                abs(totalDx) > abs(totalDy) * PlayerHorizontalGestureDominanceRatio
+                        val verticalDominant =
+                            !holdToSpeedActive &&
+                                abs(totalDy) > verticalGestureActivationSlop &&
+                                abs(totalDy) > abs(totalDx) * PlayerVerticalGestureDominanceRatio
+
+                        gestureMode = when {
+                            horizontalDominant -> {
+                                deactivateHoldToSpeedState.value()
+                                PlayerGestureMode.HorizontalSeek
+                            }
+
+                            verticalDominant && region == PlayerSideGesture.Brightness && initialBrightness != null -> {
+                                verticalGestureActivationDy = totalDy
+                                onLevelGestureActiveState.value(true)
+                                PlayerGestureMode.Brightness
+                            }
+
+                            verticalDominant && region == PlayerSideGesture.Volume && initialVolume != null -> {
+                                // The movement up to here only started the gesture.
+                                volumeTarget += delta.y / height * PlayerVerticalGestureSensitivity
+                                onLevelGestureActiveState.value(true)
+                                PlayerGestureMode.Volume
+                            }
+
+                            else -> null
+                        }
+
+                        if (gestureMode == null) {
+                            // A moving finger is not a press-and-hold. Consuming the movement
+                            // cancels the pending long press in playerSurfaceTapGestures, so a
+                            // slow system back swipe from the edge does not trigger 2x speed.
+                            val touchSlop = viewConfiguration.touchSlop
+                            if (!holdToSpeedActive &&
+                                totalDx * totalDx + totalDy * totalDy > touchSlop * touchSlop
+                            ) {
+                                change.consume()
+                            }
+                            continue
+                        }
                     }
 
-                    PlayerGestureMode.Brightness -> {
-                        val activeTotalDy = totalDy - verticalGestureActivationDy
-                        val gestureDeltaFraction =
-                            (-activeTotalDy / height) * PlayerVerticalGestureSensitivity
-                        controller?.setBrightness((initialBrightness ?: 0f) + gestureDeltaFraction)
-                            ?.let(showBrightnessFeedbackState.value)
-                    }
+                    when (gestureMode) {
+                        PlayerGestureMode.HorizontalSeek -> {
+                            val sensitivitySeconds = when {
+                                currentDurationMsState.value >= 3_600_000L -> 120f
+                                currentDurationMsState.value >= 1_800_000L -> 90f
+                                else -> 60f
+                            }
+                            val previewOffsetMs =
+                                ((totalDx / width) * sensitivitySeconds * 1000f).roundToLong()
+                            val unclampedPreviewMs = horizontalSeekBaselineMs + previewOffsetMs
+                            horizontalSeekPreviewMs = currentDurationMsState.value
+                                .takeIf { it > 0L }
+                                ?.let { durationMs ->
+                                    unclampedPreviewMs.coerceIn(0L, durationMs)
+                                }
+                                ?: unclampedPreviewMs.coerceAtLeast(0L)
+                            showHorizontalSeekPreviewState.value(
+                                horizontalSeekPreviewMs,
+                                horizontalSeekBaselineMs,
+                            )
+                        }
 
-                    PlayerGestureMode.Volume -> {
-                        val activeTotalDy = totalDy - verticalGestureActivationDy
-                        val gestureDeltaFraction =
-                            (-activeTotalDy / height) * PlayerVerticalGestureSensitivity
-                        val target = ((initialVolume?.fraction ?: 0f) + gestureDeltaFraction)
-                            .coerceIn(0f, PlayerMaxVolumeBoost)
-                        lastVolumeTarget = target
-                        setCombinedVolumeLevel(
-                            target = target,
-                            systemController = controller,
-                            engineController = playerController,
-                        )?.let(showVolumeFeedbackState.value)
+                        PlayerGestureMode.Brightness -> {
+                            val activeTotalDy = totalDy - verticalGestureActivationDy
+                            val gestureDeltaFraction =
+                                (-activeTotalDy / height) * PlayerVerticalGestureSensitivity
+                            controller?.setBrightness((initialBrightness ?: 0f) + gestureDeltaFraction)
+                                ?.let(showBrightnessFeedbackState.value)
+                        }
+
+                        PlayerGestureMode.Volume -> {
+                            // Counted step by step, so turning back at either end reacts at once.
+                            volumeTarget = (volumeTarget - delta.y / height * PlayerVerticalGestureSensitivity)
+                                .coerceIn(0f, volumeCeiling)
+                            val target = volumeTarget
+                            lastVolumeTarget = target
+                            setCombinedVolumeLevel(
+                                target = target,
+                                systemController = controller,
+                                engineController = playerController,
+                            )?.let(showVolumeFeedbackState.value)
+                        }
                     }
+                    change.consume()
                 }
-                change.consume()
+            } finally {
+                if (region == PlayerSideGesture.Volume) controller?.setVolumeGestureActive(false)
+                if (gestureMode == PlayerGestureMode.Brightness || gestureMode == PlayerGestureMode.Volume) {
+                    onLevelGestureActiveState.value(false)
+                }
             }
 
             lastVolumeTarget?.let { target ->

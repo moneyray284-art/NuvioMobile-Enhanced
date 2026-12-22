@@ -24,6 +24,7 @@ internal data class PlayerSurfaceGestureCallbacks(
     val showHorizontalSeekPreview: State<(Long, Long) -> Unit>,
     val showBrightnessFeedback: State<(Float) -> Unit>,
     val showVolumeFeedback: State<(PlayerAudioLevel) -> Unit>,
+    val onLevelGestureActive: State<(Boolean) -> Unit>,
     val clearLiveGestureFeedback: State<() -> Unit>,
     val revealLockedOverlay: State<() -> Unit>,
     val isHoldToSpeedGestureActive: State<Boolean>,
@@ -39,10 +40,21 @@ internal data class PlayerSurfaceGestureCallbacks(
 internal fun PlayerScreenRuntime.showGestureFeedback(feedback: GestureFeedbackState) {
     gestureMessageJob?.cancel()
     gestureFeedback = feedback
+    // The volume and brightness bar stays for as long as the finger does.
+    if (!levelGestureActive) hideGestureFeedbackAfterDelay()
+}
+
+private fun PlayerScreenRuntime.hideGestureFeedbackAfterDelay() {
+    gestureMessageJob?.cancel()
     gestureMessageJob = scope.launch {
-        delay(900)
+        delay(PlayerGestureFeedbackMs)
         gestureFeedback = null
     }
+}
+
+internal fun PlayerScreenRuntime.onLevelGestureActiveChanged(active: Boolean) {
+    levelGestureActive = active
+    if (!active && gestureFeedback != null) hideGestureFeedbackAfterDelay()
 }
 
 internal fun PlayerScreenRuntime.showGestureMessage(
@@ -164,6 +176,7 @@ internal fun PlayerScreenRuntime.showVolumeFeedback(level: PlayerAudioLevel) {
     val normalized = level.fraction.coerceIn(0f, PlayerMaxVolumeBoost)
     val percentage = (normalized * 100f).roundToInt()
     val isBoosted = normalized > PlayerNormalVolumeCeiling
+    if (isBoosted) endVolumeBoostWithSystemVolume() else volumeBoostJob?.cancel()
     showGestureFeedback(
         GestureFeedbackState(
             messageRes = if (level.isMuted) {
@@ -184,8 +197,32 @@ internal const val PlayerKeyVolumeStep = 1f / 15f
 
 internal fun PlayerScreenRuntime.changeVolumeBy(delta: Float) {
     val controller = gestureController ?: return
-    val current = controller.currentVolume()?.fraction ?: return
-    controller.setVolume(current + delta)?.let(::showVolumeFeedback)
+    val current = currentCombinedVolumeLevel(
+        systemVolume = controller.currentVolume(),
+        softwareVolume = playerController?.currentPlayerVolume(),
+    )?.fraction ?: return
+    val target = (current + delta).coerceAtMost(maxOf(current, PlayerNormalVolumeCeiling))
+    setCombinedVolumeLevel(target, controller, playerController)?.let(::showVolumeFeedback)
+}
+
+/**
+ * The volume buttons of the device only change the system volume. Turning that down also ends the
+ * boost, which would otherwise keep the sound louder than the level shown.
+ */
+private fun PlayerScreenRuntime.endVolumeBoostWithSystemVolume() {
+    if (volumeBoostJob?.isActive == true) return
+    volumeBoostJob = scope.launch {
+        var highest = 0f
+        while (true) {
+            delay(PlayerVolumeBoostCheckMs)
+            val level = gestureController?.currentVolume()?.fraction ?: continue
+            if (level < highest - PlayerVolumeBoostDropTolerance) {
+                playerController?.setPlayerVolume(PlayerNormalVolumeCeiling)
+                break
+            }
+            highest = maxOf(highest, level)
+        }
+    }
 }
 
 internal fun PlayerScreenRuntime.togglePlayback() {
@@ -476,6 +513,7 @@ internal fun PlayerScreenRuntime.rememberSurfaceGestureCallbacks(): PlayerSurfac
         showHorizontalSeekPreview = rememberUpdatedState(::showHorizontalSeekPreview),
         showBrightnessFeedback = rememberUpdatedState(::showBrightnessFeedback),
         showVolumeFeedback = rememberUpdatedState(::showVolumeFeedback),
+        onLevelGestureActive = rememberUpdatedState(::onLevelGestureActiveChanged),
         clearLiveGestureFeedback = rememberUpdatedState(::clearLiveGestureFeedback),
         revealLockedOverlay = rememberUpdatedState(::revealLockedOverlay),
         isHoldToSpeedGestureActive = rememberUpdatedState(isHoldToSpeedGestureActive),
