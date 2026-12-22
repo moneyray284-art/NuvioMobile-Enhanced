@@ -612,7 +612,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
                     animeContent = animeContentState.value,
                     discPlaybackEnabled = !isLiveTvPlayback && !parentMetaType.equals("live", ignoreCase = true),
-                    liveStream = isLiveTvPlayback,
+                    // On iOS this only decides about preloading to storage: a live event cannot be loaded
+                    // ahead, and its file would grow by gigabytes until the end.
+                    liveStream = isLiveTvPlayback || (isIos && isLiveEventPlayback),
                     trackTorboxUsage = trackTorboxPlaybackBytes,
                     trackPremiumizeUsage = trackPremiumizePlaybackBytes,
                     trackResolvedDebridUsage = trackResolvedDebridPlaybackBytes,
