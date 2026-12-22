@@ -4,6 +4,8 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.SupabaseProvider
+import com.nuvio.app.core.sync.SyncedData
+import com.nuvio.app.core.sync.UnsyncedChanges
 import com.nuvio.app.core.sync.putSyncOriginClientId
 import com.nuvio.app.features.profiles.ProfileRepository
 import io.github.jan.supabase.postgrest.postgrest
@@ -16,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -54,9 +57,17 @@ object CollectionSyncService {
             if (ProfileRepository.activeProfileId != profileId) return@runCatching
             val blobs = result.decodeList<SupabaseCollectionBlob>()
             val blob = blobs.firstOrNull()
+            val revision = UnsyncedChanges.revision(SyncedData.Collections, profileId)
+
+            if (UnsyncedChanges.hasPending(SyncedData.Collections, profileId)) {
+                log.i { "pullFromServer — uploading local collections the account has not received yet" }
+                pushToRemote(profileId)
+                return
+            }
 
             if (blob == null) {
                 log.i { "pullFromServer — no remote collections found" }
+                UnsyncedChanges.markSynced(SyncedData.Collections, profileId, revision)
                 return
             }
 
@@ -71,6 +82,7 @@ object CollectionSyncService {
 
             if (remoteJson == localJson) {
                 log.d { "pullFromServer — remote matches local, no update needed" }
+                UnsyncedChanges.markSynced(SyncedData.Collections, profileId, revision)
                 return
             }
 
@@ -83,6 +95,7 @@ object CollectionSyncService {
                 isSyncingFromRemote = true
                 CollectionRepository.applyFromRemote(remoteCollections, remoteCollectionsJson)
                 isSyncingFromRemote = false
+                UnsyncedChanges.markSynced(SyncedData.Collections, profileId, revision)
                 log.i { "pullFromServer — applied ${remoteCollections.size} collections from remote" }
             } else {
                 log.w { "pullFromServer — failed to parse remote collections JSON" }
@@ -109,6 +122,7 @@ object CollectionSyncService {
     private suspend fun pushToRemote(profileId: Int) {
         runCatching {
             if (ProfileRepository.activeProfileId != profileId) return@runCatching
+            val revision = UnsyncedChanges.revision(SyncedData.Collections, profileId)
             val collectionsJson = CollectionRepository.exportToJson()
             if (ProfileRepository.activeProfileId != profileId) return@runCatching
             val jsonElement = runCatching {
@@ -121,6 +135,7 @@ object CollectionSyncService {
                 putSyncOriginClientId()
             }
             SupabaseProvider.client.postgrest.rpc("sync_push_collections", params)
+            UnsyncedChanges.markSynced(SyncedData.Collections, profileId, revision)
             log.d { "pushToRemote — success" }
         }.onFailure { e ->
             log.e(e) { "pushToRemote — FAILED" }
@@ -131,6 +146,9 @@ object CollectionSyncService {
     private fun observeLocalChangesAndPush() {
         observeJob = scope.launch {
             CollectionRepository.localChangeEvents
+                .onEach {
+                    UnsyncedChanges.markChanged(SyncedData.Collections, ProfileRepository.activeProfileId)
+                }
                 .debounce(PUSH_DEBOUNCE_MS)
                 .collect {
                     val profileId = ProfileRepository.activeProfileId

@@ -5,6 +5,8 @@ import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.network.SupabaseProvider
+import com.nuvio.app.core.sync.SyncedData
+import com.nuvio.app.core.sync.UnsyncedChanges
 import com.nuvio.app.core.sync.putSyncOriginClientId
 import com.nuvio.app.features.profiles.ProfileRepository
 import io.github.jan.supabase.postgrest.postgrest
@@ -136,6 +138,7 @@ object AddonRepository {
         log.i { "pullFromServer() — profileId=$profileId, initialized=$initialized, pulledFromServer=$pulledFromServer" }
         InAppLogger.info("Addons/Repository", "pullFromServer profile=$currentProfileId initialized=$initialized pulled=$pulledFromServer")
         runCatching {
+            val pulledProfileId = currentProfileId
             val rows = SupabaseProvider.client.postgrest
                 .from("addons")
                 .select {
@@ -143,6 +146,7 @@ object AddonRepository {
                     order("sort_order", Order.ASCENDING)
                 }
                 .decodeList<AddonRow>()
+            if (currentProfileId != pulledProfileId) return
 
             val rowsByUrl = linkedMapOf<String, AddonRow>()
             rows.forEach { row ->
@@ -156,6 +160,14 @@ object AddonRepository {
             log.i { "pullFromServer() — server returned ${rows.size} addons" }
             InAppLogger.info("Addons/Repository", "pullFromServer serverRows=${rows.size} uniqueUrls=${urls.size}")
             urls.forEachIndexed { i, u -> log.d { "  server[$i]: $u" } }
+
+            val revision = UnsyncedChanges.revision(SyncedData.Addons, pulledProfileId)
+            if (UnsyncedChanges.hasPending(SyncedData.Addons, pulledProfileId)) {
+                log.i { "pullFromServer() — uploading local addon changes the account has not received yet" }
+                InAppLogger.info("Addons/Repository", "pullFromServer uploads unsynced local changes")
+                uploadUnsyncedAddons(pulledProfileId, serverNames = rowsByUrl.mapValues { (_, row) -> row.name.orEmpty() })
+                return
+            }
 
             if (urls.isEmpty() && !pulledFromServer) {
                 val localUrls = dedupeManifestUrls(AddonStorage.loadInstalledAddonUrls(currentProfileId))
@@ -183,6 +195,7 @@ object AddonRepository {
                         putSyncOriginClientId()
                     }
                     SupabaseProvider.client.postgrest.rpc("sync_push_addons", params)
+                    UnsyncedChanges.markSynced(SyncedData.Addons, pulledProfileId, revision)
                     log.i { "pullFromServer() — migration push done (${addons.size} addons)" }
                     InAppLogger.info("Addons/Repository", "migrated local addons to server count=${addons.size}")
                     return
@@ -238,6 +251,7 @@ object AddonRepository {
             }
             pulledFromServer = true
             initialized = true
+            UnsyncedChanges.markSynced(SyncedData.Addons, pulledProfileId, revision)
             log.i { "pullFromServer() — applied ${urls.size} addons to state" }
             InAppLogger.info("Addons/Repository", "pullFromServer applied=${urls.size}")
         }.onFailure { e ->
@@ -482,21 +496,14 @@ object AddonRepository {
 
     private fun pushToServer() {
         if (isUsingPrimaryAddonsFromSecondaryProfile()) return
+        val profileId = currentProfileId
+        UnsyncedChanges.markChanged(SyncedData.Addons, profileId)
         if (!shouldPushAddonsToServer(AuthRepository.state.value)) {
             log.d { "pushToServer() — skipped: registered authenticated session required" }
             return
         }
-        val profileId = currentProfileId
-        val addons = _uiState.value.addons
-            .distinctBy { it.manifestUrl }
-            .mapIndexed { index, addon ->
-                AddonPushItem(
-                    url = addon.manifestUrl,
-                    name = addon.userSetName?.takeIf { it.isNotBlank() } ?: addon.manifest?.name ?: "",
-                    enabled = addon.enabled,
-                    sortOrder = index,
-                )
-            }
+        val revision = UnsyncedChanges.revision(SyncedData.Addons, profileId)
+        val addons = currentPushItems()
         pushJobsByProfile[profileId]?.cancel()
         var pushJob: Job? = null
         pushJob = scope.launch {
@@ -508,12 +515,8 @@ object AddonRepository {
                 }
                 log.d { "pushToServer() — profileId=$profileId, pushing ${addons.size} addons" }
                 InAppLogger.debug("Addons/Repository", "pushToServer profile=$profileId count=${addons.size}")
-                val params = buildJsonObject {
-                    put("p_profile_id", profileId)
-                    put("p_addons", json.encodeToJsonElement(addons))
-                    putSyncOriginClientId()
-                }
-                SupabaseProvider.client.postgrest.rpc("sync_push_addons", params)
+                pushAddons(profileId, addons)
+                UnsyncedChanges.markSynced(SyncedData.Addons, profileId, revision)
                 log.d { "pushToServer() — success" }
                 InAppLogger.info("Addons/Repository", "pushToServer success count=${addons.size}")
             } catch (error: CancellationException) {
@@ -528,6 +531,45 @@ object AddonRepository {
             }
         }
         pushJobsByProfile[profileId] = pushJob
+    }
+
+    /** Only the server keeps custom add-on names, so they are taken over before its list is replaced. */
+    private suspend fun uploadUnsyncedAddons(profileId: Int, serverNames: Map<String, String>) {
+        initialize()
+        _uiState.update { current ->
+            current.copy(
+                addons = current.addons.map { addon ->
+                    val serverName = serverNames[addon.manifestUrl]?.takeIf { it.isNotBlank() }
+                    if (serverName == null) addon else addon.copy(userSetName = serverName)
+                },
+            )
+        }
+        pulledFromServer = true
+        val revision = UnsyncedChanges.revision(SyncedData.Addons, profileId)
+        val addons = currentPushItems()
+        if (currentProfileId != profileId) return
+        pushAddons(profileId, addons)
+        UnsyncedChanges.markSynced(SyncedData.Addons, profileId, revision)
+    }
+
+    private fun currentPushItems(): List<AddonPushItem> = _uiState.value.addons
+        .distinctBy { it.manifestUrl }
+        .mapIndexed { index, addon ->
+            AddonPushItem(
+                url = addon.manifestUrl,
+                name = addon.userSetName?.takeIf { it.isNotBlank() } ?: addon.manifest?.name ?: "",
+                enabled = addon.enabled,
+                sortOrder = index,
+            )
+        }
+
+    private suspend fun pushAddons(profileId: Int, addons: List<AddonPushItem>) {
+        val params = buildJsonObject {
+            put("p_profile_id", profileId)
+            put("p_addons", json.encodeToJsonElement(addons))
+            putSyncOriginClientId()
+        }
+        SupabaseProvider.client.postgrest.rpc("sync_push_addons", params)
     }
 
     private fun markRefreshing(manifestUrl: String, job: Job) {

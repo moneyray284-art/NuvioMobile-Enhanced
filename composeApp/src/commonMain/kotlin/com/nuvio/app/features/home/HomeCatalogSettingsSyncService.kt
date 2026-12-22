@@ -5,6 +5,8 @@ import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.sync.HOME_CATALOG_SHARED_SYNC_PLATFORM
+import com.nuvio.app.core.sync.SyncedData
+import com.nuvio.app.core.sync.UnsyncedChanges
 import com.nuvio.app.core.sync.putSyncOriginClientId
 import com.nuvio.app.features.profiles.ProfileRepository
 import io.github.jan.supabase.postgrest.postgrest
@@ -99,6 +101,16 @@ object HomeCatalogSettingsSyncService {
                 token = pullToken,
                 settingsJson = remoteBlob?.settingsJson ?: buildJsonObject { },
             )
+            val revision = UnsyncedChanges.revision(SyncedData.HomeCatalogs, profileId)
+            if (
+                UnsyncedChanges.hasPending(SyncedData.HomeCatalogs, profileId) &&
+                HomeCatalogSettingsRepository.exportToSyncPayload().items.isNotEmpty()
+            ) {
+                log.i { "pullFromServer — uploading local home catalog settings the account has not received yet" }
+                markInitialPullComplete(pullToken)
+                pushToRemote(pullToken)
+                return
+            }
             val remotePayload = remoteBlob?.let { blob ->
                 decodePayloadPreservingLocalDefaults(blob.settingsJson, localPayload)
             }
@@ -106,6 +118,7 @@ object HomeCatalogSettingsSyncService {
             if (remoteBlob == null) {
                 log.i { "pullFromServer — no remote home catalog settings found; preserving local" }
                 markInitialPullComplete(pullToken)
+                UnsyncedChanges.markSynced(SyncedData.HomeCatalogs, profileId, revision)
                 return
             }
 
@@ -119,12 +132,14 @@ object HomeCatalogSettingsSyncService {
                 log.i { "pullFromServer — remote has empty items, preserving local catalog order" }
                 applyRemotePayload(remotePayload)
                 markInitialPullComplete(pullToken)
+                UnsyncedChanges.markSynced(SyncedData.HomeCatalogs, profileId, revision)
                 return
             }
 
             applyRemotePayload(remotePayload)
             log.i { "pullFromServer — applied ${remotePayload.items.size} items from remote" }
             markInitialPullComplete(pullToken)
+            UnsyncedChanges.markSynced(SyncedData.HomeCatalogs, profileId, revision)
         }.onFailure { e ->
             isSyncingFromRemote = false
             log.e(e) { "pullFromServer — FAILED" }
@@ -132,6 +147,9 @@ object HomeCatalogSettingsSyncService {
     }
 
     fun triggerPush() {
+        if (!isSyncingFromRemote) {
+            UnsyncedChanges.markChanged(SyncedData.HomeCatalogs, ProfileRepository.activeProfileId)
+        }
         val requestedToken = currentPullToken()
         if (requestedToken == null || !hasCompletedInitialPull(requestedToken)) {
             log.d { "triggerPush — skipped before initial home catalog pull completed" }
@@ -148,6 +166,7 @@ object HomeCatalogSettingsSyncService {
 
     private suspend fun pushToRemote(token: PullToken) {
         runCatching {
+            val revision = UnsyncedChanges.revision(SyncedData.HomeCatalogs, token.profileId)
             val payload = HomeCatalogSettingsRepository.exportToSyncPayload()
             val jsonElement = mergedSharedPayloadJson(token, payload)
 
@@ -159,6 +178,7 @@ object HomeCatalogSettingsSyncService {
             }
             SupabaseProvider.client.postgrest.rpc("sync_push_home_catalog_settings", params)
             cachedSharedSettings = CachedSharedSettings(token = token, settingsJson = jsonElement)
+            UnsyncedChanges.markSynced(SyncedData.HomeCatalogs, token.profileId, revision)
             log.d { "pushToRemote — success" }
         }.onFailure { e ->
             log.e(e) { "pushToRemote — FAILED" }
