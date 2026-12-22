@@ -1158,6 +1158,40 @@ final class MPVPlayerViewController: UIViewController {
         setStringProperty("cache-secs", "\(enabled ? Self.storagePreloadSeconds : Self.memoryPreloadSeconds)")
     }
 
+    /// How many seconds of a live stream have to be loaded before it goes on after it ran dry, for the
+    /// first stop, the second and all later ones. After mpv's usual second, the next segment that comes
+    /// a little late stops an uneven stream again. A live stream cannot catch up, so what it waits for
+    /// once stays in reserve from then on.
+    private static let liveResumeSeconds = [4, 8, 12]
+    /// mpv's default.
+    private static let resumeSeconds = 1
+    /// A stream that ran this long without stopping starts over with the shortest wait.
+    private static let liveStopMemory: TimeInterval = 300
+    private var isLiveStream = false
+    private var isWaitingForCache = false
+    private var liveStopCount = 0
+    private var lastLiveStopUptime: TimeInterval = 0
+
+    private func configureLiveResume(isLive: Bool) {
+        isLiveStream = isLive
+        isWaitingForCache = false
+        liveStopCount = 0
+        setStringProperty("cache-pause-wait", "\(isLive ? Self.liveResumeSeconds[0] : Self.resumeSeconds)")
+    }
+
+    private func handleWaitingForCache(_ isWaiting: Bool) {
+        let hasStopped = isWaiting && !isWaitingForCache
+        isWaitingForCache = isWaiting
+        guard hasStopped, isLiveStream, isFileLoaded else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastLiveStopUptime > Self.liveStopMemory { liveStopCount = 0 }
+        lastLiveStopUptime = now
+        liveStopCount += 1
+        let seconds = Self.liveResumeSeconds[min(liveStopCount, Self.liveResumeSeconds.count) - 1]
+        setStringProperty("cache-pause-wait", "\(seconds)")
+        InAppLogBridge.shared.info(tag: "MPV/iOS", message: "Live stream ran dry, stop \(liveStopCount); goes on with \(seconds)s loaded")
+    }
+
     private func setSetupOption(_ name: String, _ value: String) {
         guard let ctx = mpv else { return }
         let status = mpv_set_option_string(ctx, name, value)
@@ -1459,11 +1493,17 @@ final class MPVPlayerViewController: UIViewController {
         )
         activeRequestHeaders = sanitizedHeaders
         applyRequestHeaders(sanitizedHeaders)
+        // A single HLS quality is opened through a playlist file. mpv takes that for local media and
+        // reads only about a second ahead, although the segments come from the network.
+        let opensPlaylistFile = request.urlString.hasPrefix("file://") && request.urlString.hasSuffix(".m3u8")
+        setStringProperty("cache", opensPlaylistFile ? "yes" : "auto")
         setStringProperty(
             "demuxer-lavf-o",
             request.lavfOptions.isEmpty ? MPVPlayerViewController.baseDemuxerLavfOptions : request.lavfOptions
         )
         configurePreload(toStorage: request.preloadToStorage && !isEmbeddedPreviewMode)
+        // Live streams are what is not preloaded, see PlayerEngine.ios.kt.
+        configureLiveResume(isLive: !request.preloadToStorage && !isEmbeddedPreviewMode)
         isPlayerLoading = true
         isPlayerEnded = false
         playbackStateGeneration &+= 1
@@ -3136,6 +3176,13 @@ final class MPVPlayerViewController: UIViewController {
                                 .map { String(cString: $0) }
                             : nil
                         DispatchQueue.main.async { self.setVideoColorMatrix(matrix) }
+                    } else if name == "paused-for-cache" {
+                        let isWaiting = property?.pointee.format == MPV_FORMAT_FLAG
+                            && property?.pointee.data?.assumingMemoryBound(to: Int32.self).pointee == 1
+                        DispatchQueue.main.async {
+                            self.handleWaitingForCache(isWaiting)
+                            self.updateState()
+                        }
                     } else {
                         DispatchQueue.main.async { self.updateState() }
                     }
