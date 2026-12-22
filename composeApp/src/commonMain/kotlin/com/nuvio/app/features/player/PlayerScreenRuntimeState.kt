@@ -161,6 +161,7 @@ internal class PlayerScreenRuntime(
     var autoQualityFallbackUrl: String? = null
     /** Auto keeps the quality of this source after a change that failed. */
     var autoQualityStopped by mutableStateOf(false)
+    var autoSource = AutoSourceState()
 
     var activeSourceHeaders by mutableStateOf(sanitizePlaybackHeaders(sourceHeaders))
     var activeSourceResponseHeaders by mutableStateOf(sanitizePlaybackResponseHeaders(sourceResponseHeaders))

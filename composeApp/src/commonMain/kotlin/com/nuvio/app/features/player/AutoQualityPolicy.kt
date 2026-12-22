@@ -28,6 +28,7 @@ internal data class AutoQualitySample(
 internal class AutoQualityPolicy(
     private val bandwidths: List<Long>,
     startIndex: Int,
+    private var raiseHoldMs: Long = RAISE_HOLD_MS,
 ) {
     var index: Int = startIndex.coerceIn(bandwidths.indices)
         private set
@@ -40,7 +41,6 @@ internal class AutoQualityPolicy(
     private var lastTroubleAtMs: Long? = null
     private var switchedAtMs: Long? = null
     private var lastRaiseAtMs: Long? = null
-    private var raiseHoldMs = RAISE_HOLD_MS
     private var slowOpeningHandled = false
 
     /** Takes in [sample] and returns the variant to change to, or null to stay on this one. */

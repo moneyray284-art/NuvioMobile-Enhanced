@@ -1,6 +1,5 @@
 package com.nuvio.app.features.player
 
-import androidx.compose.ui.Modifier
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -102,7 +101,7 @@ class AutoQualityRuntimeTest {
         isLoading = false, isPlaying = true, positionMs = 900_000L, durationMs = 912_000L,
     )
 
-    private fun qualityRuntime(contentType: String = "sport") = runtime(contentType).apply {
+    private fun qualityRuntime(contentType: String = "sport") = testPlayerRuntime(contentType, SOURCE_URL).apply {
         activePlaybackSourceUrl = "file:///1080.m3u8"
         playerQualityState = PlayerQualitySelectionState(
             sourceUrl = activeSourceUrl,
@@ -115,45 +114,6 @@ class AutoQualityRuntimeTest {
             recommendedVariantId = "1080",
         )
     }
-
-    private fun runtime(contentType: String = "sport") = PlayerScreenRuntime(
-        PlayerScreenArgs(
-            profileId = 1,
-            title = "Title",
-            sourceUrl = SOURCE_URL,
-            sourceAudioUrl = null,
-            sourceHeaders = emptyMap(),
-            sourceResponseHeaders = emptyMap(),
-            streamType = null,
-            providerName = "Provider",
-            streamTitle = "Source",
-            streamSubtitle = null,
-            initialBingeGroup = null,
-            pauseDescription = null,
-            onBack = {},
-            onOpenInExternalPlayer = null,
-            onOpenExternalUrl = null,
-            modifier = Modifier,
-            logo = null,
-            poster = null,
-            background = null,
-            seasonNumber = null,
-            episodeNumber = null,
-            episodeTitle = null,
-            episodeThumbnail = null,
-            contentType = contentType,
-            videoId = "tt1234567",
-            parentMetaId = "tt1234567",
-            parentMetaType = "sport",
-            providerAddonId = null,
-            torrentInfoHash = null,
-            torrentFileIdx = null,
-            torrentFilename = null,
-            torrentTrackers = emptyList(),
-            initialPositionMs = 0L,
-            initialProgressFraction = null,
-        ),
-    )
 
     private companion object {
         const val SOURCE_URL = "https://example.com/video.m3u8"

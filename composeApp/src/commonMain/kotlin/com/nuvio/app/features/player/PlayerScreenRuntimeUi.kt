@@ -382,6 +382,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     }
 
     BindAutoQualityEffects()
+    BindAutoSourceEffects()
 
     val keyboardFocusRequester = remember { FocusRequester() }
     val keyboardShortcutsEnabled = remember {
@@ -642,6 +643,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     onError = { message ->
                         if (!active.value || playbackKey != activePlaybackKey) return@PlatformPlayerSurface
                         if (message != null && tryUndoAutoQualityAfterError(message)) {
+                            return@PlatformPlayerSurface
+                        }
+                        if (message != null && tryUndoAutoSourceAfterError(message)) {
                             return@PlatformPlayerSurface
                         }
                         if (message != null && tryRefreshExpiredLinkAfterError(message)) {
