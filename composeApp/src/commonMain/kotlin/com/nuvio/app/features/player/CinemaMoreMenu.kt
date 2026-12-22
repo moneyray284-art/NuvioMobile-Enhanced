@@ -242,7 +242,12 @@ internal fun CinemaMoreMenuPopup(
                 .width(minOf(CinemaMoreMenuWidth, maxWidth))
                 .heightIn(max = maxHeight)
                 .shadow(16.dp, cardShape)
-                .playerFrostedPanelSurface(shape = cardShape, blurRadius = 20.dp, rim = true)
+                .playerFrostedPanelSurface(
+                    shape = cardShape,
+                    blurRadius = 20.dp,
+                    rim = true,
+                    artwork = LocalPlayerPanelArtwork.current,
+                )
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
