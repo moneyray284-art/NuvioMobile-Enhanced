@@ -866,7 +866,7 @@ fun ActiveProfileMiniAvatar(
     val borderColor = if (selected) {
         tokens.colors.borderSelected
     } else {
-        avatarColor.copy(alpha = 0.5f)
+        iconColorOverride ?: avatarColor.copy(alpha = 0.5f)
     }
 
     Box(

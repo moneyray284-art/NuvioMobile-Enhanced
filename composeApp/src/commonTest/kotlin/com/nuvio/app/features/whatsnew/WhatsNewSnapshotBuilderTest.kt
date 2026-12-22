@@ -462,6 +462,27 @@ class WhatsNewSnapshotBuilderTest {
     }
 
     @Test
+    fun lastCheckedCountsAMonthOnlyOnceItsLastDayIsReached() {
+        listOf(
+            Triple("2026-01-31", "2026-02-27", LastCheckedAge(3L, LastCheckedUnit.WEEK)),
+            Triple("2026-01-31", "2026-03-30", LastCheckedAge(1L, LastCheckedUnit.MONTH)),
+            Triple("2026-03-31", "2026-04-30", LastCheckedAge(1L, LastCheckedUnit.MONTH)),
+            Triple("2024-02-29", "2025-02-27", LastCheckedAge(11L, LastCheckedUnit.MONTH)),
+            Triple("2024-02-29", "2025-02-28", LastCheckedAge(1L, LastCheckedUnit.YEAR)),
+        ).forEach { (start, end, expected) ->
+            assertEquals(
+                expected,
+                calculateLastCheckedAge(
+                    fetchedAtMillis = Instant.parse("${start}T12:00:00Z").toEpochMilliseconds(),
+                    nowMillis = Instant.parse("${end}T12:00:00Z").toEpochMilliseconds(),
+                    timeZone = TimeZone.UTC,
+                ),
+                "$start to $end",
+            )
+        }
+    }
+
+    @Test
     fun lastCheckedUsesLocalCalendarDaysAcrossDaylightSavingTime() {
         val timeZone = TimeZone.of("Europe/Berlin")
         val start = Instant.parse("2026-03-28T02:30:00Z")

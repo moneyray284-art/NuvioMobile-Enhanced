@@ -69,9 +69,18 @@ class RatingsVisibilityTest {
         checkAllEpisodeLayouts(episode.copy(rating = 6.2), ratingText = "6.2")
     }
 
+    @Test
+    fun allEpisodeLayoutsShowTheAddonRatingOnlyWithoutAFetchedOne() {
+        checkAllEpisodeLayouts(
+            episode.copy(imdbRating = 8.4, rating = 6.2),
+            ratingText = "8.4",
+            hiddenRatingText = "6.2",
+        )
+    }
+
     private val episode = MetaVideo(id = "tt1234567:1:1", title = "Episode", season = 1, episode = 1)
 
-    private fun checkAllEpisodeLayouts(episode: MetaVideo, ratingText: String) {
+    private fun checkAllEpisodeLayouts(episode: MetaVideo, ratingText: String, hiddenRatingText: String? = null) {
         val visibility = mutableStateOf(EpisodeRatingsVisibility.SHOW_ALL)
         val watchedKeys = mutableStateOf(emptySet<String>())
         val progress = mutableStateOf(emptyMap<String, WatchProgressEntry>())
@@ -114,6 +123,7 @@ class RatingsVisibilityTest {
                 progress.value = emptyMap()
             }
             compose.onNodeWithText(ratingText).assertIsDisplayed()
+            hiddenRatingText?.let { compose.onNodeWithText(it).assertDoesNotExist() }
 
             compose.runOnIdle { visibility.value = EpisodeRatingsVisibility.HIDE_UNWATCHED_EPISODES }
             compose.onNodeWithText(ratingText).assertDoesNotExist()
