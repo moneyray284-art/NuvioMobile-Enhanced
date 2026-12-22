@@ -57,7 +57,7 @@ fun PlayerSourcesPanel(
         onDismiss = onDismiss,
         floating = floating,
         cinemaDenseSurface = cinemaDenseSurface,
-        nativeGlass = true,
+        titleArtwork = true,
         modifier = modifier,
     ) {
         if (cinemaDenseSurface) {

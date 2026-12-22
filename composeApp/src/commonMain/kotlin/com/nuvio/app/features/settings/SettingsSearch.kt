@@ -51,7 +51,6 @@ import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.player.PlayerSettingsRepository
-import com.nuvio.app.features.player.isNativePanelGlassSupported
 import com.nuvio.app.features.usenet.UsenetRepository
 import com.nuvio.app.isIos
 import com.nuvio.app.supportsPosterNavigationMotion
@@ -693,11 +692,6 @@ internal fun settingsSearchEntries(
                 stringResource(Res.string.settings_playback_control_glass),
                 stringResource(Res.string.settings_playback_control_glass_description),
             ),
-            if (isNativePanelGlassSupported()) PlaybackSearchRow(
-                "player-panel-glass",
-                stringResource(Res.string.settings_playback_panel_glass),
-                stringResource(Res.string.settings_playback_panel_glass_description),
-            ) else null,
             PlaybackSearchRow(
                 "player-skip-buttons",
                 stringResource(Res.string.settings_playback_show_skip_buttons),

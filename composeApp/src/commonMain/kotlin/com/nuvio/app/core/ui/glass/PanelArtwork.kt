@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.nuvio.app.core.ui.rememberArtworkBackdrop
@@ -50,11 +49,9 @@ internal fun rememberPanelArtwork(imageUrl: String?): PanelArtwork? {
     }
 }
 
-internal fun Modifier.panelArtwork(artwork: PanelArtwork): Modifier = drawBehind { drawPanelArtwork(artwork) }
-
-internal fun DrawScope.drawPanelArtwork(artwork: PanelArtwork, alpha: Float = 1f) {
+internal fun Modifier.panelArtwork(artwork: PanelArtwork): Modifier = drawBehind {
     val target = IntSize(size.width.roundToInt(), size.height.roundToInt())
-    if (target.width <= 0 || target.height <= 0) return
+    if (target.width <= 0 || target.height <= 0) return@drawBehind
     val source = IntSize(artwork.image.width, artwork.image.height)
     val part = panelArtworkCrop(source, target)
     drawImage(
@@ -62,7 +59,6 @@ internal fun DrawScope.drawPanelArtwork(artwork: PanelArtwork, alpha: Float = 1f
         srcOffset = IntOffset((source.width - part.width) / 2, (source.height - part.height) / 2),
         srcSize = part,
         dstSize = target,
-        alpha = alpha,
         colorFilter = artwork.filter,
         filterQuality = FilterQuality.High,
     )

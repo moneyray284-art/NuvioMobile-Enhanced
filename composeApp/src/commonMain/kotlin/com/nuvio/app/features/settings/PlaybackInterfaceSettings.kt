@@ -35,7 +35,6 @@ import com.nuvio.app.features.player.MaxSeekPreviewMakers
 import com.nuvio.app.features.player.MinSeekPreviewMakers
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.formatPlaybackSpeedLabel
-import com.nuvio.app.features.player.isNativePanelGlassSupported
 import com.nuvio.app.features.player.seekpreview.SeekPreviewDisk
 import com.nuvio.app.features.player.seekpreview.SeekPreviewFullSet
 import nuvio.composeapp.generated.resources.*
@@ -214,16 +213,6 @@ internal fun PlaybackInterfaceSettings(
                     isTablet = isTablet,
                     onCheckedChange = PlayerSettingsRepository::setPlayerControlGlassEnabled,
                 )
-                if (isNativePanelGlassSupported()) {
-                    SettingsGroupDivider(isTablet = isTablet)
-                    SettingsSwitchRow(
-                        title = stringResource(Res.string.settings_playback_panel_glass),
-                        description = stringResource(Res.string.settings_playback_panel_glass_description),
-                        checked = settings.playerPanelGlassEnabled,
-                        isTablet = isTablet,
-                        onCheckedChange = PlayerSettingsRepository::setPlayerPanelGlassEnabled,
-                    )
-                }
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_playback_avoid_display_cutout),
