@@ -969,7 +969,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val cinemaPauseIdleEligible = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
         playerSettingsUiState.pauseOverlayEnabled &&
         !playbackSnapshot.isPlaying &&
-        !shouldPlay &&
+        // A pause from Control Center, the lock screen or headphones leaves shouldPlay on.
+        (!shouldPlay || (initialLoadCompleted && !playbackSnapshot.isEnded)) &&
         !playbackSnapshot.isLoading &&
         playbackSnapshot.durationMs > 0L &&
         errorMessage == null &&
