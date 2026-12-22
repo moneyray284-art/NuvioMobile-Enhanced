@@ -1172,6 +1172,12 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                     showSubtitleModal = true
                 }
             } else null,
+            onSubtitleLongClick = if (!isLiveTvPlayback) {
+                {
+                    clearAutoSubtitleState()
+                    toggleSubtitlesFromControls()
+                }
+            } else null,
             onAudioClick = {
                 refreshTracks()
                 showAudioModal = true
@@ -1287,7 +1293,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                             season = activeSeasonNumber,
                             episode = activeEpisodeNumber,
                             episodeTitle = activeEpisodeTitle,
-                            contentEndSeconds = contentEndIntervals.creditsStartSeconds(),
+                            contentEndSeconds = contentEndMarkerIntervals().creditsStartSeconds(),
                         ),
                     )
                 }
@@ -1625,7 +1631,7 @@ private fun PlayerScreenRuntime.playbackResolutionLabel(forButton: Boolean): Str
 
 @Composable
 private fun PlayerScreenRuntime.RenderPlayerModals() {
-    val displayedPositionMs = if (showChaptersPanel || showSubmitIntroModal) {
+    val displayedPositionMs = if (showChaptersPanel || showSubmitIntroModal || subtitleSyncPanel != null) {
         scrubbingPositionMs ?: playbackSnapshot.positionMs
     } else {
         Snapshot.withoutReadObservation { scrubbingPositionMs ?: playbackSnapshot.positionMs }
@@ -1721,35 +1727,13 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         subtitleAutoSyncState = subtitleAutoSyncState,
         onBuiltInSubtitleTrackSelected = { index ->
             clearAutoSubtitleState()
-            if (serverSubtitleTracks.isNotEmpty() && index >= 0) {
-                selectServerSubtitleTrack(index)
-            } else {
-                val wasCustom = useCustomSubtitles
-                isUserExplicitSubtitleSelection = true
-                preferredSubtitleSelectionApplied = true
-                selectedSubtitleIndex = index
-                selectedAddonSubtitleId = null
-                useCustomSubtitles = false
-                persistInternalSubtitlePreference(subtitleTracks.firstOrNull { it.index == index })
-                if (wasCustom) {
-                    playerController?.clearExternalSubtitleAndSelect(index)
-                } else {
-                    playerController?.selectSubtitleTrack(index)
-                }
-                if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
-            }
+            selectBuiltInSubtitleByUser(index)
         },
         onAddonSubtitleSelected = { addon ->
             clearAutoSubtitleState()
-            isUserExplicitSubtitleSelection = true
-            selectedAddonSubtitleId = addon.selectionKey
-            selectedSubtitleIndex = -1
-            useCustomSubtitles = true
-            preferredSubtitleSelectionApplied = true
-            persistAddonSubtitlePreference(addon)
-            attachSelectedAddonSubtitleWithAutoSync(addon.url) // AutoSync hook
-            if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
+            selectAddonSubtitleByUser(addon)
         },
+        onAddonSubtitleLongPress = { addon -> openSubtitleSyncPanel(addon) },
         onSubtitleStyleChanged = { style ->
             if (isAssSubtitleStyleActive) {
                 PlayerSettingsRepository.setAssSubtitleStyle(style)
@@ -1763,7 +1747,10 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         onAutoSyncCapture = { captureSubtitleAutoSyncTime() },
         onAutoSyncCueSelected = { cue -> applySubtitleAutoSyncCue(cue) },
         onAutoSyncReload = { loadSubtitleAutoSyncCues(force = true) },
-        onSubtitleModalDismissed = { showSubtitleModal = false },
+        onSubtitleModalDismissed = {
+            subtitleSyncPanel = null
+            showSubtitleModal = false
+        },
         showVideoSettingsModal = showVideoSettingsModal,
         playerSettings = playerSettingsUiState,
         onVideoSettingsChanged = {
@@ -1931,6 +1918,16 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             )
         }
     }
+    LaunchedEffect(showSubtitleModal) {
+        if (!showSubtitleModal) subtitleSyncPanel = null
+    }
+    SubtitleSyncPanel(
+        panel = subtitleSyncPanel.takeIf { showSubtitleModal },
+        positionMs = displayedPositionMs,
+        userDelayMs = subtitleDelayMs,
+        onAction = { action -> applySubtitleSyncAction(action) },
+        onDismiss = { subtitleSyncPanel = null },
+    )
     StreamInfoOverlay(
         visible = showStreamInfo,
         addonName = activeProviderName,
