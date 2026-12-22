@@ -86,6 +86,7 @@ internal fun PlayerChaptersPanel(
             visible = visible,
             onDismiss = onDismiss,
             cinemaDenseSurface = true,
+            titleArtwork = true,
             modifier = modifier,
         ) {
             Column(
@@ -186,6 +187,7 @@ internal fun PlayerChaptersPanel(
                         blurRadius = 24.dp,
                         tint = PlayerGlassTint,
                         rim = true,
+                        artwork = LocalPlayerPanelArtwork.current,
                     )
                     .clickable(
                         interactionSource = panelInteraction,

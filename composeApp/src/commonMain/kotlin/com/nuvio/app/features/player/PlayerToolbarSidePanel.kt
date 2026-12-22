@@ -35,6 +35,7 @@ internal fun PlayerToolbarSidePanel(
         visible = visible,
         onDismiss = onDismiss,
         width = 460.dp,
+        titleArtwork = true,
     ) {
         Column(
             modifier = Modifier
@@ -78,6 +79,7 @@ internal fun LegacyPlayerButtonsSidePanel(
         visible = visible,
         onDismiss = onDismiss,
         width = 460.dp,
+        titleArtwork = true,
     ) {
         Column(
             modifier = Modifier

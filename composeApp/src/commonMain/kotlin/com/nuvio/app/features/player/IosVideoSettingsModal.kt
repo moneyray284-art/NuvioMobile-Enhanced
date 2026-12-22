@@ -84,6 +84,7 @@ internal fun IosVideoSettingsModal(
         onDismiss = onDismiss,
         floating = floating,
         cinemaDenseSurface = cinemaDenseSurface,
+        titleArtwork = true,
         modifier = modifier,
     ) {
         Column(

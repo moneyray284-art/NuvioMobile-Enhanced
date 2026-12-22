@@ -931,6 +931,7 @@ private fun PlayerHeader(
                         buttonSize = metrics.headerIconSize + 16.dp,
                         iconSize = metrics.headerIconSize,
                         contentDescription = stringResource(Res.string.compose_player_close),
+                        kineticRim = false,
                     )
                 }
             }
