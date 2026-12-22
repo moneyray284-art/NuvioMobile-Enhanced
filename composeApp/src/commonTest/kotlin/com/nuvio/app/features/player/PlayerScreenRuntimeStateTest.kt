@@ -3,6 +3,7 @@ package com.nuvio.app.features.player
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Modifier
 import com.nuvio.app.features.details.MetaVideo
+import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.StreamsUiState
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
@@ -28,6 +29,15 @@ class PlayerScreenRuntimeStateTest {
     @Test
     fun controlsStartHidden() {
         assertFalse(PlayerScreenRuntime(testPlayerScreenArgs()).controlsVisible)
+    }
+
+    @Test
+    fun repeatedMovieRecommendationsAreOfferedOnce() {
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs())
+        runtime.playerMoreLikeThis = listOf("tmdb:1", "tmdb:2", "tmdb:1").map { id ->
+            MetaPreview(id = id, type = "movie", name = id)
+        }
+        assertEquals(listOf("tmdb:1", "tmdb:2"), runtime.movieRecommendationCandidates.map { it.id })
     }
 
     @Test

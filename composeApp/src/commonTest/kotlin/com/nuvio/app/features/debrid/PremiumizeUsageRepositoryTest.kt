@@ -212,4 +212,38 @@ class PremiumizeUsageRepositoryTest {
         assertEquals("accent", timerColor(31L))
         assertEquals("accent", timerColor(365L))
     }
+
+    @Test
+    fun `account counts as loaded only after a successful answer`() = runTest {
+        var succeed = false
+        val (store, _) = testStore(
+            nowMs = { Instant.parse("2026-03-02T01:00:00Z").toEpochMilliseconds() },
+            fetchAccountInfo = {
+                DebridApiResponse(
+                    status = if (succeed) 200 else 503,
+                    body = if (succeed) PremiumizeAccountInfoDto(status = "success", customerId = "12345") else null,
+                    rawBody = "",
+                )
+            },
+        )
+
+        store.ensureLoaded()
+        assertFalse(store.uiState.value.accountLoaded)
+
+        store.refresh("key", force = true)
+        assertTrue(store.uiState.value.loadFailed)
+        assertFalse(store.uiState.value.accountLoaded)
+
+        succeed = true
+        store.refresh("key", force = true)
+        assertTrue(store.uiState.value.accountLoaded)
+        assertFalse(store.uiState.value.isPremium)
+
+        succeed = false
+        store.refresh("key", force = true)
+        assertTrue(store.uiState.value.accountLoaded)
+
+        store.refresh("other key", force = true)
+        assertFalse(store.uiState.value.accountLoaded)
+    }
 }

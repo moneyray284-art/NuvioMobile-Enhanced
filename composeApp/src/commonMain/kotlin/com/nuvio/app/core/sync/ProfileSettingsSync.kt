@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -63,6 +64,7 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 
 private const val PUSH_DEBOUNCE_MS = 1500L
+private const val REMEMBER_CHANGE_DEBOUNCE_MS = 300L
 
 object ProfileSettingsSync {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -81,6 +83,9 @@ object ProfileSettingsSync {
 
     @Volatile
     private var skipNextPushSignature: String? = null
+
+    @Volatile
+    private var lastSyncedSignature: String? = null
 
     private var observeJob: Job? = null
 
@@ -115,6 +120,7 @@ object ProfileSettingsSync {
             }
             isServerSyncInFlight = true
             try {
+                if (uploadUnsyncedChangesLocked(profileId)) return@withLock false
                 val localBlob = exportSettingsBlob()
                 if (ProfileRepository.activeProfileId != profileId) return@withLock false
                 val localSignature = buildSignature(localBlob)
@@ -127,9 +133,13 @@ object ProfileSettingsSync {
                 if (ProfileRepository.activeProfileId != profileId) return@withLock false
                 val response = result.decodeList<SettingsBlobResponse>().firstOrNull()
                 val remoteJson = response?.settingsJson
+                // A change made while the request was running must not be replaced either.
+                if (uploadUnsyncedChangesLocked(profileId)) return@withLock false
+                val revision = UnsyncedChanges.revision(SyncedData.ProfileSettings, profileId)
 
                 if (remoteJson == null) {
                     log.i { "pull(profileId=$profileId) — no remote settings blob found" }
+                    UnsyncedChanges.markSynced(SyncedData.ProfileSettings, profileId, revision)
                     return@withLock false
                 }
 
@@ -144,12 +154,14 @@ object ProfileSettingsSync {
                     val remoteSignature = buildSignature(remoteBlob)
                     if (remoteSignature == localSignature) {
                         log.d { "pull(profileId=$profileId) — remote matches local" }
+                        UnsyncedChanges.markSynced(SyncedData.ProfileSettings, profileId, revision)
                         return@withLock false
                     }
 
                     if (ProfileRepository.activeProfileId != profileId) return@withLock false
                     applyRemoteBlob(remoteBlob)
                     skipNextPushSignature = currentObservedStateSignature()
+                    UnsyncedChanges.markSynced(SyncedData.ProfileSettings, profileId, revision)
                 } finally {
                     isApplyingRemoteBlob = false
                 }
@@ -169,11 +181,7 @@ object ProfileSettingsSync {
         ensureRepositoriesLoaded()
         return syncMutex.withLock {
             runCatching {
-                val profileId = ProfileRepository.activeProfileId
-                val blob = exportSettingsBlob()
-                if (ProfileRepository.activeProfileId != profileId) return@runCatching false
-                pushToRemoteLocked(profileId, blob)
-                true
+                pushLocalSettingsLocked(ProfileRepository.activeProfileId)
             }.onFailure { error ->
                 log.e(error) { "pushCurrentProfileToRemote() — FAILED" }
             }.getOrDefault(false)
@@ -206,13 +214,17 @@ object ProfileSettingsSync {
         )
 
         observeJob = scope.launch {
-            var lastSyncedSignature = currentObservedStateSignature()
+            lastSyncedSignature = currentObservedStateSignature()
             combine(signatureFlows) { }
                 .drop(1)
-                .debounce(PUSH_DEBOUNCE_MS)
+                .debounce(REMEMBER_CHANGE_DEBOUNCE_MS)
+                .onEach { rememberUnsyncedChange() }
+                .debounce(PUSH_DEBOUNCE_MS - REMEMBER_CHANGE_DEBOUNCE_MS)
                 .collect {
                     val signature = currentObservedStateSignature()
-                    if (signature == lastSyncedSignature) return@collect
+                    val hasPending =
+                        UnsyncedChanges.hasPending(SyncedData.ProfileSettings, ProfileRepository.activeProfileId)
+                    if (signature == lastSyncedSignature && !hasPending) return@collect
                     if (signature == skipNextPushSignature) {
                         skipNextPushSignature = null
                         lastSyncedSignature = signature
@@ -220,10 +232,38 @@ object ProfileSettingsSync {
                     }
                     val authState = AuthRepository.state.value
                     if (authState !is AuthState.Authenticated || authState.isAnonymous) return@collect
-                    if (isApplyingRemoteBlob || isServerSyncInFlight) return@collect
-                    if (pushCurrentProfileToRemote()) lastSyncedSignature = signature
+                    if (isApplyingRemoteBlob || (isServerSyncInFlight && !hasPending)) return@collect
+                    pushCurrentProfileToRemote()
                 }
         }
+    }
+
+    /** Runs well before the upload, so the change also survives closing the app right after making it. */
+    private fun rememberUnsyncedChange() {
+        if (isApplyingRemoteBlob) return
+        val profileId = ProfileRepository.activeProfileId
+        val signature = currentObservedStateSignature()
+        if (signature == lastSyncedSignature || signature == skipNextPushSignature) return
+        // Changing a setting back to the skipped state later is a change of its own.
+        skipNextPushSignature = null
+        UnsyncedChanges.markChanged(SyncedData.ProfileSettings, profileId)
+    }
+
+    private suspend fun uploadUnsyncedChangesLocked(profileId: Int): Boolean {
+        if (!UnsyncedChanges.hasPending(SyncedData.ProfileSettings, profileId)) return false
+        log.i { "pull(profileId=$profileId) — uploading local settings the account has not received yet" }
+        pushLocalSettingsLocked(profileId)
+        return true
+    }
+
+    private suspend fun pushLocalSettingsLocked(profileId: Int): Boolean {
+        val revision = UnsyncedChanges.revision(SyncedData.ProfileSettings, profileId)
+        val blob = exportSettingsBlob()
+        if (ProfileRepository.activeProfileId != profileId) return false
+        pushToRemoteLocked(profileId, blob)
+        lastSyncedSignature = buildSignature(blob)
+        UnsyncedChanges.markSynced(SyncedData.ProfileSettings, profileId, revision)
+        return true
     }
 
     private suspend fun pushToRemoteLocked(profileId: Int, blob: MobileProfileSettingsBlob) {

@@ -969,7 +969,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val cinemaPauseIdleEligible = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
         playerSettingsUiState.pauseOverlayEnabled &&
         !playbackSnapshot.isPlaying &&
-        !shouldPlay &&
+        // A pause from Control Center, the lock screen or headphones leaves shouldPlay on.
+        (!shouldPlay || (initialLoadCompleted && !playbackSnapshot.isEnded)) &&
         !playbackSnapshot.isLoading &&
         playbackSnapshot.durationMs > 0L &&
         errorMessage == null &&
@@ -2012,6 +2013,8 @@ internal val PlayerScreenRuntime.movieRecommendationCandidates: List<MetaPreview
         return (playerMoreLikeThis ?: playerMeta?.moreLikeThis).orEmpty()
             .asSequence()
             .filterNot { it.id == parentMetaId }
+            // The suggestion rows key their items by type and id, and a repeated key crashes them.
+            .distinctBy { it.type to it.id }
             .filterNot { WatchingState.isPosterWatched(watchedKeys = watchedKeys, item = it) }
             .take(MOVIE_RECOMMENDATION_LIMIT)
             .toList()

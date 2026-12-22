@@ -102,6 +102,8 @@ internal object LiquidGlassEffectDefaults {
 
 private val liquidGlassSettingsJson = Json {
     ignoreUnknownKeys = true
+    // The lens defaults differ from the class defaults, so a value left out would be read back wrong.
+    encodeDefaults = true
 }
 
 internal fun encodeLiquidGlassEffectSettings(

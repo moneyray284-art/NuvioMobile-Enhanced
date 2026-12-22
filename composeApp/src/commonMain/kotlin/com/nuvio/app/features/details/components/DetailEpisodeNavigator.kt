@@ -84,6 +84,7 @@ import com.nuvio.app.core.ui.glass.liquidGlassBackdropCopy
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
+import com.nuvio.app.core.ui.withDuplicateSafeLazyKeys
 import com.nuvio.app.features.details.MetaVideo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -627,7 +628,10 @@ internal fun LazyListScope.detailEpisodeListItems(
         }
         emitted += 1
     } else {
-        items(shown, key = { episode -> "detail-episode-${episode.navigatorKey()}" }) { episode ->
+        items(
+            items = shown.withDuplicateSafeLazyKeys { episode -> "detail-episode-${episode.navigatorKey()}" },
+            key = { entry -> entry.lazyKey },
+        ) { (episode) ->
             EpisodeSectionContainer(horizontalPadding, contentMaxWidth, bottom = 12.dp) {
                 DetailSeriesListEpisode(
                     meta = meta,

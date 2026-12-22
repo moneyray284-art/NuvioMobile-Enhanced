@@ -231,8 +231,8 @@ object ThemeColors {
         accentGradient = listOf(
             Color(0xFF7F1D1D),
             Color(0xFFFF1E42),
-            Color(0xFFFF6B6B),
-            Color(0xFFFFE4E6),
+            Color(0xFFD91A3C),
+            Color(0xFFB5122F),
         ),
         nativeAccentHex = "#FF1E42",
         onSecondary = Color.White,

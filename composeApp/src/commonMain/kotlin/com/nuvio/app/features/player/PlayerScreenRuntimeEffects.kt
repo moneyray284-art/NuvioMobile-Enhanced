@@ -175,6 +175,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         selectedSubtitleIndex = -1
         selectedAddonSubtitleId = null
         useCustomSubtitles = false
+        // A built-in track's index belongs to the previous file; here it can be another language.
+        if (subtitleBeforeToggleOff is SubtitleBeforeToggleOff.Internal) subtitleBeforeToggleOff = null
         showSourcesPanel = false
         showEpisodesPanel = false
         showChaptersPanel = false

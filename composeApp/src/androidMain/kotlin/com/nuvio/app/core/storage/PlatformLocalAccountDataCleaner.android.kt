@@ -17,6 +17,7 @@ internal actual object PlatformLocalAccountDataCleaner {
         "nuvio_profile_pin_cache",
         "nuvio_theme_settings",
         "nuvio_poster_card_style",
+        "nuvio_custom_poster_url",
         "nuvio_debrid_settings",
         "nuvio_mdblist_settings",
         "nuvio_mdblist_auth",

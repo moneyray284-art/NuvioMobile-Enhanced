@@ -459,29 +459,7 @@ internal fun PlayerControlActions(
                         ) {
                             primaryActions.forEach { action ->
                                 Box {
-                                    IconButton(
-                                        onClick = {
-                                            onInteraction()
-                                            action.onClick()
-                                        },
-                                        modifier = Modifier.size(36.dp),
-                                    ) {
-                                        if (action.painter != null) {
-                                            Icon(
-                                                painter = action.painter,
-                                                contentDescription = action.description,
-                                                tint = action.tint,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        } else if (action.icon != null) {
-                                            Icon(
-                                                imageVector = action.icon,
-                                                contentDescription = action.description,
-                                                tint = action.tint,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                    }
+                                    CinemaDockAction(action = action, onInteraction = onInteraction)
                                     action.popup?.invoke()
                                 }
                             }
@@ -677,6 +655,40 @@ private fun PlayerAction(
     }
     IconButton(onClick = onClick, modifier = buttonModifier) {
         PlayerActionIcon(description, icon, painter, iconSize, tint)
+    }
+}
+
+@Composable
+private fun CinemaDockAction(
+    action: PlayerControlAction,
+    onInteraction: () -> Unit,
+) {
+    val onClick = {
+        onInteraction()
+        action.onClick()
+    }
+    val onLongClick = action.onLongClick
+    if (onLongClick != null) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClick = {
+                        onInteraction()
+                        onLongClick()
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            PlayerActionIcon(action.description, action.icon, action.painter, 20.dp, action.tint)
+        }
+        return
+    }
+    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        PlayerActionIcon(action.description, action.icon, action.painter, 20.dp, action.tint)
     }
 }
 
