@@ -35,6 +35,13 @@ internal fun PlayerScreenRuntime.playReplacementSource(stream: StreamItem, url: 
     stopActiveP2pStream()
     // A newer engine session has already replaced it; otherwise the source it played is left.
     UsenetPlayback.release(activeSourceUrl)
+    setActiveSource(stream, url)
+    showSourcesPanel = false
+    controlsVisible = true
+}
+
+/** Makes [stream] at [url] the source that plays, with everything that belongs to it. */
+internal fun PlayerScreenRuntime.setActiveSource(stream: StreamItem, url: String) {
     externalSubtitles = stream.externalSubtitles
     activeSourceUrl = url
     activeSourceAudioUrl = null
@@ -53,8 +60,6 @@ internal fun PlayerScreenRuntime.playReplacementSource(stream: StreamItem, url: 
     activeSubtitleExtras = SubtitleRequestExtras.from(stream.behaviorHints, url)
     currentStreamFilename = stream.behaviorHints.filename
     currentStreamInfoHash = stream.infoHash
-    showSourcesPanel = false
-    controlsVisible = true
 }
 
 /** Shows [message] as the playback error unless the next matching source is tried instead. */

@@ -62,7 +62,8 @@ class PlayerScreenRuntimeStateTest {
         runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot())
         assertEquals(0L, runtime.playbackSnapshot.durationMs)
 
-        runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot(durationMs = 121_000L))
+        // Ending far from the end counts as a broken stream, so this one plays to the last second.
+        runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot(positionMs = 120_000L, durationMs = 121_000L))
         runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot(isLoading = false, isEnded = true))
         assertTrue(runtime.isAtNextEpisodeThreshold())
     }

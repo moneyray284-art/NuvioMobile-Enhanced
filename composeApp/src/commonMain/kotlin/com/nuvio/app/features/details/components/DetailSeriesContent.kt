@@ -362,7 +362,7 @@ fun DetailSeriesContent(
                                     userRating = rememberUserRating(userRatingTarget),
                                     fallbackImage = meta.background ?: meta.poster,
                                     progressEntry = progressByVideoId[episodeVideoId],
-                                    tmdbRating = episode.tmdbRating,
+                                    tmdbRating = episode.tmdbOrOwnRating(episode.imdbRating),
                                     imdbRating = episode.imdbRating,
                                     isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
                                         WatchingState.isEpisodeWatched(
@@ -468,13 +468,14 @@ internal fun DetailSeriesListEpisode(
         )
         val userRatingTarget = remember(meta, episode) { meta.episodeUserRatingTarget(episode) }
         val downloadItem = episodeDownloadFor(episode)
+        val imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.imdbRating
         EpisodeListCard(
             video = episode,
             userRating = rememberUserRating(userRatingTarget),
             fallbackImage = meta.background ?: meta.poster,
             progressEntry = progressByVideoId[episodeVideoId],
-            tmdbRating = episode.tmdbRating ?: episode.rating,
-            imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.imdbRating,
+            tmdbRating = episode.tmdbOrOwnRating(imdbRating),
+            imdbRating = imdbRating,
             isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
                 WatchingState.isEpisodeWatched(
                     watchedKeys = watchedKeys,
@@ -950,7 +951,7 @@ private fun EpisodeHorizontalRow(
                 userRating = rememberUserRating(userRatingTarget),
                 fallbackImage = fallbackImage,
                 progressEntry = progressByVideoId[episodeVideoId],
-                tmdbRating = episode.tmdbRating,
+                tmdbRating = episode.tmdbOrOwnRating(episode.imdbRating),
                 imdbRating = episode.imdbRating,
                 isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
                     WatchingState.isEpisodeWatched(
@@ -1932,6 +1933,11 @@ private fun MetaVideo.seasonEpisodeKey(): Pair<Int, Int>? {
     val episodeNumber = episode ?: return null
     return seasonNumber to episodeNumber
 }
+
+// The addon's or server's own rating only stands in for a missing one. Downloaded episodes keep a copy
+// of their IMDb rating there, which would otherwise show up a second time as a TMDB rating.
+private fun MetaVideo.tmdbOrOwnRating(imdbRating: Double?): Double? =
+    tmdbRating ?: rating.takeIf { imdbRating == null }
 
 private fun formatEpisodeRating(rating: Double): String {
     val roundedTenths = (rating * 10.0).roundToInt()

@@ -926,6 +926,8 @@ internal fun PlayerScreenRuntime.saveDirectStreamForReuse(
 
 internal fun PlayerScreenRuntime.selectPlayerQuality(qualityId: String?) {
     selectedPlayerQualityId = qualityId.takeUnless { it == PlayerQualityAutoId }
+    autoQualityFallbackUrl = null
+    if (selectedPlayerQualityId == null) autoQualityStopped = false
     val selectedVariant = playerQualityState.selectedVariantFor(selectedPlayerQualityId)
     val playbackUrl = playerQualityState.playbackUrlFor(selectedPlayerQualityId) ?: activeSourceUrl
     showQualityPanel = false

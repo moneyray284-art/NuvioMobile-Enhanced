@@ -45,7 +45,7 @@ internal fun backdropControlColor(default: Color): Color =
         default
     }
 
-private val backdropCache = linkedMapOf<String, ImageBitmap>()
+private val backdropCache = linkedMapOf<Pair<String?, Int>, ImageBitmap>()
 private val backdropScrim = Brush.verticalGradient(
     0f to Color.Black.copy(alpha = 0.34f),
     0.55f to Color.Black.copy(alpha = 0.48f),
@@ -53,15 +53,20 @@ private val backdropScrim = Brush.verticalGradient(
 )
 
 @Composable
-internal fun rememberArtworkBackdrop(imageUrl: String?, enabled: Boolean = true): ImageBitmap? {
+internal fun rememberArtworkBackdrop(
+    imageUrl: String?,
+    enabled: Boolean = true,
+    decodeSize: Int = BackdropDecodeSize,
+): ImageBitmap? {
     val context = LocalPlatformContext.current
-    var image by remember(imageUrl) { mutableStateOf(backdropCache[imageUrl]) }
+    val key = imageUrl to decodeSize
+    var image by remember(key) { mutableStateOf(backdropCache[key]) }
 
-    LaunchedEffect(imageUrl, enabled, context) {
+    LaunchedEffect(key, enabled, context) {
         if (!enabled || imageUrl.isNullOrBlank() || image != null) return@LaunchedEffect
         val request = ImageRequest.Builder(context)
             .data(imageUrl)
-            .size(BackdropDecodeSize)
+            .size(decodeSize)
             .precision(Precision.EXACT)
             .build()
         val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult
@@ -69,7 +74,7 @@ internal fun rememberArtworkBackdrop(imageUrl: String?, enabled: Boolean = true)
         val blurred = withContext(Dispatchers.Default) {
             runCatching { prepareArtworkBackdrop(result.image) }.getOrNull()
         } ?: return@LaunchedEffect
-        backdropCache[imageUrl] = blurred
+        backdropCache[key] = blurred
         if (backdropCache.size > 8) backdropCache.remove(backdropCache.keys.first())
         image = blurred
     }

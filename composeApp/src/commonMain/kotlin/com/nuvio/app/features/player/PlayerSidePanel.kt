@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,10 @@ import nuvio.composeapp.generated.resources.collections_tab_all
 import nuvio.composeapp.generated.resources.streams_refresh
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
+import com.nuvio.app.core.ui.glass.PanelArtwork
+
+/** The title's blurred picture, for the panels that ask for it. Without one they keep the dark look. */
+internal val LocalPlayerPanelArtwork = compositionLocalOf<PanelArtwork?> { null }
 
 @Composable
 internal fun PlayerSidePanel(
@@ -70,6 +75,7 @@ internal fun PlayerSidePanel(
     modal: Boolean = true,
     floating: Boolean = false,
     cinemaDenseSurface: Boolean = false,
+    titleArtwork: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -150,6 +156,7 @@ internal fun PlayerSidePanel(
                         shape = shape,
                         blurRadius = if (floating) 20.dp else 28.dp,
                         rim = true,
+                        artwork = LocalPlayerPanelArtwork.current.takeIf { titleArtwork },
                     )
                     .clickable(
                         interactionSource = panelInteraction,

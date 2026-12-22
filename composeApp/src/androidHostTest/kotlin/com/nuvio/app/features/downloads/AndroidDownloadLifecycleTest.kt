@@ -1,6 +1,7 @@
 package com.nuvio.app.features.downloads
 
 import android.app.job.JobInfo
+import android.app.job.JobScheduler
 import org.robolectric.RuntimeEnvironment
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -11,6 +12,9 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowJobScheduler
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -61,11 +65,29 @@ class AndroidDownloadLifecycleTest {
     }
 
     @Test
-    fun missingSystemJobIsPausedInsteadOfSilentlyRescheduling() {
+    @Config(shadows = [SharedJobScheduler::class])
+    fun missingSystemJobIsScheduledAgain() {
+        SharedJobScheduler.reset(accepts = true)
         val scheduler = AndroidDownloadScheduler(RuntimeEnvironment.getApplication())
         val transfer = scheduler.store.begin(downloadItem().copy(fileName = "stopped.mkv"))
 
+        assertEquals(DownloadStatus.Downloading, scheduler.restore(transfer.item).status)
+        assertEquals(listOf(transfer.jobId), SharedJobScheduler.requests)
+
+        // A job the system still knows about is left alone.
+        assertEquals(DownloadStatus.Downloading, scheduler.restore(transfer.item).status)
+        assertEquals(1, SharedJobScheduler.requests.size)
+    }
+
+    @Test
+    @Config(shadows = [SharedJobScheduler::class])
+    fun missingSystemJobIsPausedWhenItCannotBeScheduledAgain() {
+        SharedJobScheduler.reset(accepts = false)
+        val scheduler = AndroidDownloadScheduler(RuntimeEnvironment.getApplication())
+        val transfer = scheduler.store.begin(downloadItem().copy(fileName = "refused.mkv"))
+
         assertEquals(DownloadStatus.Paused, scheduler.restore(transfer.item).status)
+        assertEquals(listOf(transfer.jobId), SharedJobScheduler.requests)
     }
 
     @Test
@@ -125,5 +147,37 @@ class AndroidDownloadLifecycleTest {
 
         assertEquals(DownloadStatus.Completed, scheduler.store.get(transfer.item.fileName)?.item?.status)
         assertEquals(10L, scheduler.store.get(transfer.item.fileName)?.item?.downloadedBytes)
+    }
+}
+
+// Robolectric starts with an empty job list for every namespace lookup; this one keeps the jobs.
+@Implements(className = "android.app.JobSchedulerImpl", isInAndroidSdk = false)
+class SharedJobScheduler : ShadowJobScheduler.ShadowJobSchedulerImpl() {
+    companion object {
+        val requests = mutableListOf<Int>()
+        private val pending = mutableMapOf<Int, JobInfo>()
+        private var accepts = true
+
+        fun reset(accepts: Boolean) {
+            requests.clear()
+            pending.clear()
+            this.accepts = accepts
+        }
+    }
+
+    @Implementation
+    override fun schedule(job: JobInfo): Int {
+        requests += job.id
+        if (!accepts) return JobScheduler.RESULT_FAILURE
+        pending[job.id] = job
+        return JobScheduler.RESULT_SUCCESS
+    }
+
+    @Implementation
+    override fun getPendingJob(jobId: Int): JobInfo? = pending[jobId]
+
+    @Implementation
+    override fun cancel(jobId: Int) {
+        pending.remove(jobId)
     }
 }

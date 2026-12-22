@@ -24,14 +24,17 @@ class HomeHeroSectionTest {
     }
 
     @Test
-    fun `mobile hero height stays compact without continue watching`() {
-        val layout = homeHeroLayout(
-            maxWidthDp = 390f,
-            viewportHeightDp = 844f,
-        )
+    fun `mobile hero keeps the poster shape in portrait`() {
+        for (belowSection in listOf(null, 300f)) {
+            val layout = homeHeroLayout(
+                maxWidthDp = 390f,
+                viewportHeightDp = 844f,
+                mobileBelowSectionHeightHintDp = belowSection,
+            )
 
-        assertEquals(false, layout.isTablet)
-        assertEquals(452.4f, layout.heroHeight.value, 0.001f)
+            assertEquals(false, layout.isTablet)
+            assertEquals(585f, layout.heroHeight.value, 0.001f)
+        }
     }
 
     @Test
@@ -46,9 +49,9 @@ class HomeHeroSectionTest {
     }
 
     @Test
-    fun `mobile hero height leaves room for continue watching card section`() {
-        val viewportHeight = 844f
-        val continueWatchingLayout = rememberContinueWatchingLayout(maxWidthDp = 390f)
+    fun `landscape mobile hero leaves room for continue watching card section`() {
+        val viewportHeight = 390f
+        val continueWatchingLayout = rememberContinueWatchingLayout(maxWidthDp = 580f)
         val continueWatchingHeight = continueWatchingSectionHeightEstimate(
             style = ContinueWatchingSectionStyle.Card,
             layout = continueWatchingLayout,
@@ -60,7 +63,7 @@ class HomeHeroSectionTest {
             basePosterWidthDp = 110,
         )
         val layout = homeHeroLayout(
-            maxWidthDp = 390f,
+            maxWidthDp = 580f,
             viewportHeightDp = viewportHeight,
             mobileBelowSectionHeightHintDp = reserveHeight.value,
         )
@@ -69,14 +72,14 @@ class HomeHeroSectionTest {
     }
 
     @Test
-    fun `mobile hero can shrink below default minimum to fit short viewport`() {
+    fun `landscape mobile hero can shrink below default minimum to fit short viewport`() {
         val layout = homeHeroLayout(
-            maxWidthDp = 390f,
-            viewportHeightDp = 568f,
-            mobileBelowSectionHeightHintDp = 300f,
+            maxWidthDp = 568f,
+            viewportHeightDp = 320f,
+            mobileBelowSectionHeightHintDp = 100f,
         )
 
         assertEquals(false, layout.isTablet)
-        assertEquals(268f, layout.heroHeight.value, 0.001f)
+        assertEquals(220f, layout.heroHeight.value, 0.001f)
     }
 }

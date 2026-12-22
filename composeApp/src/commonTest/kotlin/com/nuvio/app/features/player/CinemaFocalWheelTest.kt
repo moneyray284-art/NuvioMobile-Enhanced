@@ -76,11 +76,12 @@ class CinemaFocalWheelTest {
 
     @Test
     fun clippedTopItemNeverHoldsFocus() {
-        // index 2 is 70% clipped off the top edge (-70..30), so focus hands off to index 3
+        // viewport 0..400 -> focalY = 112
+        // index 2 is 30% clipped off the top edge, so focus hands off to index 3 although 2 is nearer
         val visible = listOf(
-            CinemaWheelItemSpan(index = 2, offset = -70, size = 100),
-            CinemaWheelItemSpan(index = 3, offset = 34, size = 70),
-            CinemaWheelItemSpan(index = 4, offset = 110, size = 70),
+            CinemaWheelItemSpan(index = 2, offset = -72, size = 240),  // center 48 -> dist 64
+            CinemaWheelItemSpan(index = 3, offset = 172, size = 70),   // center 207 -> dist 95
+            CinemaWheelItemSpan(index = 4, offset = 246, size = 70),   // center 281 -> dist 169
         )
         val index = computeCinemaWheelFocalIndex(
             viewportStartOffset = 0,

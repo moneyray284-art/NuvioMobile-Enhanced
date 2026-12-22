@@ -73,12 +73,14 @@ class PlayerSurfaceGesturesTest {
                     )
                     .playerSurfaceDragGestures(
                         gestureController = gestureController,
+                        playerController = null,
                         layoutSize = IntSize(320, 180),
                         playbackGesturesEnabled = playbackReady.value,
                         sideGestureSystemEdgeExclusionPx = 0f,
                         horizontalSeekSystemEdgeExclusionPx = backGestureEdgePx,
                         playerControlsLockedState = locked,
                         touchGesturesEnabledState = rememberUpdatedState(true),
+                        swipeToSeekEnabledState = rememberUpdatedState(true),
                         isHoldToSpeedGestureActiveState = rememberUpdatedState(false),
                         currentPositionMsState = rememberUpdatedState(30_000L),
                         currentDurationMsState = rememberUpdatedState(120_000L),
@@ -86,6 +88,7 @@ class PlayerSurfaceGesturesTest {
                         showHorizontalSeekPreviewState = rememberUpdatedState { _: Long, _: Long -> seekPreviews++ },
                         showBrightnessFeedbackState = rememberUpdatedState { _: Float -> },
                         showVolumeFeedbackState = rememberUpdatedState { _: PlayerAudioLevel -> },
+                        onLevelGestureActiveState = rememberUpdatedState { _: Boolean -> },
                         clearLiveGestureFeedbackState = noop,
                         revealLockedOverlayState = noop,
                         commitHorizontalSeekState = rememberUpdatedState { _: Long -> seekCommits++ },

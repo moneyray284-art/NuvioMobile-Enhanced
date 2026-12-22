@@ -1,7 +1,10 @@
 package com.nuvio.app.features.whatsnew
 
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.periodUntil
+import kotlinx.datetime.plus
+import kotlinx.datetime.until
 import kotlin.time.Instant
 
 internal enum class LastCheckedUnit {
@@ -45,14 +48,15 @@ internal fun calculateLastCheckedAge(
     val start = Instant.fromEpochMilliseconds(fetchedAtMillis)
     val end = Instant.fromEpochMilliseconds(effectiveNowMillis)
     val calendarPeriod = start.periodUntil(end, timeZone)
+    val calendarMonths = calendarMonthsBetween(start, end, timeZone)
 
     return when {
-        calendarPeriod.years >= 1 -> LastCheckedAge(
-            amount = calendarPeriod.years.toLong(),
+        calendarMonths >= 12 -> LastCheckedAge(
+            amount = calendarMonths / 12,
             unit = LastCheckedUnit.YEAR,
         )
-        calendarPeriod.months >= 1 -> LastCheckedAge(
-            amount = calendarPeriod.months.toLong(),
+        calendarMonths >= 1 -> LastCheckedAge(
+            amount = calendarMonths,
             unit = LastCheckedUnit.MONTH,
         )
         calendarPeriod.days >= 7 -> LastCheckedAge(
@@ -72,4 +76,10 @@ internal fun calculateLastCheckedAge(
             unit = LastCheckedUnit.HOUR,
         )
     }
+}
+
+// A month after January 31 is the last day of February, which until() does not count as a full month.
+private fun calendarMonthsBetween(start: Instant, end: Instant, timeZone: TimeZone): Long {
+    val months = start.until(end, DateTimeUnit.MONTH, timeZone)
+    return if (start.plus(months + 1, DateTimeUnit.MONTH, timeZone) <= end) months + 1 else months
 }

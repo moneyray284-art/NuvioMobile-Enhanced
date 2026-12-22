@@ -13,6 +13,9 @@ interface PlayerGestureController {
     fun setBrightness(level: Float): Float?
     fun currentVolume(): PlayerAudioLevel?
     fun setVolume(level: Float): PlayerAudioLevel?
+
+    /** True from the moment a finger that may change the volume touches the screen until it lifts. */
+    fun setVolumeGestureActive(active: Boolean) = Unit
 }
 
 data class PlayerAudioLevel(

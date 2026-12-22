@@ -186,19 +186,18 @@ class TorboxUsageRepositoryTest {
 
         // New session on Mar 31: TorBox 30-day API returns Mar 2..Mar 31 only (Mar 1 dropped from API response)
         currentNowMs = Instant.parse("2026-03-31T12:00:00Z").toEpochMilliseconds()
+        var endOfMonthStats = """
+            {
+              "bandwidth_usage": [
+                {"time_group":"2026-03-10","cdn":300},
+                {"time_group":"2026-03-31","cdn":500}
+              ]
+            }
+        """.trimIndent()
         val endMonthStore = createStore(
             saved = saved,
             nowMs = { currentNowMs },
-            statsJson = {
-                """
-                {
-                  "bandwidth_usage": [
-                    {"time_group":"2026-03-10","cdn":300},
-                    {"time_group":"2026-03-31","cdn":500}
-                  ]
-                }
-                """.trimIndent()
-            },
+            statsJson = { endOfMonthStats },
         )
         // Cold start loads persisted snapshot before refresh without double-counting local Mar 1 bytes
         endMonthStore.ensureLoaded()
@@ -212,6 +211,7 @@ class TorboxUsageRepositoryTest {
         assertEquals(1850L, endMonthStore.uiState.value.monthlyDownloadedBytes)
 
         // Switching to a different API key discards the previous account's remote stats
+        endOfMonthStats = """{"bandwidth_usage":[{"time_group":"2026-03-31","cdn":500}]}"""
         endMonthStore.refresh("tb-account-b")
         // Mar 1 local only (150) + Mar 31 remote (500) = 650 (no 1000 or 300 from account A)
         assertEquals(650L, endMonthStore.uiState.value.monthlyDownloadedBytes)
