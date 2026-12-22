@@ -62,7 +62,7 @@ class MixedDirectionTextTest {
     @After fun clearDraft() { PartyChat.draft.value = "" }
 
     @Test fun searchContentAndEditing() {
-        show { SearchScreen() }
+        show { SearchScreen(searchFocusRequestCount = 1) }
         checkInput()
     }
 

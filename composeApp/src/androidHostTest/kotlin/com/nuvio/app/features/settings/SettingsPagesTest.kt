@@ -11,11 +11,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.features.player.AndroidPlaybackEngine
 import com.nuvio.app.features.player.PlayerSettingsRepository
@@ -154,7 +156,7 @@ class SettingsPagesTest {
         compose.onNodeWithText("Touch Gestures").performScrollTo().performClick()
         assertFalse(PlayerSettingsRepository.uiState.value.touchGesturesEnabled)
         assertEquals(false, PlayerSettingsStorage.loadTouchGesturesEnabled())
-        compose.onNodeWithText("Back").performScrollTo().performClick()
+        clickBack()
         compose.onNodeWithText("Audio").performScrollTo().performClick()
         compose.onNodeWithText("Preferred Audio Language").performClick()
         compose.onNodeWithText("Original language").performClick()
@@ -163,7 +165,7 @@ class SettingsPagesTest {
         assertFalse(PlayerSettingsRepository.uiState.value.touchGesturesEnabled)
         assertTrue(PlayerSettingsRepository.uiState.value.rememberBrightness)
         assertEquals("original", PlayerSettingsRepository.uiState.value.preferredAudioLanguage)
-        compose.onNodeWithText("Back").performScrollTo().performClick()
+        clickBack()
         compose.onNodeWithText("Player").performScrollTo().performClick()
         compose.onNodeWithText("Auto-switch engine on playback error").performScrollTo().performClick()
         assertFalse(PlayerSettingsRepository.uiState.value.autoSwitchPlaybackEngineOnError)
@@ -173,7 +175,7 @@ class SettingsPagesTest {
         compose.onNodeWithText("Playback Engine").performClick()
         compose.onNodeWithText("libmpv").performClick()
         assertEquals(AndroidPlaybackEngine.Libmpv, PlayerSettingsRepository.uiState.value.androidPlaybackEngine)
-        compose.onNodeWithText("Back").performScrollTo().performClick()
+        clickBack()
         compose.onNodeWithText("Buffer and cache").assertDoesNotExist()
     }
 
@@ -255,5 +257,11 @@ class SettingsPagesTest {
             assertTrue(entries.none { it.target == SettingsSearchTarget.Page(SettingsPage.PlaybackBuffer) })
             assertTrue(entries.any { it.target == SettingsSearchTarget.Page(SettingsPage.PlaybackVideo) })
         }
+    }
+
+    // "Back" is the first row, which a lazy list drops once the page is scrolled down.
+    private fun clickBack() {
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Back"))
+        compose.onNodeWithText("Back").performClick()
     }
 }

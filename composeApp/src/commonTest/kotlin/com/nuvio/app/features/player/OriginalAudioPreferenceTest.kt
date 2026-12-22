@@ -532,6 +532,8 @@ class OriginalAudioPreferenceTest {
             ),
         ).apply {
             playerController = controller
+            // The player claims its metadata for the current playback before it scans the tracks.
+            playerMetaRequestKey = playbackMetadataRequestKey(parentMetaType, parentMetaId, activeVideoId)
             playbackSnapshot = PlayerPlaybackSnapshot(isLoading = false, isPlaying = true)
             playerSettingsUiState = PlayerSettingsUiState(
                 preferredAudioLanguage = AudioLanguageOption.ORIGINAL,

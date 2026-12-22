@@ -218,11 +218,13 @@ class NextEpisodeCardTest {
                 Box(
                     modifier = Modifier.size(640.dp, 360.dp).playerSurfaceDragGestures(
                         gestureController = null,
+                        playerController = null,
                         layoutSize = IntSize(640, 360),
                         playbackGesturesEnabled = true,
                         sideGestureSystemEdgeExclusionPx = 0f,
                         playerControlsLockedState = unlocked,
                         touchGesturesEnabledState = rememberUpdatedState(true),
+                        swipeToSeekEnabledState = rememberUpdatedState(true),
                         isHoldToSpeedGestureActiveState = unlocked,
                         currentPositionMsState = rememberUpdatedState(30_000L),
                         currentDurationMsState = rememberUpdatedState(120_000L),
@@ -230,6 +232,7 @@ class NextEpisodeCardTest {
                         showHorizontalSeekPreviewState = rememberUpdatedState { _: Long, _: Long -> seeks++ },
                         showBrightnessFeedbackState = rememberUpdatedState { _: Float -> },
                         showVolumeFeedbackState = rememberUpdatedState { _: PlayerAudioLevel -> },
+                        onLevelGestureActiveState = rememberUpdatedState { _: Boolean -> },
                         clearLiveGestureFeedbackState = noop,
                         revealLockedOverlayState = noop,
                         commitHorizontalSeekState = rememberUpdatedState { _: Long -> seeks++ },

@@ -10,8 +10,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.outputVolume
+import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSNotificationCenter
 import platform.MediaPlayer.MPVolumeView
 import platform.UIKit.UIApplication
@@ -23,6 +30,7 @@ import platform.UIKit.UIDevice
 import platform.UIKit.UIUserInterfaceIdiomPhone
 import platform.UIKit.UIScreen
 import platform.UIKit.UISceneActivationStateForegroundActive
+import platform.UIKit.UIWindow
 import platform.UIKit.UIWindowScene
 import platform.UIKit.UISlider
 
@@ -161,17 +169,28 @@ internal actual fun rememberPlatformPlayerGestureController(): PlayerGestureCont
             NSNotificationCenter.defaultCenter.removeObserver(pipStartObserver)
             NSNotificationCenter.defaultCenter.removeObserver(pipStopObserver)
             controller.restoreBrightness()
+            controller.release()
         }
     }
 
     return controller
 }
 
+private const val volumeViewDetachDelayMs = 1_500L
+
+@OptIn(ExperimentalForeignApi::class)
 private class IOSPlayerGestureController : PlayerGestureController {
+    private val scope = MainScope()
+
+    // iOS leaves out its own volume bar only while a volume view that is not hidden is in a window,
+    // so this one sits outside the visible area during a swipe. The volume buttons keep the iOS bar.
     private val volumeView = MPVolumeView().apply {
-        hidden = true
+        setFrame(CGRectMake(-2_000.0, -2_000.0, 100.0, 40.0))
         alpha = 0.01
+        userInteractionEnabled = false
     }
+    private var volumeGestureActive = false
+    private var detachVolumeViewJob: Job? = null
     private var originalBrightness: Pair<UIScreen, Double>? = null
     private var lastBrightness: Double? = null
 
@@ -197,7 +216,32 @@ private class IOSPlayerGestureController : PlayerGestureController {
         )
     }
 
+    override fun setVolumeGestureActive(active: Boolean) {
+        volumeGestureActive = active
+        if (active) attachVolumeView() else detachVolumeViewLater()
+    }
+
+    private fun attachVolumeView() {
+        detachVolumeViewJob?.cancel()
+        if (volumeView.window == null) playerWindow()?.insertSubview(volumeView, atIndex = 0)
+    }
+
+    private fun detachVolumeViewLater() {
+        detachVolumeViewJob?.cancel()
+        detachVolumeViewJob = scope.launch {
+            delay(volumeViewDetachDelayMs)
+            volumeView.removeFromSuperview()
+        }
+    }
+
+    fun release() {
+        scope.cancel()
+        volumeView.removeFromSuperview()
+    }
+
     override fun setVolume(level: Float): PlayerAudioLevel {
+        attachVolumeView()
+        if (!volumeGestureActive) detachVolumeViewLater()
         val target = level.coerceIn(0f, 1f)
         val slider = volumeView.subviews.filterIsInstance<UISlider>().firstOrNull()
             ?: return currentVolume()
@@ -225,9 +269,15 @@ private class IOSPlayerGestureController : PlayerGestureController {
     }
 }
 
-private fun playerScreen(): UIScreen {
+private fun playerScreen(): UIScreen = playerScene()?.screen ?: UIScreen.mainScreen
+
+private fun playerWindow(): UIWindow? {
+    val scene = playerScene() ?: return null
+    return scene.keyWindow ?: scene.windows.filterIsInstance<UIWindow>().firstOrNull()
+}
+
+private fun playerScene(): UIWindowScene? {
     val scenes = UIApplication.sharedApplication.connectedScenes.filterIsInstance<UIWindowScene>()
-    val scene = scenes.firstOrNull { it.activationState == UISceneActivationStateForegroundActive && it.keyWindow != null }
+    return scenes.firstOrNull { it.activationState == UISceneActivationStateForegroundActive && it.keyWindow != null }
         ?: scenes.firstOrNull { it.activationState == UISceneActivationStateForegroundActive }
-    return scene?.screen ?: UIScreen.mainScreen
 }
