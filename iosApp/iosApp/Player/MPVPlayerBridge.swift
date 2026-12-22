@@ -39,13 +39,14 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
 
     func loadFile(url: String) { ensurePlayerViewController().loadFile(url) }
     func setDemuxerLavfOptions(options: String) { ensurePlayerViewController().demuxerLavfOptions = options }
-    func loadFileWithAudio(videoUrl: String, audioUrl: String?, headersJson: String?, subtitlesJson: String?, lavfOptions: String?) {
+    func loadFileWithAudio(videoUrl: String, audioUrl: String?, headersJson: String?, subtitlesJson: String?, lavfOptions: String?, preloadToStorage: Bool) {
         ensurePlayerViewController().loadFile(
             videoUrl,
             audioUrl: audioUrl,
             requestHeaders: parseRequestHeaders(headersJson),
             subtitles: parseSubtitles(subtitlesJson),
-            lavfOptions: lavfOptions ?? ""
+            lavfOptions: lavfOptions ?? "",
+            preloadToStorage: preloadToStorage
         )
     }
 
@@ -436,6 +437,7 @@ private struct PendingLoadRequest {
     let requestHeaders: [String: String]
     let subtitles: [PluginSubtitle]
     let lavfOptions: String
+    let preloadToStorage: Bool
     let queuedAtUptime: TimeInterval
 }
 
@@ -1066,6 +1068,7 @@ final class MPVPlayerViewController: UIViewController {
         setSetupOption("hdr-compute-peak", "yes")
         setSetupOption("demuxer-max-bytes", "\(Self.isMemoryConstrained ? Self.constrainedDemuxerMaxBytes : Self.demuxerMaxBytes)")
         setSetupOption("demuxer-max-back-bytes", "\(Self.isMemoryConstrained ? Self.constrainedDemuxerMaxBackBytes : Self.demuxerMaxBackBytes)")
+        setSetupOption("demuxer-cache-dir", NSTemporaryDirectory())
         if Self.isMemoryConstrained {
             setSetupOption("linear-downscaling", "no")
             setSetupOption("correct-downscaling", "no")
@@ -1103,6 +1106,56 @@ final class MPVPlayerViewController: UIViewController {
 
     private static var isMemoryConstrained: Bool {
         os_proc_available_memory() < 2 * 1024 * 1024 * 1024
+    }
+
+    /// How far ahead a video is preloaded to the phone's storage. In memory the byte limits above
+    /// stop the preload much sooner, after about 25 seconds of 1080p on phones with less memory.
+    private static let storagePreloadSeconds = 300
+    /// mpv's default, which leaves only the byte limits.
+    private static let memoryPreloadSeconds = 3_600_000
+    private static let storagePreloadStartFreeBytes: Int64 = 4 * 1024 * 1024 * 1024
+    private static let storagePreloadStopFreeBytes: Int64 = 2 * 1024 * 1024 * 1024
+    private static let storagePreloadCheckInterval: TimeInterval = 5
+    private var storagePreloadTimer: DispatchSourceTimer?
+    private var isPreloadingToStorage = false
+
+    private static func freeStorageBytes() -> Int64 {
+        let path = NSTemporaryDirectory()
+        return (try? FileManager.default.attributesOfFileSystem(forPath: path)[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
+    }
+
+    /// mpv's cache file grows until the video is closed, so the free space is checked while it plays.
+    /// With too little left, preloading goes on in memory only.
+    private func configurePreload(toStorage: Bool) {
+        storagePreloadTimer?.cancel()
+        storagePreloadTimer = nil
+        setPreloadsToStorage(toStorage && Self.freeStorageBytes() >= Self.storagePreloadStartFreeBytes)
+        guard toStorage else { return }
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(
+            deadline: .now() + Self.storagePreloadCheckInterval,
+            repeating: Self.storagePreloadCheckInterval
+        )
+        timer.setEventHandler { [weak self] in self?.checkStorageForPreload() }
+        timer.resume()
+        storagePreloadTimer = timer
+    }
+
+    private func checkStorageForPreload() {
+        let freeBytes = Self.freeStorageBytes()
+        let hasSpace = freeBytes >= (isPreloadingToStorage ? Self.storagePreloadStopFreeBytes : Self.storagePreloadStartFreeBytes)
+        guard hasSpace != isPreloadingToStorage else { return }
+        InAppLogBridge.shared.info(
+            tag: "MPV/iOS",
+            message: "Preloading to \(hasSpace ? "storage" : "memory only"), \(freeBytes / (1024 * 1024)) MB free"
+        )
+        setPreloadsToStorage(hasSpace)
+    }
+
+    private func setPreloadsToStorage(_ enabled: Bool) {
+        isPreloadingToStorage = enabled
+        setStringProperty("cache-on-disk", enabled ? "yes" : "no")
+        setStringProperty("cache-secs", "\(enabled ? Self.storagePreloadSeconds : Self.memoryPreloadSeconds)")
     }
 
     private func setSetupOption(_ name: String, _ value: String) {
@@ -1351,13 +1404,14 @@ final class MPVPlayerViewController: UIViewController {
 
     // MARK: - Playback API
 
-    func loadFile(_ urlString: String, audioUrl: String? = nil, requestHeaders: [String: String] = [:], subtitles: [PluginSubtitle] = [], lavfOptions: String = "") {
+    func loadFile(_ urlString: String, audioUrl: String? = nil, requestHeaders: [String: String] = [:], subtitles: [PluginSubtitle] = [], lavfOptions: String = "", preloadToStorage: Bool = false) {
         let request = PendingLoadRequest(
             urlString: urlString,
             audioUrl: audioUrl,
             requestHeaders: requestHeaders,
             subtitles: subtitles,
             lavfOptions: lavfOptions,
+            preloadToStorage: preloadToStorage,
             queuedAtUptime: ProcessInfo.processInfo.systemUptime
         )
 
@@ -1409,6 +1463,7 @@ final class MPVPlayerViewController: UIViewController {
             "demuxer-lavf-o",
             request.lavfOptions.isEmpty ? MPVPlayerViewController.baseDemuxerLavfOptions : request.lavfOptions
         )
+        configurePreload(toStorage: request.preloadToStorage && !isEmbeddedPreviewMode)
         isPlayerLoading = true
         isPlayerEnded = false
         playbackStateGeneration &+= 1
@@ -1740,6 +1795,8 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     private func teardownMpvCore(completion: (() -> Void)? = nil) {
+        storagePreloadTimer?.cancel()
+        storagePreloadTimer = nil
         guard let ctx = mpv else {
             completion?()
             return
