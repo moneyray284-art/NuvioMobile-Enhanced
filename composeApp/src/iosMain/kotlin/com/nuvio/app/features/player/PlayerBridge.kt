@@ -16,7 +16,9 @@ interface NuvioPlayerBridge {
         headersJson: String?,
         subtitlesJson: String? = null,
         // libmpv `demuxer-lavf-o` value (ClearKey keys), empty to clear it.
-        lavfOptions: String? = null
+        lavfOptions: String? = null,
+        // Preloads minutes of the video to the phone's storage. Live streams would only fill it up.
+        preloadToStorage: Boolean = false,
     )
     fun play()
     fun pause()

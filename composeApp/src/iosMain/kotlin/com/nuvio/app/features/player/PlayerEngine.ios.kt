@@ -703,6 +703,7 @@ actual fun PlatformPlayerSurface(
             headersJson = encodePlaybackHeadersForBridge(playbackSource.headers),
             subtitlesJson = encodeExternalSubtitlesForBridge(externalSubtitles),
             lavfOptions = lavfOptions,
+            preloadToStorage = !liveStream,
         )
         if (playWhenReady) {
             InAppLogger.debug("Player/iOS", "initial play requested")
