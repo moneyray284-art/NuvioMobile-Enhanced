@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -84,6 +85,7 @@ internal fun StreamCard(
     currentLabel: String? = null,
     outlined: Boolean = false,
     showLastUsedWhenCurrent: Boolean = false,
+    sideBySide: Boolean = false,
 ) {
     val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
     val lastUsed = (!isCurrent || showLastUsedWhenCurrent) && LocalLastUsedStream.current(stream)
@@ -135,7 +137,7 @@ internal fun StreamCard(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(14.dp),
+            .padding(horizontal = 14.dp, vertical = if (sideBySide) 11.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -149,43 +151,56 @@ internal fun StreamCard(
                 Spacer(modifier = Modifier.height(6.dp))
             }
 
-            StreamNameWithInstantService(
-                stream = stream,
-                appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
-            ) {
-                if (isCurrent && !currentLabel.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    CurrentStreamBadge(label = currentLabel)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.weight(1f)) {
+                    StreamNameWithInstantService(
+                        stream = stream,
+                        appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
+                    ) {
+                        if (isCurrent && !currentLabel.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            CurrentStreamBadge(label = currentLabel)
+                        }
+                        if (lastUsed) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            LastUsedStreamBadge()
+                        }
+                        if (partyLabel != null) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = partyLabel,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
-                if (lastUsed) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    LastUsedStreamBadge()
-                }
-                if (partyLabel != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = partyLabel,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                if (sideBySide && showAddonLogo) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    StreamCardAddonLabel(stream = stream)
                 }
             }
 
             val subtitle = stream.streamSubtitle
             if (!subtitle.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        shadow = streamGlassTextShadow(),
-                    ),
-                    color = Color.White,
+                val subtitleStyle = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    shadow = streamGlassTextShadow(),
                 )
+                Spacer(modifier = Modifier.height(if (sideBySide) 3.dp else 2.dp))
+                if (sideBySide) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        remember(subtitle) { streamSubtitleParts(subtitle) }.forEach { part ->
+                            Text(text = part, style = subtitleStyle, color = Color.White)
+                        }
+                    }
+                } else {
+                    Text(text = subtitle, style = subtitleStyle, color = Color.White)
+                }
             }
 
             if (hasBadges && badgePlacement == StreamBadgePlacement.BOTTOM) {
@@ -199,7 +214,7 @@ internal fun StreamCard(
             }
         }
 
-        if (showAddonLogo) {
+        if (showAddonLogo && !sideBySide) {
             Spacer(modifier = Modifier.width(12.dp))
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -224,6 +239,42 @@ internal fun StreamCard(
                 )
             }
         }
+    }
+}
+
+/** The lines of a formatted stream text, each kept whole so they can sit next to each other. */
+internal fun streamSubtitleParts(subtitle: String): List<String> =
+    subtitle.lines().map(String::trim).filter(String::isNotEmpty)
+
+@Composable
+private fun StreamCardAddonLabel(stream: StreamItem) {
+    val addonName = stream.displayAddonName()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (!stream.addonLogo.isNullOrBlank()) {
+            AsyncImage(
+                model = stream.addonLogo,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(17.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                contentScale = ContentScale.Fit,
+            )
+        }
+        Text(
+            text = addonName,
+            modifier = Modifier.widthIn(max = 140.dp),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.5.sp,
+                lineHeight = 14.sp,
+                shadow = streamGlassTextShadow(),
+            ),
+            color = Color.White.copy(alpha = 0.75f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -525,6 +576,7 @@ private fun CurrentStreamBadge(label: String) {
             text = label,
             color = MaterialTheme.colorScheme.onPrimary,
             fontSize = 11.sp,
+            lineHeight = 14.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

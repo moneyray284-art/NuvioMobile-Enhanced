@@ -200,6 +200,7 @@ internal fun PlayerStreamList(
                                 isCurrent = true,
                                 currentLabel = shared.label,
                                 onClick = { onStreamSelected(shared.stream) },
+                                sideBySide = true,
                             )
                         }
                     }
@@ -249,6 +250,7 @@ internal fun PlayerStreamList(
                             isCurrent = index == currentStreamIndex,
                             currentLabel = currentLabel,
                             onClick = { onStreamSelected(stream) },
+                            sideBySide = true,
                         )
                     }
                 }
