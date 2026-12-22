@@ -1,6 +1,9 @@
 package com.nuvio.app.features.player.skip
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +56,7 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.details_more_like_this
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
 
 @Composable
@@ -93,8 +98,16 @@ fun MovieRecommendationCard(
             fadeOut(animationSpec = tween(160)),
         modifier = modifier,
     ) {
+        @OptIn(ExperimentalAnimationApi::class)
+        val cardGlassAlpha = transition.animateFloat(
+            transitionSpec = {
+                tween(if (targetState == EnterExitState.Visible) 220 else 160)
+            },
+            label = "movie_recommendation_card_glass_alpha",
+        ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
         val shape = RoundedCornerShape(16.dp)
-        Column(
+        CompositionLocalProvider(LocalNativeGlassAlphaState provides cardGlassAlpha) {
+            Column(
             modifier = Modifier
                 .widthIn(max = 320.dp)
                 .clip(shape)
@@ -170,6 +183,7 @@ fun MovieRecommendationCard(
                     }
                 }
             }
+        }
         }
     }
 }

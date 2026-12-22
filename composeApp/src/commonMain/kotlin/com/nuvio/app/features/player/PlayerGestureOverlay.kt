@@ -1,8 +1,11 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -82,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.ThemeColorPalette
 import com.nuvio.app.core.ui.accentBrush
 import com.nuvio.app.core.ui.appTheme
+import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
 import com.nuvio.app.core.ui.isKineticTheme
 import com.nuvio.app.core.ui.nuvioTypeScale
 import com.nuvio.app.core.ui.themePalette
@@ -240,28 +244,43 @@ internal fun PlayerGestureOverlay(
 ) {
     AnimatedVisibility(
         visible = currentFeedback != null,
-        enter = if (useLegacyLayout) fadeIn() else fadeIn(tween(140)) + scaleIn(initialScale = 0.94f, animationSpec = tween(160)),
-        exit = if (useLegacyLayout) fadeOut() else fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160)),
+        enter = if (useLegacyLayout) fadeIn(tween(150)) else fadeIn(tween(140)) + scaleIn(initialScale = 0.94f, animationSpec = tween(160)),
+        exit = if (useLegacyLayout) fadeOut(tween(150)) else fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160)),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (useLegacyLayout) {
-                renderedFeedback?.let { feedback ->
-                    GestureFeedbackPill(
-                        feedback = feedback,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top))
-                            .padding(horizontal = horizontalSafePadding)
-                            .padding(top = 40.dp),
-                    )
+        @OptIn(ExperimentalAnimationApi::class)
+        val gestureGlassAlpha = transition.animateFloat(
+            transitionSpec = {
+                if (targetState == EnterExitState.Visible) {
+                    tween(if (useLegacyLayout) 150 else 140)
+                } else {
+                    tween(if (useLegacyLayout) 150 else 160)
                 }
-            } else {
-                (currentFeedback ?: renderedFeedback)?.let { feedback ->
-                    PlayerGestureFeedback(
-                        feedback = feedback,
-                        horizontalSafePadding = horizontalSafePadding,
-                        horizontalPadding = horizontalPadding,
-                    )
+            },
+            label = "gesture_overlay_glass_alpha",
+        ) { state ->
+            if (state == EnterExitState.Visible) 1f else 0f
+        }
+        CompositionLocalProvider(LocalNativeGlassAlphaState provides gestureGlassAlpha) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (useLegacyLayout) {
+                    renderedFeedback?.let { feedback ->
+                        GestureFeedbackPill(
+                            feedback = feedback,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top))
+                                .padding(horizontal = horizontalSafePadding)
+                                .padding(top = 40.dp),
+                        )
+                    }
+                } else {
+                    (currentFeedback ?: renderedFeedback)?.let { feedback ->
+                        PlayerGestureFeedback(
+                            feedback = feedback,
+                            horizontalSafePadding = horizontalSafePadding,
+                            horizontalPadding = horizontalPadding,
+                        )
+                    }
                 }
             }
         }

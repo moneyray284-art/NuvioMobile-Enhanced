@@ -69,6 +69,8 @@ internal expect object PlayerSettingsStorage {
     fun saveSeekPreviewEnabled(enabled: Boolean)
     fun loadSeekPreviewMakers(): Int?
     fun saveSeekPreviewMakers(count: Int)
+    fun loadLastVideoZoom(): String?
+    fun saveLastVideoZoom(payload: String?)
     fun loadSeekPreviewMobileDataEnabled(): Boolean?
     fun saveSeekPreviewMobileDataEnabled(enabled: Boolean)
     fun loadSeekPreviewDetailedLogsEnabled(): Boolean?

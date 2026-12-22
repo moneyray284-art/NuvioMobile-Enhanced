@@ -1,8 +1,11 @@
 package com.nuvio.app.features.player.skip
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +38,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,13 +67,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.LocalAppTheme
 import com.nuvio.app.core.ui.LocalThemePalette
 import com.nuvio.app.core.ui.PlatformBackHandler
+import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
+import kotlin.math.roundToInt
 import com.nuvio.app.core.ui.isKineticTheme
 import com.nuvio.app.features.player.NEXT_EPISODE_AUTOPLAY_COUNTDOWN_SECONDS
 import com.nuvio.app.features.player.STILL_WATCHING_COUNTDOWN_SECONDS
@@ -172,13 +180,21 @@ fun NextEpisodeCard(
             fadeOut(animationSpec = tween(160)),
         modifier = modifier,
     ) {
+        @OptIn(ExperimentalAnimationApi::class)
+        val cardGlassAlpha = transition.animateFloat(
+            transitionSpec = {
+                tween(if (targetState == EnterExitState.Visible) 220 else 160)
+            },
+            label = "next_episode_card_glass_alpha",
+        ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
         val shape = RoundedCornerShape(16.dp)
         val liquidMercuryEnabled = isKineticTheme && !isStillWatching && activeCountdownSec != null && !reduceMotionActive
-        Row(
-            modifier = Modifier
-                .widthIn(max = if (isStillWatching) 368.dp else 336.dp)
-                .graphicsLayer { translationX = animatedOffsetX }
-                .clip(shape)
+        CompositionLocalProvider(LocalNativeGlassAlphaState provides cardGlassAlpha) {
+            Row(
+                modifier = Modifier
+                    .widthIn(max = if (isStillWatching) 368.dp else 336.dp)
+                    .offset { IntOffset(animatedOffsetX.roundToInt(), 0) }
+                    .clip(shape)
                 .then(
                     if (solidDarkBackground) {
                         Modifier
@@ -545,6 +561,7 @@ fun NextEpisodeCard(
                     )
                 }
             }
+        }
         }
     }
 }

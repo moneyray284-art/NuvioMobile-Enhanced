@@ -28,8 +28,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -155,7 +160,18 @@ internal fun CinemaMoreMenuPopup(
     onInteraction: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (!expanded) return
+    var keepMounted by remember { mutableStateOf(expanded) }
+    val reveal = remember { Animatable(if (expanded) 1f else 0f) }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            keepMounted = true
+            reveal.animateTo(1f, tween(durationMillis = 150, easing = FastOutSlowInEasing))
+        } else if (keepMounted) {
+            reveal.animateTo(0f, tween(durationMillis = 110, easing = FastOutSlowInEasing))
+            keepMounted = false
+        }
+    }
+    if (!expanded && !keepMounted) return
     val utilityIcons = buildList {
         onOrientationToggleClick?.let { rotate ->
             add(
@@ -198,23 +214,19 @@ internal fun CinemaMoreMenuPopup(
     val density = LocalDensity.current
     val liftPx = with(density) { CinemaMoreMenuLift.roundToPx() }
     val enterOffsetPx = with(density) { 8.dp.toPx() }
-    val reveal = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        reveal.animateTo(1f, tween(durationMillis = 150, easing = FastOutSlowInEasing))
-    }
 
     Popup(
         alignment = Alignment.BottomEnd,
         offset = IntOffset(x = 0, y = -liftPx),
         onDismissRequest = onDismiss,
         properties = PopupProperties(
-            focusable = true,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true,
+            focusable = expanded,
+            dismissOnBackPress = expanded,
+            dismissOnClickOutside = expanded,
         ),
     ) {
         val cardShape = RoundedCornerShape(22.dp)
-        // Keep the menu surface dense and readable regardless of the control glass toggle;
+        // Keep the menu surface frosted and readable regardless of the control glass toggle;
         // that preference applies to HUD buttons, not this panel.
         Column(
             modifier = Modifier
@@ -230,61 +242,62 @@ internal fun CinemaMoreMenuPopup(
                 .width(minOf(CinemaMoreMenuWidth, maxWidth))
                 .heightIn(max = maxHeight)
                 .shadow(16.dp, cardShape)
-                .cinemaDenseFrostedSurface(cardShape)
-                .border(1.dp, Color.White.copy(alpha = 0.16f), cardShape)
+                .playerFrostedPanelSurface(shape = cardShape, blurRadius = 20.dp, rim = true)
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (showZoomBar || showSpeedInDock) {
-                CinemaControlCenterHeroRow(
-                    showResizeCard = showZoomBar,
-                    resizeMode = resizeMode,
-                    onCycleResize = {
-                        onInteraction()
-                        onResizeModeSelected(nextCinemaResizeMode(resizeMode))
-                    },
-                    showSpeedCard = showSpeedInDock,
-                    playbackSpeed = playbackSpeed,
-                    onCycleSpeed = {
-                        onInteraction()
-                        onSpeedSelected(nextCinemaMenuSpeed(playbackSpeed))
-                    },
-                )
-            }
-
-            if (rows.isNotEmpty()) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    items(rows) { row ->
-                        CinemaMoreMenuItemRow(
-                            row = row,
-                            onClick = {
-                                onDismiss()
+            CompositionLocalProvider(LocalNativeGlassSurfaceHost provides null) {
+                    if (showZoomBar || showSpeedInDock) {
+                        CinemaControlCenterHeroRow(
+                            showResizeCard = showZoomBar,
+                            resizeMode = resizeMode,
+                            onCycleResize = {
                                 onInteraction()
-                                row.onClick()
+                                onResizeModeSelected(nextCinemaResizeMode(resizeMode))
+                            },
+                            showSpeedCard = showSpeedInDock,
+                            playbackSpeed = playbackSpeed,
+                            onCycleSpeed = {
+                                onInteraction()
+                                onSpeedSelected(nextCinemaMenuSpeed(playbackSpeed))
                             },
                         )
                     }
-                }
-            }
 
-            if (utilityIcons.isNotEmpty()) {
-                if (showZoomBar || showSpeedInDock || rows.isNotEmpty()) {
-                    HorizontalDivider(
-                        thickness = 0.75.dp,
-                        color = Color.White.copy(alpha = 0.10f),
-                    )
-                }
-                CinemaControlCenterUtilityStrip(
-                    utilityIcons = utilityIcons,
-                    onIconClick = { item ->
-                        if (item.dismissOnClick) onDismiss()
-                        onInteraction()
-                        item.onClick()
-                    },
-                )
+                    if (rows.isNotEmpty()) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            items(rows) { row ->
+                                CinemaMoreMenuItemRow(
+                                    row = row,
+                                    onClick = {
+                                        onDismiss()
+                                        onInteraction()
+                                        row.onClick()
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    if (utilityIcons.isNotEmpty()) {
+                        if (showZoomBar || showSpeedInDock || rows.isNotEmpty()) {
+                            HorizontalDivider(
+                                thickness = 0.75.dp,
+                                color = Color.White.copy(alpha = 0.10f),
+                            )
+                        }
+                        CinemaControlCenterUtilityStrip(
+                            utilityIcons = utilityIcons,
+                            onIconClick = { item ->
+                                if (item.dismissOnClick) onDismiss()
+                                onInteraction()
+                                item.onClick()
+                            },
+                        )
+                    }
             }
         }
     }

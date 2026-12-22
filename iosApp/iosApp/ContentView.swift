@@ -1783,12 +1783,25 @@ private struct KineticBackButton: View {
     @State private var traceOpacity: Double = 0
     @State private var traceGeneration = 0
 
+    @ViewBuilder
+    private var restingBackground: some View {
+        if #available(iOS 26.0, *) {
+            Circle()
+                .fill(Color.clear)
+                .glassEffect(.regular, in: Circle())
+        } else {
+            ZStack {
+                Circle()
+                    .fill(Color(red: 0.08, green: 0.08, blue: 0.095).opacity(0.92))
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 1.0)
+            }
+        }
+    }
+
     var body: some View {
         ZStack {
-            Circle()
-                .fill(Color(red: 0.08, green: 0.08, blue: 0.095).opacity(0.92))
-            Circle()
-                .strokeBorder(iconStore.accentStyle(), lineWidth: 1.25)
+            restingBackground
             ForEach([CGFloat(0), CGFloat(0.5)], id: \.self) { offset in
                 OrbitalRimArc(progress: traceProgress, phaseOffset: offset, arcLength: 0.20)
                     .stroke(

@@ -7,9 +7,12 @@ import com.nuvio.app.features.tracking.TrackingScrobbleCoordinator
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.CompositionLocalProvider
+import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -180,6 +183,10 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     }
     val gestureCallbacks = rememberSurfaceGestureCallbacks()
     val onPinchZoom = rememberUpdatedState<(Float) -> Unit> { factor -> pinchVideoZoom(factor) }
+    val releaseZoomKey = videoZoomReleaseKey()
+    LaunchedEffect(releaseZoomKey) {
+        restoreVideoZoomForRelease()
+    }
     val isInPip = rememberIsInPictureInPicture()
     val fold = LocalFold.current?.takeIf { !isInPip }
     val videoModifier = if (fold != null) Modifier.fillMaxWidth().height(fold.top) else Modifier.fillMaxSize()
@@ -212,41 +219,70 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         nextEpisodeInfo?.hasAired == true &&
         (showNextEpisodeCard || nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null ||
             stillWatchingCountdown != null)
-    val seriesCreditsPipActive = creditsPipEligible &&
-        seriesUpNextVisible &&
-        PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
-            positionMs = playbackSnapshot.positionMs,
-            durationMs = playbackSnapshot.durationMs,
-            isEnded = playbackSnapshot.isEnded,
-            skipIntervals = skipIntervals,
-            thresholdMode = playerSettingsUiState.nextEpisodeThresholdMode,
-            thresholdPercent = playerSettingsUiState.nextEpisodeThresholdPercent,
-            thresholdMinutesBeforeEnd = playerSettingsUiState.nextEpisodeThresholdMinutesBeforeEnd,
-        )
-    val movieCreditsPipNotDismissed = if (playbackSnapshot.isEnded) {
-        movieRecommendationDismissedStage < PlayerNextEpisodeRules.MOVIE_RECOMMENDATION_STAGE_ENDED
-    } else {
-        movieRecommendationDismissedStage < 2
+    val seriesCreditsPipActive by remember(
+        this,
+        creditsPipEligible,
+        seriesUpNextVisible,
+        skipIntervals,
+        playerSettingsUiState.nextEpisodeThresholdMode,
+        playerSettingsUiState.nextEpisodeThresholdPercent,
+        playerSettingsUiState.nextEpisodeThresholdMinutesBeforeEnd,
+    ) {
+        derivedStateOf {
+            creditsPipEligible &&
+                seriesUpNextVisible &&
+                PlayerNextEpisodeRules.shouldUseCreditsPipForSeries(
+                    positionMs = playbackSnapshot.positionMs,
+                    durationMs = playbackSnapshot.durationMs,
+                    isEnded = playbackSnapshot.isEnded,
+                    skipIntervals = skipIntervals,
+                    thresholdMode = playerSettingsUiState.nextEpisodeThresholdMode,
+                    thresholdPercent = playerSettingsUiState.nextEpisodeThresholdPercent,
+                    thresholdMinutesBeforeEnd = playerSettingsUiState.nextEpisodeThresholdMinutesBeforeEnd,
+                )
+        }
     }
-    val playbackReadyForMovieCreditsPip = playbackSnapshotKey == activePlaybackKey &&
-        !playbackSnapshot.isLoading &&
-        initialLoadCompleted &&
-        initialSeekApplied &&
-        !playbackSnapshot.discExtraPlaying
-    val movieCreditsPipActive = creditsPipEligible &&
-        !seriesCreditsPipActive &&
-        playbackReadyForMovieCreditsPip &&
-        isMoviePlayback &&
-        playerSettingsUiState.movieRecommendationsEnabled &&
-        args.onOpenMetaDetails != null &&
-        movieRecommendationCandidates.isNotEmpty() &&
-        movieCreditsPipNotDismissed &&
-        PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
-            positionMs = playbackSnapshot.positionMs,
-            durationMs = playbackSnapshot.durationMs,
-            isEnded = playbackSnapshot.isEnded,
-            skipIntervals = effectiveMovieCreditsSkipIntervals,
-        )
+    val movieCreditsPipActive by remember(
+        this,
+        creditsPipEligible,
+        seriesCreditsPipActive,
+        activePlaybackKey,
+        initialLoadCompleted,
+        initialSeekApplied,
+        isMoviePlayback,
+        playerSettingsUiState.movieRecommendationsEnabled,
+        args.onOpenMetaDetails,
+        movieRecommendationCandidates,
+        movieRecommendationDismissedStage,
+        effectiveMovieCreditsSkipIntervals,
+    ) {
+        derivedStateOf {
+            val notDismissed = if (playbackSnapshot.isEnded) {
+                movieRecommendationDismissedStage < PlayerNextEpisodeRules.MOVIE_RECOMMENDATION_STAGE_ENDED
+            } else {
+                movieRecommendationDismissedStage < 2
+            }
+            val playbackReady = playbackSnapshotKey == activePlaybackKey &&
+                !playbackSnapshot.isLoading &&
+                initialLoadCompleted &&
+                initialSeekApplied &&
+                !playbackSnapshot.discExtraPlaying
+            creditsPipEligible &&
+                !seriesCreditsPipActive &&
+                playbackReady &&
+                isMoviePlayback &&
+                playerSettingsUiState.movieRecommendationsEnabled &&
+                args.onOpenMetaDetails != null &&
+                movieRecommendationCandidates.isNotEmpty() &&
+                notDismissed &&
+                PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+                    positionMs = playbackSnapshot.positionMs,
+                    durationMs = playbackSnapshot.durationMs,
+                    isEnded = playbackSnapshot.isEnded,
+                    skipIntervals = effectiveMovieCreditsSkipIntervals,
+                )
+        }
+    }
     val creditsPipActive = seriesCreditsPipActive || movieCreditsPipActive
     LaunchedEffect(playerController, creditsPipActive) {
         if (videoZoom != 1f) {
@@ -692,6 +728,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 autoPlayCountdownSec = nextEpisodeAutoPlayCountdown,
                 stillWatchingCountdownSec = stillWatchingCountdown,
                 glassEnabled = creditsPipGlassEnabled,
+                blurUnwatchedEpisodes = metaScreenSettingsUiState.blurUnwatchedEpisodes,
                 onPlayNext = {
                     if (stillWatchingCountdown != null) {
                         if (!partyBlocksControl()) onStillWatchingContinue()
@@ -1007,11 +1044,18 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         visible = !creditsPipActive &&
             (controlsVisible || folded || showParentalGuide || showCinemaInfoOverlay) && !playerControlsLocked && !isInPip &&
             !(folded && isPanelOpen && !cinemaMoreMenuOpen) && !cinemaPickerOpen,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(tween(durationMillis = 220)),
+        exit = fadeOut(tween(durationMillis = 220)),
     ) {
         @OptIn(ExperimentalAnimationApi::class)
         val controlsFadingOut = transition.targetState == EnterExitState.PostExit
+        @OptIn(ExperimentalAnimationApi::class)
+        val nativeGlassHudAlpha = transition.animateFloat(
+            transitionSpec = { tween(durationMillis = 220) },
+            label = "native_glass_hud_alpha",
+        ) { state ->
+            if (state == EnterExitState.Visible) 1f else 0f
+        }
         val shownBeforeExit = remember { booleanArrayOf(controlsVisible) }
         if (!controlsFadingOut) shownBeforeExit[0] = controlsVisible
         val displayedPositionMs = scrubbingPositionMs ?: playbackSnapshot.positionMs
@@ -1032,7 +1076,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         val portraitPlayback by PlayerOrientationPreference.portrait.collectAsStateWithLifecycle()
         val pipAvailable = isIos && playerSettingsUiState.miniPlayerEnabled &&
             playerController?.isPictureInPictureSupported() == true
-        PlayerControlsShell(
+        CompositionLocalProvider(LocalNativeGlassAlphaState provides nativeGlassHudAlpha) {
+            PlayerControlsShell(
             title = title,
             titleLogo = playerTitleLogo,
             showTitleLogo = showPlayerTitleLogo,
@@ -1125,6 +1170,12 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 {
                     refreshTracks()
                     showSubtitleModal = true
+                }
+            } else null,
+            onSubtitleLongClick = if (!isLiveTvPlayback) {
+                {
+                    clearAutoSubtitleState()
+                    toggleSubtitlesFromControls()
                 }
             } else null,
             onAudioClick = {
@@ -1242,7 +1293,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                             season = activeSeasonNumber,
                             episode = activeEpisodeNumber,
                             episodeTitle = activeEpisodeTitle,
-                            contentEndSeconds = contentEndIntervals.creditsStartSeconds(),
+                            contentEndSeconds = contentEndMarkerIntervals().creditsStartSeconds(),
                         ),
                     )
                 }
@@ -1313,6 +1364,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 controlsActivityTick += 1
             },
         )
+        }
     }
     AnimatedVisibility(
         visible = !creditsPipActive && folded && playerControlsLocked && !isInPip,
@@ -1579,17 +1631,27 @@ private fun PlayerScreenRuntime.playbackResolutionLabel(forButton: Boolean): Str
 
 @Composable
 private fun PlayerScreenRuntime.RenderPlayerModals() {
-    val displayedPositionMs = if (showChaptersPanel || showSubmitIntroModal) {
+    val displayedPositionMs = if (showChaptersPanel || showSubmitIntroModal || subtitleSyncPanel != null) {
         scrubbingPositionMs ?: playbackSnapshot.positionMs
     } else {
         Snapshot.withoutReadObservation { scrubbingPositionMs ?: playbackSnapshot.positionMs }
     }
     val snapshotMediaInfoJson by remember(this) { derivedStateOf { playbackSnapshot.mediaInfoJson } }
+    val snapshotDurationMs by remember(this) { derivedStateOf { playbackSnapshot.durationMs } }
+    val snapshotDiscTitles by remember(this) { derivedStateOf { playbackSnapshot.discTitles } }
+    val snapshotActiveDiscTitleIndex by remember(this) { derivedStateOf { playbackSnapshot.activeDiscTitleIndex } }
+    val snapshotAnimeEnhancement by remember(this) { derivedStateOf { playbackSnapshot.animeEnhancement } }
+    val currentQualityLabel by remember(this, playerQualityState, selectedPlayerQualityId) {
+        derivedStateOf { currentQualityPanelResolutionLabel() }
+    }
+    val watchProgressByVideoId = remember(watchProgressUiState.entries, parentMetaId) {
+        watchProgressUiState.byVideoIdForContent(parentMetaId)
+    }
     PlayerChaptersPanel(
         visible = showChaptersPanel && chapters.isNotEmpty(),
         chapters = chapters,
         positionMs = displayedPositionMs,
-        durationMs = playbackSnapshot.durationMs,
+        durationMs = snapshotDurationMs,
         onChapterSelected = { selectChapter(it) },
         onDismiss = {
             showChaptersPanel = false
@@ -1598,9 +1660,9 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         cinemaDenseSurface = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
     )
     PlayerDiscTitlesPanel(
-        visible = showDiscTitlesPanel && playbackSnapshot.discTitles.size > 1,
-        titles = playbackSnapshot.discTitles,
-        activeIndex = playbackSnapshot.activeDiscTitleIndex,
+        visible = showDiscTitlesPanel && snapshotDiscTitles.size > 1,
+        titles = snapshotDiscTitles,
+        activeIndex = snapshotActiveDiscTitleIndex,
         onTitleSelected = { selectDiscTitle(it) },
         onDismiss = {
             showDiscTitlesPanel = false
@@ -1665,35 +1727,13 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         subtitleAutoSyncState = subtitleAutoSyncState,
         onBuiltInSubtitleTrackSelected = { index ->
             clearAutoSubtitleState()
-            if (serverSubtitleTracks.isNotEmpty() && index >= 0) {
-                selectServerSubtitleTrack(index)
-            } else {
-                val wasCustom = useCustomSubtitles
-                isUserExplicitSubtitleSelection = true
-                preferredSubtitleSelectionApplied = true
-                selectedSubtitleIndex = index
-                selectedAddonSubtitleId = null
-                useCustomSubtitles = false
-                persistInternalSubtitlePreference(subtitleTracks.firstOrNull { it.index == index })
-                if (wasCustom) {
-                    playerController?.clearExternalSubtitleAndSelect(index)
-                } else {
-                    playerController?.selectSubtitleTrack(index)
-                }
-                if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
-            }
+            selectBuiltInSubtitleByUser(index)
         },
         onAddonSubtitleSelected = { addon ->
             clearAutoSubtitleState()
-            isUserExplicitSubtitleSelection = true
-            selectedAddonSubtitleId = addon.selectionKey
-            selectedSubtitleIndex = -1
-            useCustomSubtitles = true
-            preferredSubtitleSelectionApplied = true
-            persistAddonSubtitlePreference(addon)
-            attachSelectedAddonSubtitleWithAutoSync(addon.url) // AutoSync hook
-            if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
+            selectAddonSubtitleByUser(addon)
         },
+        onAddonSubtitleLongPress = { addon -> openSubtitleSyncPanel(addon) },
         onSubtitleStyleChanged = { style ->
             if (isAssSubtitleStyleActive) {
                 PlayerSettingsRepository.setAssSubtitleStyle(style)
@@ -1707,14 +1747,17 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         onAutoSyncCapture = { captureSubtitleAutoSyncTime() },
         onAutoSyncCueSelected = { cue -> applySubtitleAutoSyncCue(cue) },
         onAutoSyncReload = { loadSubtitleAutoSyncCues(force = true) },
-        onSubtitleModalDismissed = { showSubtitleModal = false },
+        onSubtitleModalDismissed = {
+            subtitleSyncPanel = null
+            showSubtitleModal = false
+        },
         showVideoSettingsModal = showVideoSettingsModal,
         playerSettings = playerSettingsUiState,
         onVideoSettingsChanged = {
             playerController?.configureIosVideoOutput(PlayerSettingsRepository.uiState.value)
         },
         onVideoSettingsModalDismissed = { showVideoSettingsModal = false },
-        animeEnhancementStatus = playbackSnapshot.animeEnhancement,
+        animeEnhancementStatus = snapshotAnimeEnhancement,
         showSourcesPanel = showSourcesPanel,
         sourceStreamsState = sourceStreamsState,
         contentTitle = title,
@@ -1731,7 +1774,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         showQualityPanel = showQualityPanel,
         playerQualityState = playerQualityState,
         selectedPlayerQualityId = selectedPlayerQualityId,
-        currentQualityLabel = currentQualityPanelResolutionLabel(),
+        currentQualityLabel = currentQualityLabel,
         selectedQualityVariant = playerQualityState.selectedVariantFor(selectedPlayerQualityId),
         selectedQualityIsAuto = selectedPlayerQualityId == null && playerQualityState.hasSelectableQualities,
         onPlayerQualitySelected = { qualityId -> selectPlayerQuality(qualityId) },
@@ -1774,7 +1817,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         parentMetaId = parentMetaId,
         activeSeasonNumber = activeSeasonNumber,
         activeEpisodeNumber = activeEpisodeNumber,
-        watchProgressByVideoId = watchProgressUiState.byVideoIdForContent(parentMetaId),
+        watchProgressByVideoId = watchProgressByVideoId,
         watchedKeys = watchedUiState.watchedKeys,
         blurUnwatchedEpisodes = metaScreenSettingsUiState.blurUnwatchedEpisodes,
         episodeStreamsPanelState = episodeStreamsPanelState,
@@ -1875,6 +1918,16 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             )
         }
     }
+    LaunchedEffect(showSubtitleModal) {
+        if (!showSubtitleModal) subtitleSyncPanel = null
+    }
+    SubtitleSyncPanel(
+        panel = subtitleSyncPanel.takeIf { showSubtitleModal },
+        positionMs = displayedPositionMs,
+        userDelayMs = subtitleDelayMs,
+        onAction = { action -> applySubtitleSyncAction(action) },
+        onDismiss = { subtitleSyncPanel = null },
+    )
     StreamInfoOverlay(
         visible = showStreamInfo,
         addonName = activeProviderName,

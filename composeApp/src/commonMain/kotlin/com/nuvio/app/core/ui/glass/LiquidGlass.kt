@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.node.requireLayoutDirection
 import com.nuvio.app.core.ui.background.appGlassBackdrop
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -57,6 +60,7 @@ import com.kyant.backdrop.shadow.Shadow
 object LiquidGlassSettings {
     var userChoice: Boolean? by mutableStateOf(null)
     var glassUiActive: Boolean by mutableStateOf(false)
+    var systemReduceTransparency: Boolean by mutableStateOf(false)
 
     val enabled: Boolean
         get() = userChoice ?: !glassUiActive
@@ -64,7 +68,8 @@ object LiquidGlassSettings {
 
 fun isLiquidGlassAvailable(): Boolean = isRenderEffectSupported()
 
-fun isLiquidGlassSupported(): Boolean = LiquidGlassSettings.enabled && isLiquidGlassAvailable()
+fun isLiquidGlassSupported(): Boolean =
+    LiquidGlassSettings.enabled && !LiquidGlassSettings.systemReduceTransparency && isLiquidGlassAvailable()
 
 fun isLiquidRefractionSupported(): Boolean = isRuntimeShaderSupported()
 
@@ -74,7 +79,31 @@ interface LiquidGlassBackdropHost {
     fun release() {}
 }
 
+/**
+ * Platform-native glass backing host (used on iOS for live UIKit `UIGlassEffect` over the Metal
+ * video surface). When active inside a player subtree, [ambientLiquidGlass] registers each
+ * control's bounds and corner geometry with this host instead of drawing a flat fallback fill.
+ */
+@Stable
+interface NativeGlassSurfaceHost {
+    val isActive: Boolean
+    val providesNativeRim: Boolean
+    fun nextRegionId(): Int
+    fun updateRegion(
+        id: Int,
+        coordinates: LayoutCoordinates,
+        density: Density,
+        layoutDirection: LayoutDirection,
+        shape: Shape,
+        tint: Color,
+        alpha: Float,
+    )
+    fun removeRegion(id: Int)
+}
+
 val LocalLiquidGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+val LocalNativeGlassSurfaceHost = staticCompositionLocalOf<NativeGlassSurfaceHost?> { null }
+val LocalNativeGlassAlphaState = staticCompositionLocalOf<State<Float>?> { null }
 
 @Stable
 class NuvioBackdrop internal constructor(
@@ -325,7 +354,14 @@ internal fun Modifier.liquidGlassBlur(
     }
 
 @Composable
+internal fun isNativeLiquidGlassActive(): Boolean {
+    val nativeHost = LocalNativeGlassSurfaceHost.current
+    return nativeHost != null && nativeHost.isActive && isLiquidGlassSupported()
+}
+
+@Composable
 internal fun isAmbientLiquidGlassActive(): Boolean {
+    if (isNativeLiquidGlassActive()) return true
     val backdrop = LocalLiquidGlassBackdrop.current ?: return false
     val host = backdrop as? LiquidGlassBackdropHost
     return isLiquidGlassSupported() && (host?.isReady ?: true)
@@ -346,6 +382,16 @@ internal fun Modifier.ambientLiquidGlass(
     backdropOpacity: Float = 1f,
     staticFromBackdrop: Boolean = false,
 ): Modifier {
+    val nativeHost = LocalNativeGlassSurfaceHost.current
+    if (nativeHost != null && nativeHost.isActive && isLiquidGlassSupported()) {
+        val alphaState = LocalNativeGlassAlphaState.current
+        return clip(shape) then NativeGlassRegionElement(
+            host = nativeHost,
+            shape = shape,
+            tint = tint,
+            alphaState = alphaState,
+        )
+    }
     val backdrop = LocalLiquidGlassBackdrop.current
     val host = backdrop as? LiquidGlassBackdropHost
     if (host != null) {
@@ -421,5 +467,120 @@ private class StaticBackdropGlassNode(
         }
         if (tint.alpha > 0f) drawRect(tint)
         drawContent()
+    }
+}
+
+private class NativeGlassRegionElement(
+    val host: NativeGlassSurfaceHost,
+    val shape: Shape,
+    val tint: Color,
+    val alphaState: State<Float>?,
+) : ModifierNodeElement<NativeGlassRegionNode>() {
+
+    override fun create(): NativeGlassRegionNode = NativeGlassRegionNode(host, shape, tint, alphaState)
+
+    override fun update(node: NativeGlassRegionNode) {
+        val hostChanged = node.host !== host
+        if (hostChanged) {
+            node.releaseRegion()
+            node.host = host
+        }
+        node.shape = shape
+        node.tint = tint
+        node.alphaState = alphaState
+        node.pushIfPositioned()
+        node.invalidateDraw()
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "nativeGlassRegion"
+        properties["shape"] = shape
+        properties["tint"] = tint
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is NativeGlassRegionElement) return false
+        return host === other.host &&
+            shape == other.shape &&
+            tint == other.tint &&
+            alphaState === other.alphaState
+    }
+
+    override fun hashCode(): Int {
+        var result = host.hashCode()
+        result = 31 * result + shape.hashCode()
+        result = 31 * result + tint.hashCode()
+        result = 31 * result + (alphaState?.hashCode() ?: 0)
+        return result
+    }
+}
+
+private class NativeGlassRegionNode(
+    var host: NativeGlassSurfaceHost,
+    var shape: Shape,
+    var tint: Color,
+    var alphaState: State<Float>?,
+) : DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
+
+    private var regionId: Int = 0
+    private var coordinates: LayoutCoordinates? = null
+
+    private fun ensureRegionId(): Int {
+        if (regionId == 0) {
+            regionId = host.nextRegionId()
+        }
+        return regionId
+    }
+
+    fun pushIfPositioned() {
+        val coords = coordinates ?: return
+        if (!isAttached || !coords.isAttached) return
+        val alpha = (alphaState?.value ?: 1f).coerceIn(0f, 1f)
+        host.updateRegion(
+            id = ensureRegionId(),
+            coordinates = coords,
+            density = requireDensity(),
+            layoutDirection = requireLayoutDirection(),
+            shape = shape,
+            tint = tint,
+            alpha = alpha,
+        )
+    }
+
+    fun releaseRegion() {
+        if (regionId != 0) {
+            host.removeRegion(regionId)
+            regionId = 0
+        }
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        this.coordinates = coordinates
+        pushIfPositioned()
+    }
+
+    override fun ContentDrawScope.draw() {
+        // Reading alphaState inside draw() automatically tracks AnimatedVisibility transitions
+        // without causing recompositions.
+        val alpha = (alphaState?.value ?: 1f).coerceIn(0f, 1f)
+        val coords = coordinates
+        if (coords != null && coords.isAttached) {
+            host.updateRegion(
+                id = ensureRegionId(),
+                coordinates = coords,
+                density = requireDensity(),
+                layoutDirection = requireLayoutDirection(),
+                shape = shape,
+                tint = tint,
+                alpha = alpha,
+            )
+        }
+        drawContent()
+    }
+
+    override fun onDetach() {
+        releaseRegion()
+        coordinates = null
     }
 }

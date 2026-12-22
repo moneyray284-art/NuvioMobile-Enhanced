@@ -85,6 +85,8 @@ import nuvio.composeapp.generated.resources.player_still_watching_exit
 import nuvio.composeapp.generated.resources.player_still_watching_title
 import org.jetbrains.compose.resources.stringResource
 
+private val WhitespaceRegex = Regex("\\s+")
+
 internal data class CreditsPipVideoBounds(
     val x: Dp,
     val y: Dp,
@@ -240,6 +242,7 @@ internal fun BoxScope.SeriesCreditsPipOverlay(
     glassEnabled: Boolean,
     onPlayNext: () -> Unit,
     onWatchCredits: () -> Unit,
+    blurUnwatchedEpisodes: Boolean = false,
     autoPlayCountdownTotalSec: Int = NEXT_EPISODE_AUTOPLAY_COUNTDOWN_SECONDS,
 ) {
     if (nextEpisode == null) return
@@ -305,8 +308,19 @@ internal fun BoxScope.SeriesCreditsPipOverlay(
                 bottom = safeBottom + if (isLandscape) 8.dp else 6.dp,
             ),
     ) {
-        val horizontalAlignment = if (isLandscape) Alignment.End else Alignment.Start
-        val textAlign = if (isLandscape) TextAlign.End else TextAlign.Start
+        val synopsis = remember(nextEpisode.overview, blurUnwatchedEpisodes, nextEpisode.isWatched) {
+            if (blurUnwatchedEpisodes && !nextEpisode.isWatched) {
+                null
+            } else {
+                nextEpisode.overview
+                    ?.trim()
+                    ?.replace(WhitespaceRegex, " ")
+                    ?.takeIf { it.isNotEmpty() }
+            }
+        }
+        val alignStart = !isLandscape || synopsis != null
+        val horizontalAlignment = if (alignStart) Alignment.Start else Alignment.End
+        val textAlign = if (alignStart) TextAlign.Start else TextAlign.End
         val showCountdownFill = !isStillWatching && autoPlayCountdownSec != null && !reduceMotionActive
 
         Column(
@@ -378,7 +392,7 @@ internal fun BoxScope.SeriesCreditsPipOverlay(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Episode title only (no synopsis)
+            // Episode title and optional 2-line synopsis (suppressed for unwatched episodes when spoiler blur is enabled)
             val episodeTitle = if (nextEpisode.title.isNotBlank()) {
                 stringResource(
                     Res.string.compose_player_episode_title_format,
@@ -399,11 +413,24 @@ internal fun BoxScope.SeriesCreditsPipOverlay(
                 textAlign = textAlign,
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            if (synopsis != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = synopsis,
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = textAlign,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(if (synopsis != null) 12.dp else 14.dp))
 
             // Bottom-right action buttons: Watch Credits + Play Now
             Row(
-                modifier = if (isLandscape) Modifier else Modifier.fillMaxWidth(),
+                modifier = if (isLandscape) Modifier.align(Alignment.End) else Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

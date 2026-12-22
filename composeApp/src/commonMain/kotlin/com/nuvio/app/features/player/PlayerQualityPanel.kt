@@ -1,18 +1,12 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -40,9 +34,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -54,7 +50,7 @@ import com.nuvio.app.core.ui.nuvio
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_close
 import org.jetbrains.compose.resources.stringResource
-import com.nuvio.app.core.ui.glass.ambientLiquidGlass
+import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -71,19 +67,27 @@ internal fun PlayerQualityPanel(
     modifier: Modifier = Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
 
     if (cinemaDenseSurface) {
         PlatformBackHandler(enabled = visible, onBack = onDismiss)
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(120)),
+            enter = playerPanelScrimEnter(),
+            exit = playerPanelScrimExit(),
             modifier = modifier,
         ) {
             val backdropInteraction = remember { MutableInteractionSource() }
             val panelInteraction = remember { MutableInteractionSource() }
-            val layoutDirection = LocalLayoutDirection.current
-            BoxWithConstraints(
+            val safePadding = WindowInsets.safeContent.asPaddingValues()
+            val safeTop = safePadding.calculateTopPadding()
+            val safeBottom = safePadding.calculateBottomPadding()
+            val safeLeft = safePadding.calculateLeftPadding(layoutDirection)
+            val safeRight = safePadding.calculateRightPadding(layoutDirection)
+            val cardShape = RoundedCornerShape(22.dp)
+
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clickable(
@@ -92,28 +96,23 @@ internal fun PlayerQualityPanel(
                         onClick = onDismiss,
                     ),
             ) {
-                val safePadding = WindowInsets.safeContent.asPaddingValues()
-                val safeTop = safePadding.calculateTopPadding()
-                val safeBottom = safePadding.calculateBottomPadding()
-                val safeLeft = safePadding.calculateLeftPadding(layoutDirection)
-                val safeRight = safePadding.calculateRightPadding(layoutDirection)
-                val popoverWidth = minOf(264.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
-                val popoverMaxHeight = (maxHeight - safeTop - safeBottom - 32.dp).coerceAtLeast(0.dp)
-                val cardShape = RoundedCornerShape(22.dp)
-
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(
+                            start = safeLeft + 16.dp,
                             end = safeRight + 16.dp,
                             top = safeTop + 16.dp,
                             bottom = safeBottom + 16.dp,
                         )
-                        .width(popoverWidth)
-                        .heightIn(max = popoverMaxHeight)
+                        .animateEnterExit(
+                            enter = playerFloatingPanelEnter(density),
+                            exit = playerFloatingPanelExit(density),
+                        )
+                        .widthIn(max = 264.dp)
+                        .fillMaxWidth()
                         .shadow(16.dp, cardShape)
-                        .cinemaDenseFrostedSurface(cardShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), cardShape)
+                        .playerFrostedPanelSurface(shape = cardShape, blurRadius = 20.dp, rim = true)
                         .clickable(
                             interactionSource = panelInteraction,
                             indication = null,
@@ -121,6 +120,7 @@ internal fun PlayerQualityPanel(
                         )
                         .padding(12.dp),
                 ) {
+                    CompositionLocalProvider(LocalNativeGlassSurfaceHost provides null) {
                     CinemaCompactPanelHeader(
                         title = "Quality",
                         closeContentDescription = stringResource(Res.string.action_close),
@@ -220,6 +220,7 @@ internal fun PlayerQualityPanel(
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -228,10 +229,16 @@ internal fun PlayerQualityPanel(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(NuvioTokens.Motion.normalMillis)),
-        exit = fadeOut(tween(NuvioTokens.Motion.normalMillis)),
+        enter = playerPanelScrimEnter(),
+        exit = playerPanelScrimExit(),
     ) {
-        BoxWithConstraints(
+        val panelShape = if (floating) RoundedCornerShape(20.dp) else tokens.shapes.playerPanel
+        val safePadding = WindowInsets.safeContent.asPaddingValues()
+        val safeTop = safePadding.calculateTopPadding()
+        val safeBottom = safePadding.calculateBottomPadding()
+        val safeLeft = safePadding.calculateLeftPadding(layoutDirection)
+        val safeRight = safePadding.calculateRightPadding(layoutDirection)
+        Box(
             modifier = modifier
                 .fillMaxSize()
                 .clickable(
@@ -239,63 +246,49 @@ internal fun PlayerQualityPanel(
                     interactionSource = remember { MutableInteractionSource() },
                     onClick = onDismiss,
                 )
-                .then(if (floating) Modifier else Modifier.background(tokens.colors.overlayScrim.copy(alpha = tokens.opacity.medium))),
+                .then(
+                    if (floating) Modifier
+                    else Modifier.background(tokens.colors.overlayScrim.copy(alpha = tokens.opacity.medium)),
+                ),
         ) {
-            val safePadding = WindowInsets.safeContent.asPaddingValues()
-            val safeTop = safePadding.calculateTopPadding()
-            val safeBottom = safePadding.calculateBottomPadding()
-            val safeLeft = safePadding.calculateLeftPadding(LocalLayoutDirection.current)
-            val safeRight = safePadding.calculateRightPadding(LocalLayoutDirection.current)
-            val popoverWidth = minOf(380.dp, (maxWidth - safeLeft - safeRight - 32.dp).coerceAtLeast(0.dp))
-            val popoverHeight = (maxHeight - safeTop - safeBottom - 28.dp).coerceAtLeast(0.dp)
-            AnimatedVisibility(
-                modifier = Modifier.align(if (floating) Alignment.BottomEnd else Alignment.Center),
-                visible = visible,
-                enter = slideInVertically(tween(NuvioTokens.Motion.sheetEnterMillis)) { it / 3 } +
-                    fadeIn(tween(NuvioTokens.Motion.sheetEnterMillis)),
-                exit = slideOutVertically(tween(NuvioTokens.Motion.sheetExitMillis)) { it / 3 } +
-                    fadeOut(tween(NuvioTokens.Motion.sheetExitMillis)),
+            Box(
+                modifier = Modifier
+                    .align(if (floating) Alignment.BottomEnd else Alignment.Center)
+                    .then(
+                        if (floating) Modifier
+                            .padding(
+                                start = safeLeft + 16.dp,
+                                end = safeRight + 16.dp,
+                                top = safeTop + 12.dp,
+                                bottom = safeBottom + 16.dp,
+                            )
+                            .animateEnterExit(
+                                enter = playerFloatingPanelEnter(density),
+                                exit = playerFloatingPanelExit(density),
+                            )
+                            .widthIn(max = 380.dp)
+                            .fillMaxWidth()
+                        else Modifier
+                            .animateEnterExit(
+                                enter = playerModalPanelEnter(density),
+                                exit = playerModalPanelExit(density),
+                            )
+                            .widthIn(max = tokens.components.playerPanelMaxWidth)
+                            .fillMaxWidth(0.92f)
+                            .heightIn(max = tokens.components.dialogMaxWidth),
+                    )
+                    .playerFrostedPanelSurface(
+                        shape = panelShape,
+                        blurRadius = if (floating) 20.dp else 28.dp,
+                        rim = true,
+                    )
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = {},
+                    ),
             ) {
-                val panelShape = if (floating) RoundedCornerShape(20.dp) else tokens.shapes.playerPanel
-                Box(
-                    modifier = Modifier
-                        .then(
-                            if (floating) Modifier
-                                .padding(end = safeRight + 16.dp, top = safeTop + 12.dp, bottom = safeBottom + 16.dp)
-                                .width(popoverWidth)
-                                .heightIn(max = popoverHeight)
-                            else Modifier
-                                .widthIn(max = tokens.components.playerPanelMaxWidth)
-                                .fillMaxWidth(0.92f)
-                                .heightIn(max = tokens.components.dialogMaxWidth),
-                        )
-                        .then(
-                            if (cinemaDenseSurface) {
-                                Modifier.cinemaDenseFrostedSurface(panelShape)
-                            } else {
-                                Modifier
-                                    .clip(panelShape)
-                                    .ambientLiquidGlass(
-                                        shape = panelShape,
-                                        tint = if (floating) Color(0xD9101116) else tokens.colors.surfaceSheet.copy(alpha = tokens.colors.surfaceSheet.alpha * 0.72f),
-                                        fallback = if (floating) Color(0xF2101116) else tokens.colors.surfaceSheet,
-                                        blurRadius = if (floating) 20.dp else 28.dp,
-                                        refractionHeight = if (floating) 8.dp else 10.dp,
-                                        refractionAmount = if (floating) 12.dp else 18.dp,
-                                    )
-                            },
-                        )
-                        .border(
-                            if (floating || cinemaDenseSurface) 0.75.dp else tokens.borders.thin,
-                            if (floating || cinemaDenseSurface) Color.White.copy(alpha = 0.16f) else tokens.colors.borderDefault,
-                            panelShape,
-                        )
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                            onClick = {},
-                        ),
-                ) {
+                CompositionLocalProvider(LocalNativeGlassSurfaceHost provides null) {
                     Column(Modifier.then(if (floating) Modifier.fillMaxSize() else Modifier)) {
                         if (floating) {
                             PlayerPanelHeader(title = "Quality") {
@@ -401,8 +394,8 @@ internal fun PlayerQualityPanel(
                             }
                         }
                     }
+                    }
                 }
-            }
         }
     }
 }

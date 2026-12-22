@@ -2,6 +2,8 @@ package com.nuvio.app.features.player
 
 import com.nuvio.app.features.details.seasonLabel
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,8 +34,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,14 +47,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -187,7 +193,7 @@ fun PlayerEpisodesPanel(
                         watchedKeys = watchedKeys,
                         blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                         floating = floating,
-                        cinemaWheel = true,
+                        cinemaAccordion = true,
                         onSeasonSelected = onSeasonSelected,
                         onEpisodeSelected = onEpisodeSelected,
                         modifier = Modifier.weight(1f, fill = !floating),
@@ -264,7 +270,7 @@ private fun EpisodesListPanelContent(
     watchedKeys: Set<String>,
     blurUnwatchedEpisodes: Boolean,
     floating: Boolean,
-    cinemaWheel: Boolean = false,
+    cinemaAccordion: Boolean = false,
     onSeasonSelected: (Int) -> Unit,
     onEpisodeSelected: (MetaVideo) -> Unit,
     modifier: Modifier = Modifier,
@@ -294,7 +300,6 @@ private fun EpisodesListPanelContent(
     val episodeListState = rememberLazyListState()
     var positionedSeasonRow by remember(availableSeasons) { mutableStateOf(false) }
     var positionedEpisodeList by remember(selectedSeason) { mutableStateOf(false) }
-    val coroutineScope = rememberCoroutineScope()
     val currentEpisodeIndex = remember(seasonEpisodes, selectedSeason, currentSeason, currentEpisode) {
         if (selectedSeason == currentSeason && currentEpisode != null) {
             seasonEpisodes.indexOfFirst { it.season == currentSeason && it.episode == currentEpisode }
@@ -302,15 +307,12 @@ private fun EpisodesListPanelContent(
             -1
         }
     }
-    val wheelController = if (cinemaWheel) {
-        rememberCinemaFocalWheelController(
-            listState = episodeListState,
-            itemCount = seasonEpisodes.size,
-            initialFocusIndex = currentEpisodeIndex.coerceAtLeast(0),
-            scope = coroutineScope,
+    var expandedEpisodeKey by remember(selectedSeason, currentSeason, currentEpisode) {
+        mutableStateOf(
+            seasonEpisodes.getOrNull(currentEpisodeIndex)?.let { ep ->
+                "${ep.season}:${ep.episode}:${ep.id}"
+            },
         )
-    } else {
-        null
     }
 
     LaunchedEffect(selectedSeason, availableSeasons) {
@@ -327,10 +329,7 @@ private fun EpisodesListPanelContent(
     LaunchedEffect(selectedSeason, seasonEpisodes, currentSeason, currentEpisode) {
         if (seasonEpisodes.isEmpty()) return@LaunchedEffect
         val targetIndex = currentEpisodeIndex.takeIf { it >= 0 } ?: 0
-        if (wheelController != null) {
-            wheelController.programmaticScrollTo(targetIndex, seasonEpisodes.size, resetFocus = true)
-            positionedEpisodeList = true
-        } else if (positionedEpisodeList) {
+        if (positionedEpisodeList) {
             episodeListState.animateScrollToItem(targetIndex)
         } else {
             episodeListState.scrollToItem(targetIndex)
@@ -343,14 +342,14 @@ private fun EpisodesListPanelContent(
             LazyRow(
                 state = seasonListState,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (cinemaWheel) 8.dp else 12.dp),
-                contentPadding = PaddingValues(horizontal = if (cinemaWheel) 2.dp else 4.dp, vertical = if (cinemaWheel) 2.dp else 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (cinemaAccordion) 8.dp else 12.dp),
+                contentPadding = PaddingValues(horizontal = if (cinemaAccordion) 2.dp else 4.dp, vertical = if (cinemaAccordion) 2.dp else 4.dp),
             ) {
                 items(availableSeasons, key = { it }) { season ->
                     EpisodeSeasonChip(
                         label = seasonLabel(season),
                         isSelected = selectedSeason == season,
-                        compact = cinemaWheel,
+                        compact = cinemaAccordion,
                         onClick = {
                             selectedSeason = season
                             onSeasonSelected(season)
@@ -358,7 +357,7 @@ private fun EpisodesListPanelContent(
                     )
                 }
             }
-            Spacer(Modifier.height(if (cinemaWheel) 8.dp else 12.dp))
+            Spacer(Modifier.height(if (cinemaAccordion) 8.dp else 12.dp))
         }
 
         if (seasonEpisodes.isEmpty()) {
@@ -378,13 +377,13 @@ private fun EpisodesListPanelContent(
             LazyColumn(
                 state = episodeListState,
                 modifier = Modifier.weight(1f, fill = !floating),
-                verticalArrangement = Arrangement.spacedBy(if (cinemaWheel) 2.dp else 12.dp),
-                contentPadding = if (cinemaWheel) PaddingValues(top = 4.dp, bottom = 72.dp) else PaddingValues(top = 4.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (cinemaAccordion) 8.dp else 12.dp),
+                contentPadding = if (cinemaAccordion) PaddingValues(top = 4.dp, bottom = 12.dp) else PaddingValues(top = 4.dp, bottom = 8.dp),
             ) {
                 itemsIndexed(
                     items = seasonEpisodes,
                     key = { index, episode -> "${episode.season}:${episode.episode}:${episode.id}#$index" },
-                ) { index, episode ->
+                ) { _, episode ->
                     val isCurrent = episode.season == currentSeason && episode.episode == currentEpisode
                     val episodeVideoId = buildPlaybackVideoId(
                         parentMetaId = parentMetaId,
@@ -392,35 +391,37 @@ private fun EpisodesListPanelContent(
                         episodeNumber = episode.episode,
                         fallbackVideoId = episode.id,
                     )
-                    val isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
+                    val progressEntry = progressByVideoId[episodeVideoId]
+                    val isWatched = progressEntry?.isEffectivelyCompleted == true ||
                         WatchingState.isEpisodeWatched(
                             watchedKeys = watchedKeys,
                             metaType = parentMetaType,
                             metaId = parentMetaId,
                             episode = episode,
                         )
-                    if (wheelController != null) {
-                        val isFocused = wheelController.focusedIndex == index
-                        CinemaFocalRowContainer(
-                            isFocused = isFocused,
+                    val normalizedPercent = progressEntry?.normalizedProgressPercent
+                    val progressFraction = when {
+                        isWatched -> 1f
+                        normalizedPercent != null -> (normalizedPercent / 100f).coerceIn(0f, 1f)
+                        progressEntry != null && progressEntry.durationMs > 0L ->
+                            (progressEntry.lastPositionMs.toFloat() / progressEntry.durationMs.toFloat()).coerceIn(0f, 1f)
+                        else -> 0f
+                    }
+                    if (cinemaAccordion) {
+                        val episodeKey = "${episode.season}:${episode.episode}:${episode.id}"
+                        val isExpanded = expandedEpisodeKey == episodeKey
+                        CinemaEpisodeAccordionCard(
+                            episode = episode,
+                            isExpanded = isExpanded,
                             isCurrent = isCurrent,
-                            modifier = Modifier.cinemaWheelItemMotion(episodeListState, index, isFocused),
-                        ) {
-                            CinemaEpisodeWheelRow(
-                                episode = episode,
-                                isFocused = isFocused,
-                                isCurrent = isCurrent,
-                                isWatched = isWatched,
-                                blurUnwatchedEpisodes = blurUnwatchedEpisodes,
-                                onClick = {
-                                    if (isFocused) {
-                                        onEpisodeSelected(episode)
-                                    } else {
-                                        wheelController.focusAndScrollTo(index, seasonEpisodes.size)
-                                    }
-                                },
-                            )
-                        }
+                            isWatched = isWatched,
+                            progressFraction = progressFraction,
+                            blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+                            onToggleExpand = {
+                                expandedEpisodeKey = if (isExpanded) null else episodeKey
+                            },
+                            onPlayClick = { onEpisodeSelected(episode) },
+                        )
                     } else {
                         EpisodeRow(
                             episode = episode,
@@ -485,16 +486,20 @@ private fun EpisodeSeasonChip(
 }
 
 @Composable
-private fun CinemaEpisodeWheelRow(
+private fun CinemaEpisodeAccordionCard(
     episode: MetaVideo,
-    isFocused: Boolean,
+    isExpanded: Boolean,
     isCurrent: Boolean,
     isWatched: Boolean,
+    progressFraction: Float,
     blurUnwatchedEpisodes: Boolean,
-    onClick: () -> Unit,
+    onToggleExpand: () -> Unit,
+    onPlayClick: () -> Unit,
 ) {
+    val cardShape = RoundedCornerShape(16.dp)
     val shouldBlurArtwork = blurUnwatchedEpisodes && !isWatched
     val playingDescription = stringResource(Res.string.compose_player_playing)
+    val streamsLabel = stringResource(Res.string.compose_player_panel_streams)
     val episodeCode = when {
         episode.season != null && episode.episode != null -> stringResource(
             Res.string.compose_player_episode_code_full,
@@ -508,172 +513,242 @@ private fun CinemaEpisodeWheelRow(
         else -> null
     }
     val displayTitle = localizedEpisodeTitle(episode.title, episode.episode) ?: episode.title
+    val ratingValue = (episode.rating ?: episode.imdbRating ?: episode.tmdbRating)?.takeIf { it > 0.0 }
+    val formattedRating = ratingValue?.let { ((it * 10.0).roundToInt() / 10.0).toString() }
+    val formattedRelease = episode.released?.takeIf { it.isNotBlank() }?.let { formatReleaseDateForDisplay(it) }
+    val runtimeLabel = episode.runtime?.takeIf { it > 0 }?.let { "${it}m" }
+    val metaLine = remember(formattedRelease, runtimeLabel) {
+        listOfNotNull(formattedRelease, runtimeLabel).joinToString(" · ")
+    }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+        label = "episodeAccordionChevron",
+    )
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(cardShape)
+            .background(
+                when {
+                    isExpanded -> Color.White.copy(alpha = 0.11f)
+                    isCurrent -> Color.White.copy(alpha = 0.08f)
+                    else -> Color.White.copy(alpha = 0.045f)
+                },
+            )
+            .border(
+                width = if (isExpanded || isCurrent) 1.dp else 0.75.dp,
+                color = when {
+                    isExpanded -> Color.White.copy(alpha = 0.24f)
+                    isCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.50f)
+                    else -> Color.White.copy(alpha = 0.08f)
+                },
+                shape = cardShape,
+            )
             .semantics {
                 if (isCurrent) stateDescription = playingDescription
-            }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = if (isFocused) 11.dp else 9.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            },
     ) {
-        if (!isFocused) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleExpand)
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(86.dp)
+                    .height(49.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.08f)),
             ) {
+                episode.thumbnail?.let { thumbnail ->
+                    AsyncImage(
+                        model = thumbnail,
+                        contentDescription = episode.title,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (shouldBlurArtwork) Modifier.blur(NuvioTokens.Space.s18) else Modifier),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
                 if (episodeCode != null) {
                     Text(
                         text = episodeCode,
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .align(Alignment.TopStart)
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .padding(horizontal = 5.dp, vertical = 1.5.dp),
+                        color = Color.White,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
+                NuvioAnimatedWatchedBadge(
+                    isVisible = isWatched,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp),
+                )
+                if (progressFraction in 0.01f..0.99f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(Color.White.copy(alpha = 0.24f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(progressFraction)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(
                     text = displayTitle,
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                    fontSize = 13.5.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
                 )
-                if (isCurrent) {
-                    Text(
-                        text = playingDescription,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                } else if (isWatched) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.55f),
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-                episode.released?.takeIf { it.isNotBlank() }?.let { released ->
-                    Text(
-                        text = formatReleaseDateForDisplay(released),
-                        color = Color.White.copy(alpha = 0.45f),
-                        fontSize = 10.5.sp,
-                        maxLines = 1,
-                    )
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(108.dp)
-                        .height(61.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.08f)),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    episode.thumbnail?.let { thumbnail ->
-                        AsyncImage(
-                            model = thumbnail,
-                            contentDescription = episode.title,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .then(if (shouldBlurArtwork) Modifier.blur(NuvioTokens.Space.s18) else Modifier),
-                            contentScale = ContentScale.Crop,
-                        )
-                    }
-                    if (episodeCode != null) {
+                    if (metaLine.isNotEmpty()) {
                         Text(
-                            text = episodeCode,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(6.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(Color.Black.copy(alpha = 0.75f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    NuvioAnimatedWatchedBadge(
-                        isVisible = isWatched,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp),
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = displayTitle,
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            text = metaLine,
+                            color = Color.White.copy(alpha = 0.54f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (isCurrent) {
-                            Text(
-                                text = playingDescription,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
-                        }
                     }
-                    episode.released?.takeIf { it.isNotBlank() }?.let { released ->
+                    if (isCurrent) {
                         Text(
-                            text = formatReleaseDateForDisplay(released),
-                            color = Color.White.copy(alpha = 0.56f),
-                            fontSize = 11.5.sp,
+                            text = playingDescription,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    } else if (isWatched) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = Color(0xFF4ADE80),
+                            modifier = Modifier.size(13.dp),
                         )
                     }
                 }
-
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.50f),
-                    modifier = Modifier.size(18.dp),
-                )
             }
+
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = if (isExpanded) 0.85f else 0.45f),
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer { rotationZ = chevronRotation },
+            )
         }
 
         AnimatedVisibility(
-            visible = isFocused && !episode.overview.isNullOrBlank(),
-            enter = expandVertically(tween(150)) + fadeIn(tween(140)),
-            exit = shrinkVertically(tween(120)) + fadeOut(tween(100)),
+            visible = isExpanded,
+            enter = expandVertically(tween(170, easing = FastOutSlowInEasing)) + fadeIn(tween(150)),
+            exit = shrinkVertically(tween(130, easing = FastOutSlowInEasing)) + fadeOut(tween(100)),
         ) {
-            episode.overview?.takeIf { it.isNotBlank() }?.let { overview ->
-                Text(
-                    text = overview,
-                    color = Color.White.copy(alpha = 0.84f),
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.22f)),
+            ) {
+                HorizontalDivider(
+                    thickness = 0.75.dp,
+                    color = Color.White.copy(alpha = 0.10f),
                 )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    episode.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+                        Text(
+                            text = overview,
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (formattedRating != null) {
+                                Text(
+                                    text = "★ $formattedRating",
+                                    color = Color(0xFFFCD34D),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            if (progressFraction in 0.01f..0.99f) {
+                                Text(
+                                    text = "${(progressFraction * 100f).roundToInt()}%",
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White)
+                                .clickable(onClick = onPlayClick)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.Black,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = if (isCurrent) streamsLabel else (episodeCode ?: streamsLabel),
+                                color = Color.Black,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
