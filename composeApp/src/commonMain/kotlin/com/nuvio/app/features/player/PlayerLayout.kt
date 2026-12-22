@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeContent
@@ -146,6 +147,19 @@ internal fun playerHorizontalSafePadding(): Dp {
     val right = safePadding.calculateRightPadding(layoutDirection)
     return if (left > right) left else right
 }
+
+/**
+ * Keeps an edge panel's content clear of the navigation bar and of the notch or Dynamic Island when
+ * the phone is turned so that it is on the panel's side. On iOS the navigation bar insets never
+ * cover that side. The panel's own padding already covers part of it.
+ */
+@Composable
+internal fun playerSidePanelEndInsets(): WindowInsets =
+    WindowInsets.navigationBars
+        .union(WindowInsets.displayCutout.exclude(PanelPaddingInsideCutout))
+        .only(WindowInsetsSides.End)
+
+private val PanelPaddingInsideCutout = WindowInsets(left = 14.dp, right = 14.dp)
 
 @Composable
 internal fun playerControlsHorizontalPadding(metrics: PlayerLayoutMetrics): Dp {

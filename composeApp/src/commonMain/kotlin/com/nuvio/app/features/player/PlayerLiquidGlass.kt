@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
@@ -35,7 +36,9 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionOnScreen
@@ -89,6 +92,29 @@ internal fun isNativeGlassRimProvided(): Boolean {
 }
 
 /**
+ * An outline for glass that is clipped to [shape]. Apple's own glass already draws one, so there it
+ * only shows while something covers that glass.
+ */
+@Composable
+internal fun Modifier.glassOutline(width: Dp, color: Color, shape: Shape): Modifier {
+    val nativeHost = LocalNativeGlassSurfaceHost.current
+    if (nativeHost == null || !isNativeGlassRimProvided()) return border(width, color, shape)
+    return drawWithContent {
+        drawContent()
+        val coverAlpha = nativeHost.coverAlpha
+        if (coverAlpha > 0f) {
+            drawOutline(
+                outline = shape.createOutline(size, layoutDirection, this),
+                color = color,
+                alpha = coverAlpha,
+                // Centered on the edge, so the clip hides the outer half.
+                style = Stroke(width.toPx() * 2f),
+            )
+        }
+    }
+}
+
+/**
  * The one glass recipe every player control uses: Kyant backdrop with vibrancy, a light blur, lens
  * refraction and edge highlight, sampled from the live video frame provided by
  * [rememberVideoFrameBackdrop]. Falls back to a translucent fill when the backdrop isn't available.
@@ -120,7 +146,7 @@ internal fun Modifier.playerLiquidGlass(
         withShadow = false,
         backdropOpacity = backdropOpacity,
     )
-    return if (rim && !isNativeGlassRimProvided()) glass.border(0.75.dp, PlayerGlassRim, shape) else glass
+    return if (rim) glass.glassOutline(0.75.dp, PlayerGlassRim, shape) else glass
 }
 
 private val FrostedPanelSurfaceBrush = Brush.verticalGradient(

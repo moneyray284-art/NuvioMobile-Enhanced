@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -48,11 +49,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import kotlin.math.roundToInt
@@ -64,9 +66,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.size.Precision
+import coil3.size.Scale
+import coil3.size.Size
 import com.nuvio.app.core.format.formatReleaseDateForDisplay
 import com.nuvio.app.core.ui.NuvioAnimatedWatchedBadge
-import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.party.PartyRepository
@@ -315,6 +321,12 @@ private fun EpisodesListPanelContent(
         )
     }
 
+    // The list key of the card just opened by a tap, scrolled up as it grows past the bottom edge.
+    var openedItemKey by remember(selectedSeason) { mutableStateOf<String?>(null) }
+    LaunchedEffect(openedItemKey) {
+        openedItemKey?.let { episodeListState.keepOpeningItemInView(it) }
+    }
+
     LaunchedEffect(selectedSeason, availableSeasons) {
         val index = availableSeasons.indexOf(selectedSeason)
         if (index >= 0) {
@@ -382,8 +394,8 @@ private fun EpisodesListPanelContent(
             ) {
                 itemsIndexed(
                     items = seasonEpisodes,
-                    key = { index, episode -> "${episode.season}:${episode.episode}:${episode.id}#$index" },
-                ) { _, episode ->
+                    key = { index, episode -> episodeListItemKey(index, episode) },
+                ) { index, episode ->
                     val isCurrent = episode.season == currentSeason && episode.episode == currentEpisode
                     val episodeVideoId = buildPlaybackVideoId(
                         parentMetaId = parentMetaId,
@@ -419,6 +431,7 @@ private fun EpisodesListPanelContent(
                             blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                             onToggleExpand = {
                                 expandedEpisodeKey = if (isExpanded) null else episodeKey
+                                openedItemKey = if (isExpanded) null else episodeListItemKey(index, episode)
                             },
                             onPlayClick = { onEpisodeSelected(episode) },
                         )
@@ -436,6 +449,30 @@ private fun EpisodesListPanelContent(
         }
     }
 }
+
+private fun episodeListItemKey(index: Int, episode: MetaVideo): String =
+    "${episode.season}:${episode.episode}:${episode.id}#$index"
+
+/**
+ * Follows a card while it opens, so the play button at its end does not stay below the list. Never
+ * scrolls the top of the card away. A touch on the list takes over.
+ */
+private suspend fun LazyListState.keepOpeningItemInView(key: String) {
+    scroll {
+        val start = withFrameNanos { it }
+        do {
+            val now = withFrameNanos { it }
+            val info = layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: break
+            val listEnd = info.viewportEndOffset - info.afterContentPadding
+            val distance = minOf(item.offset + item.size - listEnd, item.offset)
+            if (distance > 0) scrollBy(distance.toFloat())
+        } while (now - start < EpisodeOpenFollowNanos)
+    }
+}
+
+/** A little longer than the 170 ms the card takes to open. */
+private const val EpisodeOpenFollowNanos = 260_000_000L
 
 @Composable
 private fun EpisodeSeasonChip(
@@ -566,13 +603,10 @@ private fun CinemaEpisodeAccordionCard(
                     .background(Color.White.copy(alpha = 0.08f)),
             ) {
                 episode.thumbnail?.let { thumbnail ->
-                    AsyncImage(
-                        model = thumbnail,
+                    EpisodeThumbnail(
+                        url = thumbnail,
                         contentDescription = episode.title,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(if (shouldBlurArtwork) Modifier.blur(NuvioTokens.Space.s18) else Modifier),
-                        contentScale = ContentScale.Crop,
+                        hideDetails = shouldBlurArtwork,
                     )
                 }
                 if (episodeCode != null) {
@@ -807,13 +841,10 @@ private fun EpisodeRow(
                 .background(tokens.colors.surfacePopover),
         ) {
             episode.thumbnail?.let { thumbnail ->
-                AsyncImage(
-                    model = thumbnail,
+                EpisodeThumbnail(
+                    url = thumbnail,
                     contentDescription = episode.title,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (shouldBlurArtwork) Modifier.blur(NuvioTokens.Space.s18) else Modifier),
-                    contentScale = ContentScale.Crop,
+                    hideDetails = shouldBlurArtwork,
                 )
             }
             if (episodeCode != null) {
@@ -951,3 +982,40 @@ private fun EpisodeStreamsPanelContent(
         )
     }
 }
+
+/**
+ * Unwatched stills are decoded at a few pixels and stretched instead of blurred: it hides just as
+ * much, but costs nothing per frame while the panel scrolls over the playing video.
+ */
+@Composable
+private fun EpisodeThumbnail(
+    url: String,
+    contentDescription: String?,
+    hideDetails: Boolean,
+) {
+    val context = LocalPlatformContext.current
+    val model: Any = remember(context, url, hideDetails) {
+        if (hideDetails) {
+            ImageRequest.Builder(context)
+                .data(url)
+                // Its own key, or the sharp picture could be served from memory.
+                .memoryCacheKey("episode-hidden:$url")
+                .size(Size(HiddenThumbnailWidthPx, HiddenThumbnailHeightPx))
+                .scale(Scale.FILL)
+                .precision(Precision.EXACT)
+                .build()
+        } else {
+            url
+        }
+    }
+    AsyncImage(
+        model = model,
+        contentDescription = contentDescription,
+        modifier = Modifier.fillMaxSize(),
+        contentScale = ContentScale.Crop,
+        filterQuality = if (hideDetails) FilterQuality.High else FilterQuality.Low,
+    )
+}
+
+private const val HiddenThumbnailWidthPx = 12
+private const val HiddenThumbnailHeightPx = 7

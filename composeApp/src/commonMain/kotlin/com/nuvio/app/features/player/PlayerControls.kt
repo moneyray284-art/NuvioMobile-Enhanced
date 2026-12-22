@@ -467,7 +467,7 @@ internal fun PlayerControlsShell(
             // The middle buttons fade away while you drag the bar (the preview
             // pictures sit where they are).
             var barTouched by remember { mutableStateOf(false) }
-            val scrubFadeAlpha by animateFloatAsState(
+            val scrubFade = animateFloatAsState(
                 targetValue = if (barTouched && seekPreview != null) 0f else 1f,
                 animationSpec = tween(150),
                 label = "scrubFadeAlpha",
@@ -476,7 +476,7 @@ internal fun PlayerControlsShell(
                 CompositionLocalProvider(
                     LocalLayoutDirection provides if (useLegacyLayout) LocalLayoutDirection.current else LayoutDirection.Ltr,
                 ) {
-                    CenterControls(
+                    PlayerScrubFade(scrubFade) { CenterControls(
                         snapshot = playbackSnapshot,
                         metrics = metrics,
                         skipBackwardSeconds = skipBackwardSeconds,
@@ -497,8 +497,8 @@ internal fun PlayerControlsShell(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .padding(bottom = centerBottomPadding)
-                            .graphicsLayer { alpha = scrubFadeAlpha },
-                    )
+                            .playerScrubFade(scrubFade),
+                    ) }
                 }
             }
 
@@ -548,7 +548,7 @@ internal fun PlayerControlsShell(
                     if (!hideDetails) {
                         // The title/logo fades out while you drag, so the preview
                         // pictures aren't on top of it. Space is kept, so the bar doesn't move.
-                        Box(Modifier.graphicsLayer { alpha = scrubFadeAlpha }) {
+                        PlayerScrubFade(scrubFade) { Box(Modifier.playerScrubFade(scrubFade)) {
                             PlayerTimelineDetails(
                                 title = title,
                                 titleLogo = titleLogo,
@@ -561,7 +561,7 @@ internal fun PlayerControlsShell(
                                 badges = badges,
                                 animeEnhancement = playbackSnapshot.animeEnhancement,
                             )
-                        }
+                        } }
                     }
                     Row(
                         modifier = Modifier

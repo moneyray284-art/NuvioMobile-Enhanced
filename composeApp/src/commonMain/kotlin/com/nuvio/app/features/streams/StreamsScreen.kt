@@ -112,6 +112,8 @@ import kotlin.math.roundToInt
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.glass.LocalLiquidGlassBackdrop
+import com.nuvio.app.core.ui.glass.LocalLiquidGlassScrollMotion
+import com.nuvio.app.core.ui.glass.rememberLiquidGlassScrollMotion
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
 import com.nuvio.app.core.ui.glass.isAmbientLiquidGlassActive
 import com.nuvio.app.core.ui.NuvioTokens
@@ -563,6 +565,7 @@ private fun MobileStreamsLayout(
                         resumePositionMs = resumePositionMs,
                         resumeProgressFraction = resumeProgressFraction,
                         modifier = Modifier.weight(1f),
+                        lightenGlassWhileScrolling = true,
                     )
                 }
             }
@@ -799,6 +802,9 @@ internal fun StreamList(
     smartStreams: List<StreamItem>? = null,
     bestStream: StreamItem? = null,
     header: (@Composable () -> Unit)? = null,
+    // Only for a list over the fixed, pre-blurred cinematic artwork: the cards drop their live
+    // blur while the list moves. Off where the backdrop is sharp (tablet).
+    lightenGlassWhileScrolling: Boolean = false,
 ) {
     val filteredGroups = uiState.filteredGroups
     val hasGroups = filteredGroups.isNotEmpty()
@@ -833,7 +839,14 @@ internal fun StreamList(
         listState.scrollToItem(0)
     }
 
-    CompositionLocalProvider(LocalStreamSizeLabelFormat provides formatStreamSize) {
+    val glassScrollMotion = rememberLiquidGlassScrollMotion(
+        backdrop = LocalLiquidGlassBackdrop.current?.takeIf { lightenGlassWhileScrolling },
+        isScrolling = { listState.isScrollInProgress },
+    )
+    CompositionLocalProvider(
+        LocalStreamSizeLabelFormat provides formatStreamSize,
+        LocalLiquidGlassScrollMotion provides glassScrollMotion,
+    ) {
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxWidth(),

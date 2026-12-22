@@ -56,6 +56,7 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
     }
     playbackSnapshotKey = playbackKey
     playbackSnapshotMark = TimeSource.Monotonic.markNow()
+    rememberReachedPosition(isOpen = snapshot.durationMs > 0L || snapshot.positionMs > 0L)
     val targetPositionMs = scrubbingPositionMs ?: return true
     if (!isScrubbingTimeline && (
             !snapshot.isLoading || snapshot.isEnded ||
@@ -65,6 +66,33 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
         scrubbingPositionMs = null
     }
     return true
+}
+
+/**
+ * Keeps [PlayerScreenRuntime.reachedPositionMs]. A failed stream ([isOpen] false) reports zero, and
+ * right after the resume seek the old position is still reported, so neither may count.
+ */
+private fun PlayerScreenRuntime.rememberReachedPosition(isOpen: Boolean) {
+    val durationMs = playbackSnapshot.durationMs
+    if (!isOpen || !initialSeekApplied || isLiveTvPlayback || isShortPlaceholderDuration(durationMs)) return
+    val positionMs = playbackSnapshot.itemPositionMs.coerceAtLeast(0L)
+    if (reachedPositionMs == null) {
+        val startPositionMs = activeInitialPositionMs.takeIf { it > 0L }
+            ?: ((activeInitialProgressFraction ?: 0f).toDouble() * durationMs).toLong()
+        if (positionMs < startPositionMs - StartPositionToleranceMs) return
+    }
+    reachedPositionMs = positionMs
+}
+
+private const val StartPositionToleranceMs = 30_000L
+
+/**
+ * Makes what replaces this playback go on from where it got to. One that never opened, or was still
+ * on its way to its start position, hands that start position on unchanged.
+ */
+internal fun PlayerScreenRuntime.continueFromReachedPosition() {
+    activeInitialPositionMs = reachedPositionMs ?: return
+    activeInitialProgressFraction = null
 }
 
 private fun PlayerScreenRuntime.guardAbruptEnd(
@@ -119,6 +147,7 @@ internal val PlayerScreenRuntime.activePlaybackKey: PlaybackKey
         seasonNumber = activeSeasonNumber,
         episodeNumber = activeEpisodeNumber,
         playbackEngine = playbackEngineOverride,
+        reloadCount = playbackReloadCount,
     )
 
 internal val PlayerScreenRuntime.sourcePlaybackKey: PlaybackKey
@@ -228,6 +257,7 @@ internal fun PlayerScreenRuntime.resetIdentityStateIfNeeded() {
         lastResetPlaybackIdentity = identity
         shouldPlay = true
         initialLoadCompleted = false
+        reachedPositionMs = null
         speedBoostRestoreSpeed = null
         isHoldToSpeedGestureActive = false
         initialSeekApplied = activeInitialPositionMs <= 0L &&
@@ -760,6 +790,8 @@ internal fun PlayerScreenRuntime.currentContentEndPercent(): Double? =
         .contentEndWithTolerance(playbackSnapshot.durationMs)
 
 internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek() {
+    // A chosen position replaces a start position that was still being reached.
+    if (reachedPositionMs == null) reachedPositionMs = playbackSnapshot.itemPositionMs
     if (!shouldTrackWatchProgress) return
     val shouldRestartScrobbleAfterSeek = shouldPlay || playbackSnapshot.isPlaying
     seekProgressSyncJob?.cancel()

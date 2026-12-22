@@ -52,7 +52,8 @@ internal fun MetaDetails.matchesPlaybackMetadata(type: String, id: String): Bool
 internal data class PendingEngineSwitchTrackPreference(
     val sourceIdentity: String,
     val capturedController: PlayerEngineController?,
-    val targetEngine: AndroidPlaybackEngine,
+    /** Null where the platform has a single engine. */
+    val targetEngine: AndroidPlaybackEngine?,
     val preference: PersistedPlayerTrackPreference,
     val hasAudioSelection: Boolean,
     val hasSubtitleSelection: Boolean,
@@ -213,6 +214,9 @@ internal class PlayerScreenRuntime(
     var isTouchingTimeline by mutableStateOf(false)
     var scrubbingPositionMs by mutableStateOf<Long?>(null)
     var abruptEndPositionMs by mutableStateOf<Long?>(null)
+    /** Where this playback got to; null until it has opened and reached its start position. */
+    var reachedPositionMs: Long? = null
+    var playbackReloadCount by mutableStateOf(0)
     var pausedOverlayVisible by mutableStateOf(false)
     var gestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
     var liveGestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
@@ -339,9 +343,15 @@ internal class PlayerScreenRuntime(
     var cinemaPopoverDismissTick by mutableIntStateOf(0)
     var showPartyPanel by mutableStateOf(false)
     var showPartyChat by mutableStateOf(false)
+    /** The party panel sits beside the video instead of on top of it. */
+    var isPartyPanelDocked by mutableStateOf(false)
+    val isPartyPanelOverVideo: Boolean
+        get() = showPartyPanel && !isPartyPanelDocked
     val isPanelOpen: Boolean
+        get() = showPartyPanel || isPanelOpenBesidesParty
+    val isPanelOpenBesidesParty: Boolean
         get() = showAudioModal || showSubtitleModal || showVideoSettingsModal || showToolbarCustomizer ||
-            showStreamInfo || showPartyPanel || showSourcesPanel || showEpisodesPanel || showSubmitIntroModal ||
+            showStreamInfo || showSourcesPanel || showEpisodesPanel || showSubmitIntroModal ||
             // Fork panels
             showChaptersPanel || showQualityPanel || showSpeedPanel || showLiveChannelsPanel ||
             showDiscTitlesPanel || showStreamInfoModal || showUserRatingSheet || cinemaMoreMenuOpen || showCinemaInfoOverlay
