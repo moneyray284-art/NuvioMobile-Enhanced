@@ -1,6 +1,12 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,7 +67,17 @@ import nuvio.composeapp.generated.resources.collections_tab_all
 import nuvio.composeapp.generated.resources.streams_refresh
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
+import com.nuvio.app.core.ui.glass.nativePanelGlass
 
+/** Dark enough to read white text over a bright scene. The glass itself lightens it a little. */
+private val PanelGlassTint = Color(0xFF101116).copy(alpha = 0.72f)
+
+/**
+ * [nativeGlass] asks for the phone's own glass behind the panel, see [LocalPlayerPanelGlassEnabled].
+ * Leave it off for a panel that stays open for a long time, such as the watch party: live glass over
+ * the video costs power for as long as it is shown.
+ */
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 internal fun PlayerSidePanel(
     visible: Boolean,
@@ -70,6 +86,7 @@ internal fun PlayerSidePanel(
     modal: Boolean = true,
     floating: Boolean = false,
     cinemaDenseSurface: Boolean = false,
+    nativeGlass: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -80,12 +97,17 @@ internal fun PlayerSidePanel(
     val density = LocalDensity.current
     val slideDirection = if (layoutDirection == LayoutDirection.Ltr) 1 else -1
 
+    val glassHost = LocalNativeGlassSurfaceHost.current
+        ?.takeIf { nativeGlass && LocalPlayerPanelGlassEnabled.current && it.isActive }
+
     PlatformBackHandler(enabled = visible, onBack = onDismiss)
 
     AnimatedVisibility(
         visible = visible,
-        enter = playerPanelScrimEnter(),
-        exit = playerPanelScrimExit(),
+        // With native glass the parts fade on their own: fading them together would draw them in a
+        // separate layer, and the glass could not cut out what lies under the panel.
+        enter = if (glassHost != null) EnterTransition.None else playerPanelScrimEnter(),
+        exit = if (glassHost != null) ExitTransition.None else playerPanelScrimExit(),
         modifier = modifier,
     ) {
         val shape = if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
@@ -95,19 +117,14 @@ internal fun PlayerSidePanel(
         val safeLeft = safePadding.calculateLeftPadding(layoutDirection)
         val safeRight = safePadding.calculateRightPadding(layoutDirection)
 
+        val scrim = if (modal && !floating) Color.Black.copy(alpha = 0.34f) else Color.Transparent
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (glassHost == null) Modifier.background(scrim) else Modifier)
                 .then(
-                    if (modal && !floating) {
-                        Modifier
-                            .background(Color.Black.copy(alpha = 0.34f))
-                            .clickable(
-                                interactionSource = backgroundInteraction,
-                                indication = null,
-                                onClick = onDismiss,
-                            )
-                    } else if (floating) {
+                    if (modal || floating) {
                         Modifier.clickable(
                             interactionSource = backgroundInteraction,
                             indication = null,
@@ -118,19 +135,57 @@ internal fun PlayerSidePanel(
                     },
                 ),
         ) {
+            val panelPlacement = Modifier
+                .align(if (floating) Alignment.BottomEnd else Alignment.CenterEnd)
+                .then(
+                    if (floating) {
+                        Modifier.padding(
+                            start = safeLeft + 16.dp,
+                            end = safeRight + 16.dp,
+                            top = safeTop + 12.dp,
+                            bottom = safeBottom + 16.dp,
+                        )
+                    } else Modifier,
+                )
+            val panelSize = Modifier
+                .widthIn(max = if (floating) 380.dp else width)
+                .fillMaxWidth()
+                .fillMaxHeight()
+
+            if (glassHost != null) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .animateEnterExit(enter = playerPanelScrimEnter(), exit = playerPanelScrimExit())
+                        .background(scrim),
+                )
+                val reveal = transition.animateFloat(
+                    transitionSpec = {
+                        if (targetState == EnterExitState.Visible) {
+                            tween(PlayerPanelEnterDurationMillis, easing = PlayerPanelEnterEasing)
+                        } else {
+                            tween(PlayerPanelExitDurationMillis, easing = PlayerPanelExitEasing)
+                        }
+                    },
+                    label = "panel_glass_reveal",
+                ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
+                Box(
+                    panelPlacement
+                        .then(panelSize)
+                        .nativePanelGlass(
+                            host = glassHost,
+                            shape = shape,
+                            tint = PanelGlassTint,
+                            visible = visible,
+                            reveal = reveal,
+                            fallback = FrostedPanelSurfaceBrush,
+                            fallbackRim = FrostedPanelRimBrush,
+                        ),
+                )
+            }
+
             Column(
-                modifier = Modifier
-                    .align(if (floating) Alignment.BottomEnd else Alignment.CenterEnd)
-                    .then(
-                        if (floating) {
-                            Modifier.padding(
-                                start = safeLeft + 16.dp,
-                                end = safeRight + 16.dp,
-                                top = safeTop + 12.dp,
-                                bottom = safeBottom + 16.dp,
-                            )
-                        } else Modifier,
-                    )
+                modifier = panelPlacement
                     .animateEnterExit(
                         enter = if (floating) {
                             playerFloatingPanelEnter(density)
@@ -143,13 +198,17 @@ internal fun PlayerSidePanel(
                             playerSidePanelExit(slideDirection, density)
                         },
                     )
-                    .widthIn(max = if (floating) 380.dp else width)
-                    .fillMaxWidth()
-                    .fillMaxHeight()
-                    .playerFrostedPanelSurface(
-                        shape = shape,
-                        blurRadius = if (floating) 20.dp else 28.dp,
-                        rim = true,
+                    .then(panelSize)
+                    .then(
+                        if (glassHost != null) {
+                            Modifier.clip(shape)
+                        } else {
+                            Modifier.playerFrostedPanelSurface(
+                                shape = shape,
+                                blurRadius = if (floating) 20.dp else 28.dp,
+                                rim = true,
+                            )
+                        },
                     )
                     .clickable(
                         interactionSource = panelInteraction,
@@ -159,7 +218,7 @@ internal fun PlayerSidePanel(
                     .then(if (floating) Modifier else Modifier.windowInsetsPadding(playerSidePanelEndInsets())),
             ) {
                 // Prevent scrollable/nested children (e.g. StreamCard) from registering stacked
-                // native UIGlassEffect regions inside this frosted panel.
+                // native UIGlassEffect regions inside this panel.
                 CompositionLocalProvider(
                     LocalContentColor provides tokens.colors.textPrimary,
                     LocalNativeGlassSurfaceHost provides null,

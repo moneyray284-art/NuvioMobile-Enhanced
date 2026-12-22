@@ -8,6 +8,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -41,7 +42,7 @@ internal actual fun rememberNativePlayerGlassHost(enabled: Boolean): NativeGlass
     return host
 }
 
-private fun isIos26OrNewer(): Boolean =
+internal fun isIos26OrNewer(): Boolean =
     (UIDevice.currentDevice.systemVersion.substringBefore(".").toIntOrNull() ?: 0) >= 26
 
 @Stable
@@ -106,14 +107,18 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
     }
 
     private var bridge: NuvioPlayerBridge? = null
-    private var surfaceCoordinates: LayoutCoordinates? = null
+    // The same object is reported again after the video moved, so every report counts as a change. A
+    // panel that draws its glass or its fallback depending on where the video is then draws again.
+    private var surfaceCoordinates: LayoutCoordinates? by mutableStateOf(null, neverEqualPolicy())
     private var enabledState by mutableStateOf(initialEnabled)
     private var fullSurfaceState by mutableStateOf(true)
     private var bridgeAttachedState by mutableStateOf(false)
     private var coverState by mutableStateOf<State<Float>?>(null)
+    private var panelHasGlassState by mutableStateOf(false)
     private var nextId = 1
 
     private val trackedRegions = LinkedHashMap<Int, TrackedRegion>()
+    private val trackedPanels = LinkedHashMap<Int, TrackedRegion>()
     private val pushedRegions = HashMap<Int, PushedRegion>()
     private val trackedShades = LinkedHashMap<Int, TrackedShade>()
     private val pushedShades = HashMap<Int, PushedShade>()
@@ -152,6 +157,9 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
         coverState = alpha
     }
 
+    override val controlBackingAlpha: Float
+        get() = if (panelHasGlassState) 1f else coverAlpha
+
     fun attachBridge(newBridge: NuvioPlayerBridge) {
         if (bridge === newBridge) return
         bridge?.clearNativeGlassRegions()
@@ -184,6 +192,7 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
         bridge?.clearNativeGlassRegions()
         forgetPushed()
         trackedRegions.clear()
+        trackedPanels.clear()
         trackedShades.clear()
         bridge = null
         bridgeAttachedState = false
@@ -218,6 +227,60 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
         removePushed(id)
     }
 
+    override fun updatePanel(
+        id: Int,
+        coordinates: LayoutCoordinates,
+        density: Density,
+        layoutDirection: LayoutDirection,
+        shape: Shape,
+        tint: Color,
+        visible: Boolean,
+    ): Boolean {
+        val panel = TrackedRegion(
+            coordinates = coordinates,
+            density = density,
+            layoutDirection = layoutDirection,
+            shape = shape,
+            tint = tint,
+            alpha = if (visible) 1f else 0f,
+        )
+        trackedPanels[id] = panel
+        val hasGlass = placePanel(id, panel)
+        refreshControlGlass()
+        return hasGlass
+    }
+
+    override fun removePanel(id: Int) {
+        trackedPanels.remove(id)
+        removePushed(id)
+        refreshControlGlass()
+    }
+
+    /** Returns true when the panel lies on the video, which is the only place with glass below it. */
+    private fun placePanel(id: Int, panel: TrackedRegion): Boolean {
+        val onVideo = isActive && isInsideSurface(panel.coordinates)
+        if (onVideo) push(id, panel) else removePushed(id)
+        return onVideo
+    }
+
+    private fun isInsideSurface(coordinates: LayoutCoordinates): Boolean {
+        val surface = surfaceCoordinates?.takeIf { it.isAttached } ?: return false
+        if (!coordinates.isAttached) return false
+        val bounds = computeLocalBoundsPx(surface, coordinates) ?: return false
+        return bounds.left >= -1f && bounds.top >= -1f &&
+            bounds.right <= surface.size.width + 1f && bounds.bottom <= surface.size.height + 1f
+    }
+
+    /** Takes the glass of the controls away while a panel has glass, and gives it back afterwards. */
+    private fun refreshControlGlass() {
+        val panelHasGlass = trackedPanels.keys.any { it in pushedRegions }
+        if (panelHasGlassState == panelHasGlass) return
+        panelHasGlassState = panelHasGlass
+        for ((id, region) in trackedRegions.entries.toList()) {
+            projectAndPush(id, region)
+        }
+    }
+
     override fun updateShade(
         id: Int,
         coordinates: LayoutCoordinates,
@@ -241,6 +304,7 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
     private fun forgetPushed() {
         pushedRegions.clear()
         pushedShades.clear()
+        panelHasGlassState = false
     }
 
     private fun clearPushedRegions() {
@@ -298,12 +362,20 @@ internal class IosNativePlayerGlassHost(initialEnabled: Boolean) : NativeGlassSu
         for ((id, shade) in trackedShades.entries.toList()) {
             projectAndPushShade(id, shade)
         }
+        for ((id, panel) in trackedPanels.entries.toList()) {
+            placePanel(id, panel)
+        }
+        refreshControlGlass()
         for ((id, region) in trackedRegions.entries.toList()) {
             projectAndPush(id, region)
         }
     }
 
     private fun projectAndPush(id: Int, region: TrackedRegion) {
+        if (panelHasGlassState) removePushed(id) else push(id, region)
+    }
+
+    private fun push(id: Int, region: TrackedRegion) {
         val activeBridge = bridge ?: return
         val surface = surfaceCoordinates ?: return
         if (!isActive || !surface.isAttached || !region.coordinates.isAttached) {

@@ -56,6 +56,8 @@ internal expect object PlayerSettingsStorage {
     fun loadSwipeToSeekEnabled(): Boolean?
     fun loadPlayerControlGlassEnabled(): Boolean?
     fun savePlayerControlGlassEnabled(enabled: Boolean)
+    fun loadPlayerPanelGlassEnabled(): Boolean?
+    fun savePlayerPanelGlassEnabled(enabled: Boolean)
     fun loadAvoidDisplayCutout(): Boolean?
     fun saveAvoidDisplayCutout(enabled: Boolean)
     fun loadLiftSubtitlesWithControls(): Boolean?

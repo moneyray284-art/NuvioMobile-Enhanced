@@ -93,7 +93,7 @@ internal fun isNativeGlassRimProvided(): Boolean {
 
 /**
  * An outline for glass that is clipped to [shape]. Apple's own glass already draws one, so there it
- * only shows while something covers that glass.
+ * only shows while something covers or replaces that glass.
  */
 @Composable
 internal fun Modifier.glassOutline(width: Dp, color: Color, shape: Shape): Modifier {
@@ -101,12 +101,12 @@ internal fun Modifier.glassOutline(width: Dp, color: Color, shape: Shape): Modif
     if (nativeHost == null || !isNativeGlassRimProvided()) return border(width, color, shape)
     return drawWithContent {
         drawContent()
-        val coverAlpha = nativeHost.coverAlpha
-        if (coverAlpha > 0f) {
+        val backingAlpha = nativeHost.controlBackingAlpha
+        if (backingAlpha > 0f) {
             drawOutline(
                 outline = shape.createOutline(size, layoutDirection, this),
                 color = color,
-                alpha = coverAlpha,
+                alpha = backingAlpha,
                 // Centered on the edge, so the clip hides the outer half.
                 style = Stroke(width.toPx() * 2f),
             )
@@ -149,13 +149,13 @@ internal fun Modifier.playerLiquidGlass(
     return if (rim) glass.glassOutline(0.75.dp, PlayerGlassRim, shape) else glass
 }
 
-private val FrostedPanelSurfaceBrush = Brush.verticalGradient(
+internal val FrostedPanelSurfaceBrush = Brush.verticalGradient(
     0f to Color(0xFF222531).copy(alpha = 0.84f),
     0.48f to Color(0xFF13151D).copy(alpha = 0.87f),
     1f to Color(0xFF0C0D12).copy(alpha = 0.90f),
 )
 
-private val FrostedPanelRimBrush = Brush.verticalGradient(
+internal val FrostedPanelRimBrush = Brush.verticalGradient(
     0f to Color.White.copy(alpha = 0.22f),
     0.4f to Color.White.copy(alpha = 0.13f),
     1f to Color.White.copy(alpha = 0.08f),
@@ -164,8 +164,9 @@ private val FrostedPanelRimBrush = Brush.verticalGradient(
 /**
  * Pure Compose frosted surface for player panels, modals, and popups.
  *
- * Intentionally bypasses [LocalNativeGlassSurfaceHost] so iOS panels never register live
- * `UIGlassEffect` regions (preventing open/close frame drops over MoltenVK video). On Android,
+ * Intentionally bypasses [LocalNativeGlassSurfaceHost], because this surface moves with its panel and
+ * moving live `UIGlassEffect` regions drops frames over MoltenVK video. A panel that wants the native
+ * glass puts it on a box that stays still, see [PlayerSidePanel]. On Android,
  * when a live [LocalLiquidGlassBackdrop] is ready, it renders real frosted blur without lens
  * refraction; otherwise (including iOS) it renders a smoked translucent vertical sheen with a
  * specular hairline rim.
@@ -215,8 +216,8 @@ internal fun Modifier.playerFrostedPanelSurface(
 internal const val PlayerPanelEnterDurationMillis = 180
 internal const val PlayerPanelExitDurationMillis = 140
 
-private val PlayerPanelEnterEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-private val PlayerPanelExitEasing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+internal val PlayerPanelEnterEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+internal val PlayerPanelExitEasing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 
 internal fun playerPanelScrimEnter(): EnterTransition =
     fadeIn(tween(PlayerPanelEnterDurationMillis, easing = PlayerPanelEnterEasing))

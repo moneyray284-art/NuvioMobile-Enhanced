@@ -230,12 +230,16 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
         val nativePlayerGlassHost = rememberNativePlayerGlassHost(
             enabled = !runtime.isMiniPresentation && isLiquidGlassSupported(),
         )
+        val panelGlassAffordable = rememberPanelGlassAffordable()
+        val panelGlassEnabled = playerSettingsUiState.playerPanelGlassEnabled &&
+            isNativePanelGlassSupported() && isLiquidGlassSupported() && panelGlassAffordable
         CompositionLocalProvider(
             LocalLiquidGlassBackdrop provides rememberVideoFrameBackdrop(
                 enabled = !runtime.isMiniPresentation && isLiquidGlassSupported() && !hdrVideo,
             ),
             LocalNativeGlassSurfaceHost provides nativePlayerGlassHost,
             LocalPlayerControlGlassEnabled provides playerSettingsUiState.playerControlGlassEnabled,
+            LocalPlayerPanelGlassEnabled provides panelGlassEnabled,
             LocalPlayerAvoidDisplayCutout provides playerSettingsUiState.avoidDisplayCutout,
             LocalAppGlass provides null,
         ) {

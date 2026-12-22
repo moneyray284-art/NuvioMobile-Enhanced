@@ -117,6 +117,26 @@ interface NativeGlassSurfaceHost {
      */
     val coverAlpha: Float
     fun setCover(alpha: State<Float>?)
+
+    /**
+     * Shows one piece of glass behind a whole panel, or takes it away when [visible] is false.
+     * Returns false when there can be no glass at [coordinates], for example beside the video.
+     *
+     * While a panel has glass, the controls lose theirs, so the two never add up.
+     */
+    fun updatePanel(
+        id: Int,
+        coordinates: LayoutCoordinates,
+        density: Density,
+        layoutDirection: LayoutDirection,
+        shape: Shape,
+        tint: Color,
+        visible: Boolean,
+    ): Boolean
+    fun removePanel(id: Int)
+
+    /** How strongly controls draw their own flat backing, because a cover or a panel took their glass. */
+    val controlBackingAlpha: Float
 }
 
 val LocalLiquidGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
@@ -635,8 +655,8 @@ private class NativeGlassRegionNode(
                 alpha = alpha,
             )
         }
-        val coverAlpha = host.coverAlpha
-        if (coverAlpha > 0f) drawRect(fallback, alpha = coverAlpha)
+        val backingAlpha = host.controlBackingAlpha
+        if (backingAlpha > 0f) drawRect(fallback, alpha = backingAlpha)
         drawContent()
     }
 

@@ -127,6 +127,7 @@ fun PlayerEpisodesPanel(
         onDismiss = onDismiss,
         floating = floating,
         cinemaDenseSurface = cinemaDenseSurface,
+        nativeGlass = true,
         modifier = modifier,
     ) {
         if (cinemaDenseSurface) {
