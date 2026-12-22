@@ -300,6 +300,7 @@ internal fun PlayerControlsShell(
             onSpeedSelected = onSpeedSelected,
             onSpeedPickerDismiss = onSpeedPickerDismiss,
             onSubtitleClick = onSubtitleClick,
+            onSubtitleLongClick = onSubtitleLongClick,
             onAudioClick = onAudioClick,
             onVideoSettingsClick = onVideoSettingsClick,
             onCastClick = onCastClick,
