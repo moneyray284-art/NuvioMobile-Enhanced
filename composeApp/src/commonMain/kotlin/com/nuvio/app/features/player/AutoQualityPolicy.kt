@@ -38,6 +38,8 @@ internal class AutoQualityPolicy(
     private val history = ArrayDeque<Progress>()
     private var openingSinceMs: Long? = null
     private var stalledSinceMs: Long? = null
+    private var stopCounted = false
+    private val stops = ArrayDeque<Long>()
     private var lastTroubleAtMs: Long? = null
     private var switchedAtMs: Long? = null
     private var lastRaiseAtMs: Long? = null
@@ -72,7 +74,10 @@ internal class AutoQualityPolicy(
         ) {
             resetMeasurement()
         }
-        history.addLast(Progress(now, sample.bufferedPositionMs))
+        // mpv's timestamp goes back and forth by about 100 ms while nothing arrives. Only what goes
+        // beyond the furthest point counts, or a waiting stream looks like a slow download.
+        val bufferedMs = maxOf(sample.bufferedPositionMs, history.lastOrNull()?.bufferedMs ?: sample.bufferedPositionMs)
+        history.addLast(Progress(now, bufferedMs))
         while (now - history.first().atMs > WINDOW_MS) history.removeFirst()
 
         val stalledSince = if (sample.isStalled) {
@@ -82,7 +87,14 @@ internal class AutoQualityPolicy(
             stalledSinceMs = null
             null
         }
-        return lowerIfTooSlow(sample, stalledSince) ?: raiseIfRoom(sample)
+        if (stalledSince == null) {
+            stopCounted = false
+        } else if (!stopCounted && now - stalledSince >= STALL_MS) {
+            stopCounted = true
+            stops.addLast(now)
+        }
+        while (stops.isNotEmpty() && now - stops.first() > REPEATED_STOPS_WINDOW_MS) stops.removeFirst()
+        return lowerIfTooSlow(sample, stalledSince) ?: lowerIfItKeepsStopping(now) ?: raiseIfRoom(sample)
     }
 
     private fun lowerIfTooSlow(sample: AutoQualitySample, stalledSince: Long?): Int? {
@@ -94,15 +106,29 @@ internal class AutoQualityPolicy(
         val rate = arrivalRate(now) ?: return null
         // The stream arrives in real time: the wait is for the broadcast, not for the connection.
         if (rate >= KEEPS_UP_RATE) return null
+        // Segments that come late but download fast are held up at the source. A slow connection is
+        // busy downloading most of the time.
+        val recent = downloads(sinceMs = now - LOWER_WINDOW_MS)
+        if (recent.activeMs < LOWER_MIN_DOWNLOAD_MS || recent.rate >= FAST_DOWNLOAD_RATE) return null
 
         val affordable = bandwidths[index] * rate * LOWER_MARGIN
-        val target = (index - 1 downTo 0).firstOrNull { bandwidths[it] <= affordable } ?: 0
+        return lower(to = (index - 1 downTo 0).firstOrNull { bandwidths[it] <= affordable } ?: 0, now = now)
+    }
+
+    /**
+     * The player waits longer with every stop. When that does not help, the source is unreliable or
+     * the connection comes and goes, and neither can be measured: a step down is worth a try.
+     */
+    private fun lowerIfItKeepsStopping(now: Long): Int? =
+        if (index > 0 && stops.size >= REPEATED_STOPS) lower(to = index - 1, now = now) else null
+
+    private fun lower(to: Int, now: Long): Int {
         val raisedAt = lastRaiseAtMs
         if (raisedAt != null && now - raisedAt <= FAILED_RAISE_MS) {
             raiseHoldMs = (raiseHoldMs * 2).coerceAtMost(RAISE_HOLD_MAX_MS)
         }
         lastRaiseAtMs = null
-        return change(to = target, now = now)
+        return change(to = to, now = now)
     }
 
     private fun raiseIfRoom(sample: AutoQualitySample): Int? {
@@ -111,7 +137,7 @@ internal class AutoQualityPolicy(
         switchedAtMs?.let { if (now - it < raiseHoldMs) return null }
         lastTroubleAtMs?.let { if (now - it < raiseHoldMs) return null }
         if (now - history.first().atMs < RAISE_MIN_SPAN_MS) return null
-        val affordable = bandwidths[index] * downloadRate() / RAISE_MARGIN
+        val affordable = bandwidths[index] * downloads().rate / RAISE_MARGIN
         val target = (bandwidths.lastIndex downTo index + 1).firstOrNull { bandwidths[it] <= affordable } ?: return null
         lastRaiseAtMs = now
         return change(to = target, now = now)
@@ -145,11 +171,15 @@ internal class AutoQualityPolicy(
         return if (countedMs >= LOWER_MIN_SPAN_MS) gainedMs.toDouble() / countedMs else null
     }
 
+    /** The time spent downloading, and the seconds of media received per second of it. */
+    private class Downloads(val activeMs: Long, val rate: Double)
+
     /**
-     * Seconds of media received per second of downloading. A pause of a single sample inside a
-     * download counts as downloading, so an unevenly reported download is not taken for a fast one.
+     * The downloads since [sinceMs]. A pause of a single sample inside a download counts as
+     * downloading, so an unevenly reported download is not taken for a fast one.
      */
-    private fun downloadRate(): Double {
+    private fun downloads(sinceMs: Long = 0L): Downloads {
+        val history = history.filter { it.atMs >= sinceMs }
         var activeMs = 0L
         var gainedMs = 0L
         var idleMs = 0L
@@ -170,13 +200,14 @@ internal class AutoQualityPolicy(
             idleSamples = 0
             hasDownloaded = true
         }
-        return if (activeMs > 0L) gainedMs.toDouble() / activeMs else 0.0
+        return Downloads(activeMs, if (activeMs > 0L) gainedMs.toDouble() / activeMs else 0.0)
     }
 
     private fun change(to: Int, now: Long): Int {
         index = to
         switchedAtMs = now
         openingSinceMs = null
+        stops.clear()
         resetMeasurement()
         return to
     }
@@ -184,6 +215,7 @@ internal class AutoQualityPolicy(
     private fun resetMeasurement() {
         history.clear()
         stalledSinceMs = null
+        stopCounted = false
     }
 
     internal companion object {
@@ -201,11 +233,16 @@ internal class AutoQualityPolicy(
         const val LOWER_MIN_SPAN_MS = 6_000L
         const val STALL_MS = 1_000L
 
+        const val REPEATED_STOPS = 3
+        const val REPEATED_STOPS_WINDOW_MS = 120_000L
+
         /** Without any new data for this long, the stream is not slow but interrupted. */
         const val OUTAGE_MS = 3_000L
         const val LOW_BUFFER_MS = 4_000L
         const val KEEPS_UP_RATE = 0.9
         const val LOWER_MARGIN = 0.85
+        const val LOWER_MIN_DOWNLOAD_MS = 2_000L
+        const val FAST_DOWNLOAD_RATE = 1.5
 
         const val RAISE_HOLD_MS = 20_000L
         const val RAISE_HOLD_MAX_MS = 600_000L
@@ -213,6 +250,6 @@ internal class AutoQualityPolicy(
         const val RAISE_MARGIN = 1.4
 
         /** A quality that has to be lowered this soon after it was raised was too much. */
-        const val FAILED_RAISE_MS = 60_000L
+        const val FAILED_RAISE_MS = 120_000L
     }
 }

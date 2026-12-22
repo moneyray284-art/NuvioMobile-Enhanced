@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -91,9 +92,36 @@ class AutoQualityPolicyTest {
             if (seconds < 30 || seconds % 3 == 0) 4_500_000L else 0L
         }
 
-        run.play(seconds = 120)
+        run.play(seconds = 240)
 
         assertEquals(0, run.changes.last().to)
+    }
+
+    @Test
+    fun segmentsThatComeLateFromTheSourceAreNotTakenForASlowConnection() {
+        for (seed in 1..20) {
+            val random = Random(seed)
+            // The source loses time once and is uneven after that.
+            val lateMs = List(200) { segment -> if (segment > 8) 12_000.0 + random.nextInt(3_000) else 0.0 }
+            val run = LiveRun(ladder, start = 2, lateMs = lateMs) { 15_000_000L }
+
+            run.play(seconds = 300)
+
+            assertEquals(emptyList(), run.changes.map { it.to }, "seed $seed")
+            assertTrue(run.stalledMs > 0L)
+        }
+    }
+
+    @Test
+    fun aSourceThatKeepsStoppingIsLeftStepByStep() {
+        // Five seconds are lost out of every twenty, so no reserve lasts.
+        val lateMs = List(200) { segment -> segment / 5 * 5_000.0 }
+        val run = LiveRun(ladder, start = 2, lateMs = lateMs) { 15_000_000L }
+
+        run.play(seconds = 240)
+
+        assertEquals(1, run.changes.first().to)
+        assertTrue(run.changes.first().atSeconds > 40, "changed at ${run.changes.first().atSeconds}s")
     }
 
     @Test
@@ -187,6 +215,7 @@ class AutoQualityPolicyTest {
         private val bandwidths: List<Long>,
         start: Int,
         private val segmentSeconds: Int = 4,
+        private val lateMs: List<Double> = emptyList(),
         private val connection: (seconds: Int) -> Long,
     ) {
         val policy = AutoQualityPolicy(bandwidths, start)
@@ -199,6 +228,7 @@ class AutoQualityPolicyTest {
         private var bufferedMs = 0.0
         private var positionMs = 0.0
         private var isStalled = false
+        private var stops = 0
 
         fun play(seconds: Int) {
             while (nowMs < seconds * 1_000L) step()
@@ -208,29 +238,41 @@ class AutoQualityPolicyTest {
             nowMs += 250L
             val isOpening = nowMs < openUntilMs
             if (!isOpening) {
-                val publishedMs = (nowMs / (segmentSeconds * 1_000L)) * segmentSeconds * 1_000.0 - firstSegmentMs
+                val publishedMs = publishedSegments() * segmentSeconds * 1_000.0 - firstSegmentMs
                 val receivedMs = 250.0 * connection((nowMs / 1_000L).toInt()) / bandwidths[policy.index]
                 bufferedMs = minOf(bufferedMs + receivedMs, maxOf(publishedMs, bufferedMs))
                 val ahead = bufferedMs - positionMs
-                isStalled = ahead < if (isStalled) 1_000.0 else 250.0
+                // The iOS player waits for more after every stop.
+                val needed = if (isStalled) 4_000.0 * stops.coerceAtMost(3) else 250.0
+                if (ahead < needed && !isStalled) stops++
+                isStalled = ahead < needed
                 if (isStalled) stalledMs += 250L else positionMs += 250.0
             }
+            // mpv's timestamp goes back and forth, also while nothing arrives.
+            val wobbleMs = if (nowMs / 250L % 3L == 0L) 109L else 0L
             val target = policy.onSample(
                 AutoQualitySample(
                     nowMs = nowMs, isOpening = isOpening, isStalled = isStalled && !isOpening, isPaused = false,
-                    positionMs = positionMs.toLong(), bufferedPositionMs = bufferedMs.toLong(),
+                    positionMs = positionMs.toLong(), bufferedPositionMs = bufferedMs.toLong() - wobbleMs,
                 ),
             ) ?: return
             changes += Change((nowMs / 1_000L).toInt(), target)
             open()
         }
 
+        private fun publishedSegments(): Long {
+            val onTime = nowMs / (segmentSeconds * 1_000L)
+            if (lateMs.isEmpty()) return onTime
+            return (0L..onTime).takeWhile { it * segmentSeconds * 1_000.0 + lateMs[it.toInt()] <= nowMs }.size.toLong()
+        }
+
         private fun open() {
             openUntilMs = nowMs + 1_000L
-            firstSegmentMs = (nowMs / (segmentSeconds * 1_000L) - 3) * segmentSeconds * 1_000.0
+            firstSegmentMs = (publishedSegments() - 3) * segmentSeconds * 1_000.0
             bufferedMs = 1_000.0
             positionMs = 0.0
             isStalled = false
+            stops = 0
         }
 
         init {
