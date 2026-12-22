@@ -92,6 +92,7 @@ import nuvio.composeapp.generated.resources.compose_player_no_episodes_available
 import nuvio.composeapp.generated.resources.compose_player_panel_episodes
 import nuvio.composeapp.generated.resources.compose_player_panel_streams
 import nuvio.composeapp.generated.resources.compose_player_playing
+import nuvio.composeapp.generated.resources.episodes_cd_watched
 import nuvio.composeapp.generated.resources.episodes_season
 import nuvio.composeapp.generated.resources.episodes_specials
 import nuvio.composeapp.generated.resources.party_shared_by
@@ -620,15 +621,10 @@ private fun CinemaEpisodeAccordionCard(
                             .padding(horizontal = 5.dp, vertical = 1.5.dp),
                         color = Color.White,
                         fontSize = 9.5.sp,
+                        lineHeight = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                NuvioAnimatedWatchedBadge(
-                    isVisible = isWatched,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp),
-                )
                 if (progressFraction in 0.01f..0.99f) {
                     Box(
                         modifier = Modifier
@@ -685,7 +681,7 @@ private fun CinemaEpisodeAccordionCard(
                     } else if (isWatched) {
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
+                            contentDescription = stringResource(Res.string.episodes_cd_watched),
                             tint = Color(0xFF4ADE80),
                             modifier = Modifier.size(13.dp),
                         )
