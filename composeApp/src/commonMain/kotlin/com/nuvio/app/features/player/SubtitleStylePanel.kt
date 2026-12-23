@@ -79,6 +79,8 @@ fun SubtitleStylePanel(
     onAutoSyncCueSelected: (SubtitleSyncCue) -> Unit,
     onAutoSyncReload: () -> Unit,
     supportsAssStyleCustomization: Boolean = false,
+    showTiming: Boolean = true,
+    showAppearance: Boolean = true,
 ) {
     val sectionGap = if (isCompact) 12.dp else 16.dp
 
@@ -94,7 +96,7 @@ fun SubtitleStylePanel(
             )
         }
 
-        SubtitleStyleSection(title = stringResource(Res.string.compose_player_subtitle_delay)) {
+        if (showTiming) SubtitleStyleSection(title = stringResource(Res.string.compose_player_subtitle_delay)) {
             SubtitleStyleStepper(
                 value = formatSubtitleDelay(subtitleDelayMs),
                 onDecrease = {
@@ -118,14 +120,14 @@ fun SubtitleStylePanel(
             )
         }
 
-        SubtitleAppearanceControls(
+        if (showAppearance) SubtitleAppearanceControls(
             style = style,
             spacing = sectionGap,
             supportsAssStyleCustomization = supportsAssStyleCustomization,
             onStyleChanged = onStyleChanged,
         )
 
-        SubtitleAutoSyncSection(
+        if (showTiming) SubtitleAutoSyncSection(
             selectedAddonSubtitle = selectedAddonSubtitle,
             state = subtitleAutoSyncState,
             onCapture = onAutoSyncCapture,
@@ -133,7 +135,7 @@ fun SubtitleStylePanel(
             onReload = onAutoSyncReload,
         )
 
-        Text(
+        if (showAppearance) Text(
             text = stringResource(Res.string.subtitle_reset_appearance),
             modifier = Modifier.clip(RoundedCornerShape(12.dp))
                 .clickable { onStyleChanged(style.resetAppearance()) }

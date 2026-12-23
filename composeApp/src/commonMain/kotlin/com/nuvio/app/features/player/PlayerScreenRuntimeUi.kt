@@ -304,7 +304,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         isIos &&
             playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
             playerSettingsUiState.cinemaSideStageEnabled &&
-            (showSourcesPanel || (showEpisodesPanel && isSeries)) &&
+            (showSourcesPanel || (showEpisodesPanel && isSeries) || showSubtitleModal) &&
             initialLoadCompleted &&
             errorMessage == null &&
             !creditsPipActive &&
@@ -1824,7 +1824,8 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         showNightMode = playerController?.supportsNightMode == true,
         nightMode = playerSettingsUiState.nightMode,
         onNightModeChanged = { mode -> setNightMode(mode) },
-        showSubtitleModal = showSubtitleModal,
+        // Beside the film both panels have the same place, so one makes room for the other.
+        showSubtitleModal = showSubtitleModal && (subtitleSyncPanel == null || LocalPlayerSideStage.current == null),
         subtitleTracks = serverSubtitleTracks.ifEmpty { subtitleTracks },
         selectedSubtitleIndex = if (serverSubtitleTracks.isEmpty()) {
             selectedSubtitleIndex
