@@ -50,7 +50,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -456,7 +458,7 @@ internal fun PlayerControlActions(
                                 Box {
                                     CinemaDockAction(
                                         action = action,
-                                        selected = action === openAction,
+                                        selected = action === openAction && !expanded,
                                         onInteraction = onInteraction,
                                     )
                                     action.popup?.invoke()
@@ -481,19 +483,45 @@ internal fun PlayerControlActions(
                                     onMoreMenuOpenChange(expanded)
                                     onInteraction()
                                 },
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .then(if (expanded) Modifier.background(Color.White) else Modifier),
+                                modifier = Modifier.size(36.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreHoriz,
-                                    contentDescription = stringResource(Res.string.compose_player_more_actions),
-                                    tint = if (expanded) Color(0xFF090B10) else Color.White,
-                                    modifier = Modifier.size(20.dp),
+                                CinemaDockIcon(
+                                    description = stringResource(Res.string.compose_player_more_actions),
+                                    icon = Icons.Rounded.MoreHoriz,
+                                    selected = expanded,
                                 )
                             }
-                            CinemaMoreMenuPopup(
+                            val dismissMenu = {
+                                expanded = false
+                                onMoreMenuOpenChange(false)
+                            }
+                            val stageMenus = LocalStageMenuSlot.current
+                            if (dockFit != null && stageMenus != null) {
+                                val menu = if (expanded) {
+                                    StageMenu(dismissMenu) {
+                                        CinemaMoreMenuContent(
+                                            showZoomBar = showZoomBar,
+                                            resizeMode = resizeMode,
+                                            onResizeModeSelected = onResizeModeSelected,
+                                            rows = cinemaRows,
+                                            showSpeedInDock = showSpeedInDock,
+                                            playbackSpeed = playbackSnapshot.playbackSpeed,
+                                            onSpeedSelected = onSpeedSelected,
+                                            onOrientationToggleClick = onOrientationToggleClick,
+                                            isPortraitPlayback = isPortraitPlayback,
+                                            onPictureInPictureClick = onPictureInPictureClick,
+                                            onCastClick = onCastClick,
+                                            isCasting = isCasting,
+                                            onInteraction = onInteraction,
+                                            onDismiss = dismissMenu,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                }
+                                SideEffect { stageMenus.menu = menu }
+                                DisposableEffect(stageMenus) { onDispose { stageMenus.menu = null } }
+                            } else CinemaMoreMenuPopup(
                                 expanded = expanded,
                                 showZoomBar = showZoomBar,
                                 resizeMode = resizeMode,
@@ -509,12 +537,8 @@ internal fun PlayerControlActions(
                                 isCasting = isCasting,
                                 maxWidth = cinemaPopoverMaxWidth,
                                 maxHeight = cinemaPopoverMaxHeight,
-                                lift = if (dockFit == null) CinemaMoreMenuLift else SideStageMoreMenuLift,
                                 onInteraction = onInteraction,
-                                onDismiss = {
-                                    expanded = false
-                                    onMoreMenuOpenChange(false)
-                                },
+                                onDismiss = dismissMenu,
                             )
                         }
                     }
@@ -665,16 +689,7 @@ private fun CinemaDockAction(
     onInteraction: () -> Unit,
 ) {
     val icon: @Composable () -> Unit = {
-        if (selected) {
-            Box(
-                modifier = Modifier.requiredSize(34.dp).clip(CircleShape).background(Color.White),
-                contentAlignment = Alignment.Center,
-            ) {
-                PlayerActionIcon(action.description, action.icon, action.painter, 20.dp, Color(0xFF090B10))
-            }
-        } else {
-            PlayerActionIcon(action.description, action.icon, action.painter, 20.dp, action.tint)
-        }
+        CinemaDockIcon(action.description, action.icon, action.painter, action.tint, selected)
     }
     val onClick = {
         onInteraction()
@@ -702,6 +717,27 @@ private fun CinemaDockAction(
     }
     IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
         icon()
+    }
+}
+
+/** The button whose panel is open stands on a white circle that stays inside the strip. */
+@Composable
+private fun CinemaDockIcon(
+    description: String,
+    icon: ImageVector?,
+    painter: Painter? = null,
+    tint: Color = Color.White,
+    selected: Boolean = false,
+) {
+    if (selected) {
+        Box(
+            modifier = Modifier.requiredSize(34.dp).clip(CircleShape).background(Color.White),
+            contentAlignment = Alignment.Center,
+        ) {
+            PlayerActionIcon(description, icon, painter, 20.dp, Color(0xFF090B10))
+        }
+    } else {
+        PlayerActionIcon(description, icon, painter, 20.dp, tint)
     }
 }
 

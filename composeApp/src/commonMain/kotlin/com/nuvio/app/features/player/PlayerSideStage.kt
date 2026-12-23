@@ -1,9 +1,5 @@
 package com.nuvio.app.features.player
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,13 +13,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -42,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +68,10 @@ private val StageMinVideoWidth = 180.dp
 private val StageMinPanelWidth = 300.dp
 private val StageMaxPanelWidth = 520.dp
 private val StageMinPanelHeight = 240.dp
+private val StageKeyboardGap = 8.dp
+internal const val StagePanelShare = 0.56f
+/** The party stays open while people watch, so more of the screen is left to the film. */
+internal const val StagePartyPanelShare = 0.44f
 
 @Immutable
 internal data class SideStageRect(val x: Dp, val y: Dp, val width: Dp, val height: Dp)
@@ -99,6 +99,7 @@ internal fun sideStageLayout(
     safeTop: Dp,
     safeBottom: Dp,
     videoAspectRatio: Float,
+    panelShare: Float = StagePanelShare,
 ): SideStageLayout? {
     val aspect = if (videoAspectRatio > 0f) videoAspectRatio.coerceIn(1.2f, 2.6f) else 16f / 9f
     val start = safeStart.coerceAtLeast(StageMargin)
@@ -110,7 +111,7 @@ internal fun sideStageLayout(
     val infoTotal = StageInfoGap + StageInfoHeight
 
     if (width > height) {
-        val panelWidth = ((usableWidth - StageGap) * 0.56f).coerceIn(StageMinPanelWidth, StageMaxPanelWidth)
+        val panelWidth = ((usableWidth - StageGap) * panelShare).coerceIn(StageMinPanelWidth, StageMaxPanelWidth)
         val columnWidth = usableWidth - StageGap - panelWidth
         val maxVideoHeight = usableHeight - infoTotal
         if (columnWidth < StageMinVideoWidth || maxVideoHeight < StageMinVideoWidth / aspect ||
@@ -143,16 +144,42 @@ internal fun sideStageLayout(
 }
 
 @Composable
-internal fun rememberSideStageLayout(width: Dp, height: Dp, videoAspectRatio: Float): SideStageLayout? {
+internal fun rememberSideStageLayout(
+    width: Dp,
+    height: Dp,
+    videoAspectRatio: Float,
+    panelShare: Float = StagePanelShare,
+): SideStageLayout? {
     val safe = WindowInsets.safeDrawing.asPaddingValues()
     val direction = LocalLayoutDirection.current
     val start = safe.calculateStartPadding(direction)
     val end = safe.calculateEndPadding(direction)
     val top = safe.calculateTopPadding()
     val bottom = safe.calculateBottomPadding()
-    return remember(width, height, start, end, top, bottom, videoAspectRatio) {
-        sideStageLayout(width, height, start, end, top, bottom, videoAspectRatio)
+    return remember(width, height, start, end, top, bottom, videoAspectRatio, panelShare) {
+        sideStageLayout(width, height, start, end, top, bottom, videoAspectRatio, panelShare)
     }
+}
+
+/** Keeps the panel above a [keyboard] of that height. Upright it slides up over the title, never over the film. */
+internal fun SideStageLayout.aboveKeyboard(screenHeight: Dp, keyboard: Dp): SideStageLayout {
+    val bottom = screenHeight - keyboard - StageKeyboardGap
+    if (keyboard <= 0.dp || panel.y + panel.height <= bottom) return this
+    val belowFilm = video.y + video.height + StageMargin
+    val top = if (panel.y >= belowFilm) (bottom - StageMinPanelHeight).coerceIn(belowFilm, panel.y) else panel.y
+    return copy(panel = panel.copy(y = top, height = (bottom - top).coerceAtLeast(0.dp)))
+}
+
+/** False while the panel had to slide over the title and the buttons. */
+internal val SideStageLayout.showsInfo: Boolean
+    get() = panel.x >= info.x + info.width || panel.y >= info.y + info.height
+
+/** Reads the keyboard, so call it where only the panel or the line below the film is composed again. */
+@Composable
+internal fun SideStageLayout.aboveKeyboard(screenHeight: Dp): SideStageLayout {
+    val density = LocalDensity.current
+    val keyboard = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+    return aboveKeyboard(screenHeight, keyboard)
 }
 
 private val StageBackground = Color(0xFF090B10)
@@ -160,19 +187,13 @@ private val StageBackground = Color(0xFF090B10)
 /** Fills the space around the film with the title's colors. The picture is already blurred, so this only draws it. */
 @Composable
 internal fun SideStageBackdrop(visible: Boolean, artwork: PanelArtwork?, modifier: Modifier = Modifier) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(PlayerPanelEnterDurationMillis)),
-        exit = fadeOut(tween(PlayerPanelExitDurationMillis)),
-        modifier = modifier,
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(StageBackground)
-                .then(if (artwork != null) Modifier.panelArtwork(artwork) else Modifier),
-        )
-    }
+    // At once: the film still covers it when it starts to move, so there is never black around the film.
+    if (!visible) return
+    Box(
+        modifier
+            .background(StageBackground)
+            .then(if (artwork != null) Modifier.panelArtwork(artwork) else Modifier),
+    )
 }
 
 private val StagePanelTint = Brush.verticalGradient(
@@ -196,8 +217,6 @@ internal fun Modifier.sideStageRect(rect: SideStageRect): Modifier =
 /** The buttons of the strip below the small film, and the one whose panel is open. */
 @Immutable
 internal data class CinemaDockFit(val maxWidth: Dp, val openButton: PlayerToolbarButton?)
-
-internal val SideStageMoreMenuLift = 48.dp
 
 private val DockButtonStep = 38.dp
 /** The three dots, the line before them and the padding. */

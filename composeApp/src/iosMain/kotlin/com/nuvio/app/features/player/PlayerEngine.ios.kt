@@ -138,6 +138,7 @@ actual fun PlatformPlayerSurface(
     controlsVisible: Boolean,
     surfaceCornerRadius: Dp,
     subtitlesWhenInset: Boolean,
+    surfaceGlide: PlayerSurfaceGlide?,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit,
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
@@ -264,7 +265,6 @@ actual fun PlatformPlayerSurface(
     var animeChainFlags by remember { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
     val latestAnimeChainFlags = rememberUpdatedState(animeChainFlags)
     var surfaceSize by remember { mutableStateOf(IntSize.Zero) }
-    val latestSurfaceSize = rememberUpdatedState(surfaceSize)
     var highResolutionSource by remember { mutableStateOf(false) }
     val appliedAnimePreset = IosAnimeShaders.presetForSource(effectiveAnimePreset, highResolutionSource)
 
@@ -766,7 +766,7 @@ actual fun PlatformPlayerSurface(
                 highResolutionSource = isHighResolution
             }
             val chainFlags = latestAnimeChainFlags.value
-            val surface = latestSurfaceSize.value
+            val surface = surfaceSize
             val animeStatus = if (chainFlags != null && videoWidth > 0 && videoHeight > 0) {
                 AnimeEnhancementStatus(
                     lineSharpen = chainFlags.second,
@@ -825,6 +825,15 @@ actual fun PlatformPlayerSurface(
         onDispose {
             nativeGlassHost?.detachBridge(bridge)
         }
+    }
+
+    // Runs before the new size is laid out, so that the first step of the way is already part of it.
+    DisposableEffect(bridge, surfaceGlide) {
+        bridge.setVideoSurfaceGliding(
+            gliding = surfaceGlide != null,
+            fillsSurface = surfaceGlide == PlayerSurfaceGlide.FillWithPicture,
+        )
+        onDispose { }
     }
 
     // Render the player view

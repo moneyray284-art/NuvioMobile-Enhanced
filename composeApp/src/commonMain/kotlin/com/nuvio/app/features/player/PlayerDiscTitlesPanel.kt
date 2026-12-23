@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,16 +64,31 @@ internal fun PlayerDiscTitlesPanel(
         if (visible) listState.scrollToItem((activeIndex - 1).coerceAtLeast(0))
     }
 
-    val tokens = MaterialTheme.nuvio
+    val besideFilm = LocalPlayerSideStage.current != null
+    PlayerSidePanel(visible = visible && besideFilm, onDismiss = onDismiss, modifier = modifier) {
+        SeeThroughPanelTheme {
+            Column(Modifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 14.dp)) {
+                CinemaCompactPanelHeader(
+                    title = stringResource(Res.string.player_disc_titles_count, titles.size),
+                    closeContentDescription = stringResource(Res.string.action_close),
+                    onDismiss = onDismiss,
+                )
+                Spacer(Modifier.height(10.dp))
+                DiscTitleList(titles, activeIndex, onTitleSelected, listState, Modifier.weight(1f))
+            }
+        }
+    }
+
+    val overFilm = visible && !besideFilm
     val density = LocalDensity.current
     val slideDirection = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
     val backgroundInteraction = remember { MutableInteractionSource() }
     val panelInteraction = remember { MutableInteractionSource() }
 
-    PlatformBackHandler(enabled = visible, onBack = onDismiss)
+    PlatformBackHandler(enabled = overFilm, onBack = onDismiss)
 
     AnimatedVisibility(
-        visible = visible,
+        visible = overFilm,
         enter = playerPanelScrimEnter(),
         exit = playerPanelScrimExit(),
         modifier = modifier,
@@ -125,21 +142,33 @@ internal fun PlayerDiscTitlesPanel(
 
                     Spacer(Modifier.height(12.dp))
 
-                    LazyColumn(
-                        state = listState,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxHeight(),
-                    ) {
-                        itemsIndexed(titles, key = { _, title -> title.name }) { index, title ->
-                            DiscTitleRow(
-                                title = title,
-                                isCurrent = index == activeIndex,
-                                onClick = { onTitleSelected(index) },
-                            )
-                        }
-                    }
+                    DiscTitleList(titles, activeIndex, onTitleSelected, listState, Modifier.fillMaxHeight())
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DiscTitleList(
+    titles: List<PlayerDiscTitle>,
+    activeIndex: Int,
+    onTitleSelected: (Int) -> Unit,
+    listState: LazyListState,
+    modifier: Modifier,
+) {
+    LazyColumn(
+        state = listState,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 14.dp),
+        modifier = modifier,
+    ) {
+        itemsIndexed(titles, key = { _, title -> title.name }) { index, title ->
+            DiscTitleRow(
+                title = title,
+                isCurrent = index == activeIndex,
+                onClick = { onTitleSelected(index) },
+            )
         }
     }
 }

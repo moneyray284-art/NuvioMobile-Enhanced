@@ -601,10 +601,10 @@ internal fun UnreadBadge(
 }
 
 @Composable
-internal fun keyboardCrowds(height: Dp): Boolean {
+internal fun keyboardCrowds(height: Dp, aboveKeyboard: Boolean = false): Boolean {
     val density = LocalDensity.current
     val keyboard = with(density) { WindowInsets.ime.getBottom(density).toDp() }
-    return keyboard > 0.dp && height - keyboard < CROWDED_HEIGHT
+    return keyboard > 0.dp && (if (aboveKeyboard) height else height - keyboard) < CROWDED_HEIGHT
 }
 
 private val AVATAR_SIZE = 28.dp

@@ -10,7 +10,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,6 +28,7 @@ import com.nuvio.app.features.player.seekpreview.SeekPreviewCover
 import com.nuvio.app.features.player.seekpreview.SeekPreviewRequests
 import com.nuvio.app.features.player.skip.internalSkipAction
 import com.nuvio.app.features.player.skip.skipLabel
+import com.nuvio.app.features.ratings.toUserRatingTarget
 import com.nuvio.app.features.ratings.rememberCanRate
 import com.nuvio.app.features.ratings.rememberUserRating
 import com.nuvio.app.isIos
@@ -38,6 +42,39 @@ import nuvio.composeapp.generated.resources.player_still_watching_exit
 import nuvio.composeapp.generated.resources.player_still_watching_title
 import org.jetbrains.compose.resources.stringResource
 
+@Composable
+internal fun PlayerScreenRuntime.rememberVideoAspectRatio(): State<Float> = remember(this) {
+    derivedStateOf {
+        val snapshot = playbackSnapshot
+        if (snapshot.videoWidth > 0 && snapshot.videoHeight > 0) {
+            snapshot.videoWidth / snapshot.videoHeight.toFloat()
+        } else {
+            0f
+        }
+    }
+}
+
+/** Apart from the rest, so that only this follows the keyboard. */
+@Composable
+internal fun PlayerScreenRuntime.RenderPartyBesideOrOver(
+    stage: SideStageLayout?,
+    screenHeight: Dp,
+    panelWidth: Dp,
+    modal: Boolean,
+    panelVisible: Boolean,
+) {
+    CompositionLocalProvider(LocalPlayerSideStage provides stage?.aboveKeyboard(screenHeight)) {
+        Box(Modifier.fillMaxSize()) {
+            RenderParty(
+                runtime = this@RenderPartyBesideOrOver,
+                panelWidth = panelWidth,
+                modal = modal,
+                panelVisible = panelVisible,
+            )
+        }
+    }
+}
+
 /** Apart from the rest, so that only this follows the position while the film plays. */
 @Composable
 internal fun PlayerScreenRuntime.RenderSideStageInfo(
@@ -45,12 +82,24 @@ internal fun PlayerScreenRuntime.RenderSideStageInfo(
     isEpisode: Boolean,
     feedback: GestureFeedbackState?,
     metrics: PlayerLayoutMetrics,
+    screenHeight: Dp,
 ) {
-    if (layout == null) return
+    BesideFilm(layout) { RenderAroundSmallFilm(it, isEpisode, feedback, metrics, screenHeight) }
+}
+
+@Composable
+private fun PlayerScreenRuntime.RenderAroundSmallFilm(
+    layout: SideStageLayout,
+    isEpisode: Boolean,
+    feedback: GestureFeedbackState?,
+    metrics: PlayerLayoutMetrics,
+    screenHeight: Dp,
+) {
+    val showsInfo = layout.aboveKeyboard(screenHeight).showsInfo
     val shownBadges = cinemaShownBadges
     // Apple's glass lies below the backdrop here, so nothing on the stage may ask for it.
     CompositionLocalProvider(LocalNativeGlassSurfaceHost provides null) {
-        SideStageInfo(
+        if (showsInfo) SideStageInfo(
             layout = layout,
             title = title,
             subtitle = if (isEpisode) {
@@ -75,14 +124,24 @@ internal fun PlayerScreenRuntime.RenderSideStageInfo(
             } else {
                 null
             },
-            dock = { maxWidth -> RenderSideStageDock(layout, maxWidth, metrics) },
+            dock = { maxWidth -> RenderSideStageDock(maxWidth, metrics) },
         )
         Box(Modifier.sideStageRect(layout.video).consumeWindowInsets(WindowInsets.safeContent)) {
             RenderSideStageSeekPicture()
+            // A message such as the new speed takes its place for a moment.
+            val notice = sideStageNoticeContent().takeIf { feedback == null && !isScrubbingTimeline }
             SideStageNoticePill(
-                // A message such as the new speed takes its place for a moment.
-                content = sideStageNoticeContent().takeIf { feedback == null && !isScrubbingTimeline },
+                content = notice,
                 modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+            )
+            RenderPartyStatus(
+                allowed = notice == null && feedback == null && !isScrubbingTimeline,
+                onlyNews = true,
+                onClick = {
+                    closeSideStagePanel()
+                    openPartyPanel()
+                },
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
             )
             PlayerGestureOverlay(
                 currentFeedback = feedback,
@@ -185,7 +244,7 @@ private fun PlayerScreenRuntime.sideStageNoticeContent(): SideStageNoticeContent
 
 /** The person's own buttons. One that opens something else puts the film back first. */
 @Composable
-private fun PlayerScreenRuntime.RenderSideStageDock(layout: SideStageLayout, maxWidth: Dp, metrics: PlayerLayoutMetrics) {
+private fun PlayerScreenRuntime.RenderSideStageDock(maxWidth: Dp, metrics: PlayerLayoutMetrics) {
     DisposableEffect(Unit) {
         onDispose { cinemaMoreMenuOpen = false }
     }
@@ -198,6 +257,8 @@ private fun PlayerScreenRuntime.RenderSideStageDock(layout: SideStageLayout, max
     val orientationToggleSupported = rememberPlayerOrientationToggleSupported()
 
     val open = openSideStageButton()
+    val partyOpen = isPartyBesideFilm()
+    val discTitlesOpen = isDiscTitlesPanelOpen
     fun leaving(action: () -> Unit): () -> Unit = {
         closeSideStagePanel()
         action()
@@ -245,17 +306,19 @@ private fun PlayerScreenRuntime.RenderSideStageDock(layout: SideStageLayout, max
         onResizeModeClick = leaving { cycleResizeMode() },
         onResizeModeSelected = { selectResizeMode(it) },
         chapters = chapters,
-        onVideoSettingsClick = if (isIos || isAnimePlayback) leaving { showVideoSettingsModal = true } else null,
+        onVideoSettingsClick = if (isIos || isAnimePlayback) {
+            switching(PlayerToolbarButton.VIDEO_SETTINGS) { showVideoSettingsModal = true }
+        } else null,
         onOpenInExternalPlayer = externalPlayerAction()?.let(::leaving),
         onStreamInfoClick = leaving { openStreamInfo() },
-        onSubmitIntroClick = submitIntroAction()?.let(::leaving),
+        onSubmitIntroClick = submitIntroAction()?.let { switching(PlayerToolbarButton.SUBMIT_INTRO, it) },
         qualityLabel = playerQualityControlLabel(),
         onQualityClick = switching(PlayerToolbarButton.QUALITY) { openQualityPanel() },
         onSwitchEngineClick = if (playerController?.playbackEngine != null) {
             leaving { showSwitchEngineConfirm = true }
         } else null,
-        onInfoClick = leaving { openPlaybackInfo() },
-        onRateClick = if (canRate) leaving { showUserRatingSheet = true } else null,
+        onInfoClick = switching(PlayerToolbarButton.PLAYBACK_INFO) { openPlaybackInfo() },
+        onRateClick = if (canRate) switching(PlayerToolbarButton.RATE) { showUserRatingSheet = true } else null,
         userRating = userRating,
         onInteraction = { controlsActivityTick += 1 },
         cinemaLayout = true,
@@ -278,11 +341,10 @@ private fun PlayerScreenRuntime.RenderSideStageDock(layout: SideStageLayout, max
             { playerController?.showCastDialog() }
         } else null,
         isCasting = playbackSnapshot.castDeviceName != null,
-        onPartyClick = if (partyAvailable) leaving { openPartyPanel() } else null,
+        onPartyClick = if (partyAvailable) leaving { if (!partyOpen) openPartyPanel() } else null,
         partyActive = partyState.party != null,
-        onDiscTitlesClick = if (playbackSnapshot.discTitles.size > 1) leaving { openDiscTitlesPanel() } else null,
+        onDiscTitlesClick = if (playbackSnapshot.discTitles.size > 1) leaving { if (!discTitlesOpen) openDiscTitlesPanel() } else null,
         onContentAdvisoryClick = if (parentalWarnings.isNotEmpty()) leaving { showParentalGuide = true } else null,
-        cinemaPopoverMaxHeight = layout.info.y - 12.dp,
         dockFit = CinemaDockFit(maxWidth = maxWidth, openButton = open),
     )
 }
@@ -295,8 +357,32 @@ internal fun PlayerScreenRuntime.openSideStageButton(): PlayerToolbarButton? = w
     showAudioModal -> PlayerToolbarButton.AUDIO
     showChaptersPanel && chapters.isNotEmpty() -> PlayerToolbarButton.CHAPTERS
     showQualityPanel -> PlayerToolbarButton.QUALITY
+    showVideoSettingsModal -> PlayerToolbarButton.VIDEO_SETTINGS
+    showStreamInfoModal -> PlayerToolbarButton.PLAYBACK_INFO
+    showUserRatingSheet && !isLiveTvPlayback && currentTrackingMedia().toUserRatingTarget() != null ->
+        PlayerToolbarButton.RATE
+    showSubmitIntroModal && submitIntroSegmentType == SubmitCreditsSegment && activeSeasonNumber != null && activeEpisodeNumber != null &&
+        submitIntroImdbId(activeVideoId, parentMetaId, metaUiState.meta?.id) != null -> PlayerToolbarButton.SUBMIT_INTRO
     else -> null
 }
+
+private val PlayerScreenRuntime.isDiscTitlesPanelOpen: Boolean
+    get() = showDiscTitlesPanel && playbackSnapshot.discTitles.size > 1
+
+/** Any panel the film moves aside for, except the party. */
+internal fun PlayerScreenRuntime.isStagePanelOpen(): Boolean = openSideStageButton() != null || isDiscTitlesPanelOpen
+
+/** The party can open by itself, for a new film. It then waits for the panel that is already there. */
+internal fun PlayerScreenRuntime.isPartyBesideFilm(): Boolean = showPartyPanel && !isStagePanelOpen()
+
+/** What does not change from one moment to the next. PiP, a fold and the size of the screen count as well. */
+internal val PlayerScreenRuntime.canMoveFilmAside: Boolean
+    get() = isIos &&
+        playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
+        playerSettingsUiState.cinemaSideStageEnabled &&
+        initialLoadCompleted &&
+        errorMessage == null &&
+        !isMiniPresentation
 
 /** Does what closing each panel does. The next one opens in the same step, so the film stays where it is. */
 private fun PlayerScreenRuntime.closeSideStagePanel() {
@@ -316,6 +402,13 @@ private fun PlayerScreenRuntime.closeSideStagePanel() {
     showAudioModal = false
     showChaptersPanel = false
     showQualityPanel = false
+    showVideoSettingsModal = false
+    showStreamInfoModal = false
+    showUserRatingSheet = false
+    showSubmitIntroModal = false
+    showDiscTitlesPanel = false
+    showPartyPanel = false
+    cinemaPopoverDismissTick += 1
     controlsVisible = true
     controlsActivityTick += 1
 }

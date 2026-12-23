@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -63,7 +64,9 @@ import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.NuvioIconActionButton
 import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.core.ui.LocalNuvioThemeTokens
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.player.LocalSolidThemeTokens
 import com.nuvio.app.features.player.formatPlaybackTime
 import com.nuvio.app.features.settings.SettingsSwitchRow
 import kotlinx.coroutines.delay
@@ -507,24 +510,28 @@ internal fun ConfirmDialog(
     confirmStyle: DialogButtonStyle = DialogButtonStyle.Destructive,
 ) {
     val haptic = LocalHapticFeedback.current
-    DialogSurface(
-        onDismissRequest = onDismiss,
-        title = title,
-        message = message,
+    CompositionLocalProvider(
+        LocalNuvioThemeTokens provides (LocalSolidThemeTokens.current ?: MaterialTheme.nuvio),
     ) {
-        DialogButtons {
-            DialogButton(
-                text = stringResource(Res.string.action_cancel),
-                onClick = onDismiss,
-            )
-            DialogButton(
-                text = confirmLabel,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onConfirm()
-                },
-                style = confirmStyle,
-            )
+        DialogSurface(
+            onDismissRequest = onDismiss,
+            title = title,
+            message = message,
+        ) {
+            DialogButtons {
+                DialogButton(
+                    text = stringResource(Res.string.action_cancel),
+                    onClick = onDismiss,
+                )
+                DialogButton(
+                    text = confirmLabel,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onConfirm()
+                    },
+                    style = confirmStyle,
+                )
+            }
         }
     }
 }

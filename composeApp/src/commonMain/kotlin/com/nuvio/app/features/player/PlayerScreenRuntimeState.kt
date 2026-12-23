@@ -20,6 +20,7 @@ import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.livetv.LiveTvUiState
 import com.nuvio.app.features.p2p.P2pSettingsUiState
 import com.nuvio.app.features.p2p.P2pStreamingState
+import com.nuvio.app.features.party.PartyNotice
 import com.nuvio.app.features.player.seekpreview.SeekLanding
 import com.nuvio.app.features.player.seekpreview.SeekPreviewController
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
@@ -359,6 +360,8 @@ internal class PlayerScreenRuntime(
     var cinemaShownBadges by mutableStateOf(CinemaResolvedBadges(emptyList(), emptyList()))
     var showPartyPanel by mutableStateOf(false)
     var showPartyChat by mutableStateOf(false)
+    /** What someone in the party just did, shown for a moment. */
+    var partyNotice by mutableStateOf<PartyNotice?>(null)
     /** The party panel sits beside the video instead of on top of it. */
     var isPartyPanelDocked by mutableStateOf(false)
     val isPartyPanelOverVideo: Boolean

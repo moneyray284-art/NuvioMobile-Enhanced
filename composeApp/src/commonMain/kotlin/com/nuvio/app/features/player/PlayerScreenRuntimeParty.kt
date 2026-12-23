@@ -30,9 +30,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -508,50 +505,30 @@ internal fun BoxScope.RenderParty(
     panelVisible: Boolean,
 ) {
     val partyState by PartyRepository.state.collectAsStateWithLifecycle()
-    val playback by PartyRepository.playback.collectAsStateWithLifecycle()
-    val unread by PartyChat.unread.collectAsStateWithLifecycle()
-    var notice by remember { mutableStateOf<PartyNotice?>(null) }
     LaunchedEffect(Unit) {
         PartyRepository.notices.collectLatest { next ->
-            notice = next
+            runtime.partyNotice = next
             delay(NOTICE_DURATION)
-            notice = null
+            runtime.partyNotice = null
         }
     }
     val party = partyState.party
+    // Beside a panel the small film shows it itself: here it would lie under that panel.
+    val onStage = LocalPlayerSideStage.current != null
     runtime.run {
-        if (party != null) {
-            val waitingNames = if (playback?.paused == true && playback?.waiting == true) {
-                party.waitingNames()
-            } else {
-                emptyList()
-            }
-            val noticeText = notice?.text()
-            PartyStatusPill(
-                visible = (controlsVisible || waitingNames.isNotEmpty() || !party.connected || noticeText != null || (partyBehind && !shouldPlay)) &&
-                    !playerControlsLocked && !showPartyPanel,
-                members = party.members,
-                unread = unread,
-                message = when {
-                    !party.connected -> stringResource(Res.string.party_reconnecting)
-                    waitingNames.isNotEmpty() -> stringResource(Res.string.party_waiting_for, waitingNames.joinToString())
-                    playback?.waiting == true -> stringResource(Res.string.party_waiting)
-                    noticeText != null -> noticeText
-                    partyBehind && !shouldPlay -> stringResource(Res.string.party_paused_for_you)
-                    partyBehind -> partyBehindMs?.let { stringResource(Res.string.party_behind, formatPlaybackTime(it)) }
-                    else -> null
-                },
-                onClick = { openPartyPanel() },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top))
-                    .padding(top = metrics.verticalPadding / 4 + 8.dp),
-            )
-        }
+        RenderPartyStatus(
+            allowed = !onStage,
+            onClick = { openPartyPanel() },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top))
+                .padding(top = metrics.verticalPadding / 4 + 8.dp),
+        )
         PartyPanel(
             visible = panelVisible,
             width = panelWidth,
             modal = modal,
+            cinema = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
             state = partyState,
             showChat = showPartyChat,
             onShowChatChange = { showPartyChat = it },
@@ -589,6 +566,49 @@ internal fun BoxScope.RenderParty(
             onDismiss = { showPartyPanel = false },
         )
     }
+}
+
+/** Who is in the party and what it waits for. [onlyNews] leaves out the faces while there is nothing to tell. */
+@Composable
+internal fun PlayerScreenRuntime.RenderPartyStatus(
+    allowed: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onlyNews: Boolean = false,
+) {
+    val partyState by PartyRepository.state.collectAsStateWithLifecycle()
+    val playback by PartyRepository.playback.collectAsStateWithLifecycle()
+    val unread by PartyChat.unread.collectAsStateWithLifecycle()
+    val party = partyState.party ?: return
+    val waitingNames = if (playback?.paused == true && playback?.waiting == true) {
+        party.waitingNames()
+    } else {
+        emptyList()
+    }
+    val noticeText = partyNotice?.text()
+    val message = when {
+        !party.connected -> stringResource(Res.string.party_reconnecting)
+        waitingNames.isNotEmpty() -> stringResource(Res.string.party_waiting_for, waitingNames.joinToString())
+        playback?.waiting == true -> stringResource(Res.string.party_waiting)
+        noticeText != null -> noticeText
+        partyBehind && !shouldPlay -> stringResource(Res.string.party_paused_for_you)
+        partyBehind -> partyBehindMs?.let { stringResource(Res.string.party_behind, formatPlaybackTime(it)) }
+        else -> null
+    }
+    val wanted = if (onlyNews) {
+        message != null || unread > 0
+    } else {
+        controlsVisible || waitingNames.isNotEmpty() || !party.connected || noticeText != null ||
+            (partyBehind && !shouldPlay)
+    }
+    PartyStatusPill(
+        visible = allowed && wanted && !playerControlsLocked && !showPartyPanel,
+        members = party.members,
+        unread = unread,
+        message = message,
+        onClick = onClick,
+        modifier = modifier,
+    )
 }
 
 @Composable

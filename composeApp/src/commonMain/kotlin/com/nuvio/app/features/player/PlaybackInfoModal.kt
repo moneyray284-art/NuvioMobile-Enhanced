@@ -429,6 +429,16 @@ private fun PlaybackInfoContent(
 
 @Composable
 private fun SectionHeader(title: String) {
+    if (LocalPlayerSideStage.current != null) {
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
+        )
+        return
+    }
     Text(
         text = title.uppercase(),
         color = Color(0xFFFF8A00),
@@ -440,6 +450,7 @@ private fun SectionHeader(title: String) {
 
 @Composable
 private fun InfoRow(label: String, value: String) {
+    val onStage = LocalPlayerSideStage.current != null
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -449,7 +460,7 @@ private fun InfoRow(label: String, value: String) {
     ) {
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.55f),
+            color = Color.White.copy(alpha = if (onStage) 0.74f else 0.55f),
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier
@@ -460,7 +471,7 @@ private fun InfoRow(label: String, value: String) {
             text = value,
             color = Color.White,
             fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = if (onStage) FontWeight.Medium else FontWeight.Bold,
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(0.58f),

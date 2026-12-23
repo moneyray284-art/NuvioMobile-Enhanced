@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.player.skip.SubmitIntroDialog
+import com.nuvio.app.features.player.skip.SubmitIntroSidePanel
 import androidx.compose.runtime.Composable
 import com.nuvio.app.isIos
 import com.nuvio.app.features.details.MetaDetailsUiState
@@ -280,12 +282,26 @@ internal fun PlayerScreenModalHosts(
 
     val season = activeSeasonNumber
     val episode = activeEpisodeNumber
-    val imdbId = activeVideoId?.split(":")?.firstOrNull()?.takeIf { it.startsWith("tt") }
-        ?: parentMetaId.takeIf { it.startsWith("tt") }
-        ?: metaUiState.meta?.id?.takeIf { it.startsWith("tt") }
+    val imdbId = submitIntroImdbId(activeVideoId, parentMetaId, metaUiState.meta?.id)
+    val submitIntroBesideFilm = submitIntroSegmentType == SubmitCreditsSegment && LocalPlayerSideStage.current != null
 
-    if (showSubmitIntroModal && season != null && episode != null && !imdbId.isNullOrBlank()) {
-        com.nuvio.app.features.player.skip.SubmitIntroDialog(
+    if (season != null && episode != null && imdbId != null) {
+        SubmitIntroSidePanel(
+            visible = showSubmitIntroModal && submitIntroBesideFilm,
+            imdbId = imdbId,
+            season = season,
+            episode = episode,
+            currentTimeSec = displayedPositionMs / 1000.0,
+            segmentType = submitIntroSegmentType,
+            onSegmentTypeChange = onSubmitIntroSegmentTypeChanged,
+            startTimeStr = submitIntroStartTimeStr,
+            onStartTimeChange = onSubmitIntroStartTimeChanged,
+            endTimeStr = submitIntroEndTimeStr,
+            onEndTimeChange = onSubmitIntroEndTimeChanged,
+            onDismiss = onSubmitIntroDismissed,
+            onSuccess = onSubmitIntroSuccess,
+        )
+        if (showSubmitIntroModal && !submitIntroBesideFilm) SubmitIntroDialog(
             imdbId = imdbId,
             season = season,
             episode = episode,
@@ -310,6 +326,12 @@ internal fun PlayerScreenModalHosts(
         cinemaDenseSurface = playerSettings.playerLayoutMode == PlayerLayoutMode.CINEMA,
     )
 }
+
+/** Marking the credits puts the film beside the panel. An intro or a recap is marked over the full film. */
+internal const val SubmitCreditsSegment = "outro"
+
+internal fun submitIntroImdbId(videoId: String?, parentMetaId: String, metaId: String?): String? =
+    listOf(videoId?.substringBefore(':'), parentMetaId, metaId).firstOrNull { it?.startsWith("tt") == true }
 
 internal fun selectDownloadedEpisodeForPlayback(
     parentMetaId: String,

@@ -148,6 +148,8 @@ expect fun PlatformPlayerSurface(
     surfaceCornerRadius: Dp = 0.dp,
     /** Shows the subtitles over the film also while it is a small rounded window. */
     subtitlesWhenInset: Boolean = false,
+    /** Set while the surface moves to another size. The video is drawn anew once it is there. */
+    surfaceGlide: PlayerSurfaceGlide? = null,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit = { _, _ -> },
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,

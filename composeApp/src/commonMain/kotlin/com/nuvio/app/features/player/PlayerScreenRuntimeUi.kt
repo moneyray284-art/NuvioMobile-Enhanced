@@ -80,6 +80,7 @@ import com.nuvio.app.isIos
 import kotlinx.coroutines.launch
 import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
 import com.nuvio.app.features.ratings.UserRatingPlayerOverlay
+import com.nuvio.app.features.ratings.UserRatingSidePanel
 import com.nuvio.app.features.ratings.rememberCanRate
 import com.nuvio.app.features.ratings.rememberUserRating
 import com.nuvio.app.features.ratings.toUserRatingTarget
@@ -283,48 +284,44 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
     }
     val creditsPipActive = seriesCreditsPipActive || movieCreditsPipActive
-    val videoAspectRatio by remember(this) {
-        derivedStateOf {
-            val snapshot = playbackSnapshot
-            if (snapshot.videoWidth > 0 && snapshot.videoHeight > 0) {
-                snapshot.videoWidth / snapshot.videoHeight.toFloat()
-            } else {
-                0f
-            }
-        }
-    }
+    val videoAspectRatio by rememberVideoAspectRatio()
     val sideStageLayout = rememberSideStageLayout(
         width = layoutWidthDp,
         height = layoutHeightDp,
         videoAspectRatio = videoAspectRatio,
+        panelShare = if (isPartyBesideFilm()) StagePartyPanelShare else StagePanelShare,
     )
     // The film moves aside for these panels instead of lying behind them.
     val sideStage = sideStageLayout.takeIf {
-        isIos &&
-            playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
-            playerSettingsUiState.cinemaSideStageEnabled &&
-            openSideStageButton() != null &&
-            initialLoadCompleted &&
-            errorMessage == null &&
+        canMoveFilmAside &&
+            (isStagePanelOpen() || showPartyPanel) &&
             !creditsPipActive &&
             !isInPip &&
             fold == null &&
-            !isMiniPresentation &&
             partyPanelInset <= 0.dp
     }
     val sideStageActive = sideStage != null
-    LaunchedEffect(playerController, creditsPipActive, sideStageActive) {
+    val filmGlide = rememberFilmGlide(
+        stage = sideStage,
+        width = layoutWidthDp,
+        height = layoutHeightDp,
+        canGlide = canMoveFilmAside && !creditsPipActive && !isInPip && fold == null && partyPanelInset <= 0.dp,
+    )
+    // Also true on the way there and back.
+    val filmBeside = !filmGlide.isFull
+    val filmFitsStage = rememberFilmFitsStage(sideStageActive, filmGlide)
+    LaunchedEffect(playerController, creditsPipActive, filmFitsStage) {
         if (videoZoom != 1f) {
-            playerController?.setVideoZoom(if (creditsPipActive || sideStageActive) 1f else videoZoom)
+            playerController?.setVideoZoom(if (creditsPipActive || filmFitsStage) 1f else videoZoom)
         }
     }
-    val surfaceResizeMode = if (partyPanelInset > 0.dp || creditsPipActive || sideStageActive) {
+    val surfaceResizeMode = if (partyPanelInset > 0.dp || creditsPipActive || filmFitsStage) {
         PlayerResizeMode.Fit
     } else {
         resizeMode
     }
-    val playerSurfaceModifier = if (sideStage != null) {
-        Modifier.sideStageRect(sideStage.video).clip(RoundedCornerShape(SideStageVideoCorner))
+    val playerSurfaceModifier = if (filmBeside) {
+        Modifier.glidingFilm(filmGlide).clip(RoundedCornerShape(SideStageVideoCorner))
     } else if (creditsPipActive) {
         Modifier
             .offset(x = creditsPipBounds.x, y = creditsPipBounds.y)
@@ -613,7 +610,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             modifier = Modifier.fillMaxSize(),
         )
         SideStageBackdrop(
-            visible = sideStageActive,
+            visible = filmBeside,
             artwork = LocalPlayerPanelArtwork.current,
             modifier = Modifier.fillMaxSize(),
         )
@@ -668,11 +665,12 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                             }
                         ) && !isInPip && fold == null && !creditsPipActive && !sideStageActive,
                     surfaceCornerRadius = when {
-                        sideStageActive -> SideStageVideoCorner
+                        filmBeside -> SideStageVideoCorner
                         creditsPipActive -> 12.dp
                         else -> 0.dp
                     },
-                    subtitlesWhenInset = sideStageActive,
+                    subtitlesWhenInset = filmBeside,
+                    surfaceGlide = filmGlide.surfaceGlide(surfaceResizeMode),
                     onInitialPositionHandled = { key, handled ->
                         if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {
                             initialSeekApplied = handled
@@ -754,7 +752,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             isEpisode = isEpisode,
             folded = fold != null,
             creditsPipActive = creditsPipActive,
-            sideStageActive = sideStageActive,
+            sideStageActive = filmBeside,
             surfaceResizeMode = surfaceResizeMode,
             modifier = panelModifier,
         )
@@ -859,22 +857,30 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     }
     // Panels sit outside the clipped video box so the docked party panel can take the freed space.
     if (!isMiniPresentation) {
+        val stageMenus = remember { StageMenuSlot() }
         Box(modifier = panelModifier) {
-            RenderParty(
-                runtime = runtime,
-                panelWidth = partyPanelWidth,
-                modal = !dockPartyPanel,
-                panelVisible = showPartyPanel && !isInPip,
-            )
-            CompositionLocalProvider(LocalPlayerSideStage provides sideStage) {
-                RenderPlayerModals()
+            Box(Modifier.fillMaxSize().then(if (sideStageActive) Modifier.hiddenBehindStageMenu(stageMenus) else Modifier)) {
+                RenderPartyBesideOrOver(
+                    stage = sideStage,
+                    screenHeight = layoutHeightDp,
+                    panelWidth = partyPanelWidth,
+                    modal = !dockPartyPanel,
+                    panelVisible = showPartyPanel && !isInPip && (sideStage == null || isPartyBesideFilm()),
+                )
+                CompositionLocalProvider(LocalPlayerSideStage provides sideStage) {
+                    RenderPlayerModals()
+                }
             }
-            RenderSideStageInfo(
-                layout = sideStage,
-                isEpisode = isEpisode,
-                feedback = currentGestureFeedback,
-                metrics = metrics,
-            )
+            CompositionLocalProvider(LocalPlayerSideStage provides sideStage, LocalStageMenuSlot provides stageMenus) {
+                if (sideStage != null) StageMenuPanel(stageMenus)
+                RenderSideStageInfo(
+                    layout = sideStage,
+                    isEpisode = isEpisode,
+                    feedback = currentGestureFeedback,
+                    metrics = metrics,
+                    screenHeight = layoutHeightDp,
+                )
+            }
         }
     }
 }
@@ -1140,7 +1146,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             (controlsVisible || folded || showParentalGuide) && !playerControlsLocked && !isInPip &&
             !(folded && isPanelOpen && !cinemaMoreMenuOpen) && !cinemaPickerOpen,
         enter = fadeIn(tween(durationMillis = 220)),
-        exit = fadeOut(tween(durationMillis = 220)),
+        exit = fadeOut(tween(durationMillis = if (sideStageActive) ControlsLeaveForStageMillis else 220)),
     ) {
         @OptIn(ExperimentalAnimationApi::class)
         val controlsFadingOut = transition.targetState == EnterExitState.PostExit
@@ -1880,23 +1886,31 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         onStreamInfoModalDismissed = { showStreamInfoModal = false },
     )
 
-    if (showUserRatingSheet) {
-        currentUserRatingTarget()?.let { target ->
+    val ratingBesideFilm = LocalPlayerSideStage.current != null
+    currentUserRatingTarget()?.let { target ->
+        val ratingTitle = activeEpisodeTitle?.takeIf { target.episode != null && it.isNotBlank() } ?: title
+        val ratingSubtitle = if (target.episode != null) {
+            listOfNotNull(title, localizedSeasonEpisodeCode(target.season, target.episode)).joinToString(" · ")
+        } else {
+            null
+        }
+        val onRatingDismiss = {
+            showUserRatingSheet = false
+            controlsVisible = true
+        }
+        UserRatingSidePanel(
+            visible = showUserRatingSheet && ratingBesideFilm,
+            target = target,
+            title = ratingTitle,
+            subtitle = ratingSubtitle,
+            onDismiss = onRatingDismiss,
+        )
+        if (showUserRatingSheet && !ratingBesideFilm) {
             UserRatingPlayerOverlay(
                 target = target,
-                title = activeEpisodeTitle?.takeIf { target.episode != null && it.isNotBlank() } ?: title,
-                subtitle = if (target.episode != null) {
-                    listOfNotNull(
-                        title,
-                        localizedSeasonEpisodeCode(target.season, target.episode),
-                    ).joinToString(" · ")
-                } else {
-                    null
-                },
-                onDismiss = {
-                    showUserRatingSheet = false
-                    controlsVisible = true
-                },
+                title = ratingTitle,
+                subtitle = ratingSubtitle,
+                onDismiss = onRatingDismiss,
             )
         }
     }

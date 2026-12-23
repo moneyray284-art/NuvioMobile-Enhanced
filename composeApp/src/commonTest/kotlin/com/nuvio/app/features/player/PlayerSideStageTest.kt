@@ -121,4 +121,32 @@ class PlayerSideStageTest {
         assertEquals(SideStageNotice.NEXT_EPISODE, notice(offered = true))
         assertEquals(SideStageNotice.STILL_WATCHING, notice(still = true, counting = true, skip = true))
     }
+
+    @Test
+    fun `the party leaves more of the screen to the film`() {
+        listOf(844.dp to 390.dp, 932.dp to 430.dp).forEach { (w, h) ->
+            val usual = assertNotNull(sideways(w, h))
+            val party = assertNotNull(sideStageLayout(w, h, 59.dp, 59.dp, 0.dp, 21.dp, wide, StagePartyPanelShare))
+            party.assertFits(w, h)
+            assertTrue(party.video.width > usual.video.width + 40.dp && party.panel.width >= 300.dp, "$party")
+        }
+    }
+
+    @Test
+    fun `the chat stays between the film and the keyboard`() {
+        val sideways = assertNotNull(sideways(844.dp, 390.dp))
+        val lifted = sideways.aboveKeyboard(390.dp, 200.dp)
+        assertEquals(sideways.video, lifted.video)
+        assertEquals(sideways.panel.y, lifted.panel.y)
+        assertTrue(lifted.panel.y + lifted.panel.height <= 190.dp && lifted.showsInfo)
+
+        listOf(390.dp to 844.dp, 440.dp to 956.dp, 375.dp to 812.dp).forEach { (w, h) ->
+            val layout = assertNotNull(upright(w, h))
+            val open = layout.aboveKeyboard(h, 336.dp)
+            assertTrue(open.panel.y >= open.video.y + open.video.height, "$open")
+            assertTrue(open.panel.y + open.panel.height <= h - 336.dp && open.panel.height > 70.dp, "$open")
+            assertTrue(!open.showsInfo && layout.showsInfo)
+            assertEquals(layout, layout.aboveKeyboard(h, 0.dp))
+        }
+    }
 }

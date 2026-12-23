@@ -171,6 +171,9 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func syncVideoSurfaceLayout(width: Double, height: Double) {
         playerVC?.syncVideoSurfaceLayout(size: CGSize(width: width, height: height))
     }
+    func setVideoSurfaceGliding(gliding: Bool, fillsSurface: Bool) {
+        playerVC?.setVideoSurfaceGliding(gliding, fillsSurface: fillsSurface)
+    }
 
     // Audio tracks
     func getTracksGeneration() -> Int64 { playerVC?.tracksGeneration ?? -1 }
@@ -482,6 +485,10 @@ final class MPVPlayerViewController: UIViewController {
     private var lastAppliedDrawableSize: CGSize = .zero
     private var externallyManagedViewSize: CGSize?
     private var pendingSurfaceLayoutWorkItems: [DispatchWorkItem] = []
+    /// Set while the surface moves to another size: whether the picture covers it, or fits into it.
+    private var glideFillsSurface: Bool?
+    private var filtersBeforeGlide: (magnification: CALayerContentsFilter, minification: CALayerContentsFilter)?
+    private var pictureShapeWorkItem: DispatchWorkItem?
     private var pendingLoadRequest: PendingLoadRequest?
     private var startupSubtitles: [PluginSubtitle] = []
     /// mpv's sub-add needs a loaded file. An add-on subtitle selected before that (Nuvio restores
@@ -905,7 +912,7 @@ final class MPVPlayerViewController: UIViewController {
         view.layoutIfNeeded()
         layoutPlayerSurfaces()
 
-        if scheduleDeferredPasses {
+        if scheduleDeferredPasses, glideFillsSurface == nil {
             scheduleDeferredSurfaceLayoutPasses()
         }
     }
@@ -921,6 +928,61 @@ final class MPVPlayerViewController: UIViewController {
             pendingSurfaceLayoutWorkItems.append(workItem)
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
         }
+    }
+
+    /// mpv keeps its size on the way, because a new swapchain for every step would stutter. Only the layer
+    /// is scaled. At the end mpv gets the new size once.
+    func setVideoSurfaceGliding(_ gliding: Bool, fillsSurface: Bool) {
+        guard isViewLoaded else { return }
+        if gliding {
+            if glideFillsSurface == nil {
+                pendingSurfaceLayoutWorkItems.forEach { $0.cancel() }
+                pendingSurfaceLayoutWorkItems.removeAll(keepingCapacity: true)
+                releasePictureShape()
+                filtersBeforeGlide = (metalLayer.magnificationFilter, metalLayer.minificationFilter)
+                metalLayer.magnificationFilter = .linear
+                metalLayer.minificationFilter = .linear
+            }
+            glideFillsSurface = fillsSurface
+            layoutPlayerSurfaces()
+        } else if let fills = glideFillsSurface {
+            glideFillsSurface = nil
+            if let filtersBeforeGlide {
+                metalLayer.magnificationFilter = filtersBeforeGlide.magnification
+                metalLayer.minificationFilter = filtersBeforeGlide.minification
+            }
+            filtersBeforeGlide = nil
+            // The last picture of the old size stays in shape until the first one of the new size.
+            metalLayer.heldContentsGravity = fills ? .resizeAspectFill : .resizeAspect
+            let release = DispatchWorkItem { [weak self] in self?.releasePictureShape() }
+            pictureShapeWorkItem = release
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: release)
+            syncVideoSurfaceLayoutNow(scheduleDeferredPasses: true)
+        }
+    }
+
+    private func releasePictureShape() {
+        pictureShapeWorkItem?.cancel()
+        pictureShapeWorkItem = nil
+        metalLayer.heldContentsGravity = nil
+    }
+
+    /// Scales the picture mpv has already drawn, in the middle of the space it has now.
+    private func layoutGlidingSurface(in bounds: CGRect, fillsSurface: Bool) {
+        let drawn = metalLayer.bounds.size
+        guard drawn.width > 1, drawn.height > 1 else { return }
+        let horizontal = bounds.width / drawn.width
+        let vertical = bounds.height / drawn.height
+        let scale = fillsSurface ? max(horizontal, vertical) : min(horizontal, vertical)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        metalLayer.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
+        metalLayer.position = CGPoint(
+            x: (bounds.width - drawn.width * scale) / 2,
+            y: (bounds.height - drawn.height * scale) / 2
+        )
+        pictureInPictureController?.displayLayer.frame = bounds
+        CATransaction.commit()
     }
 
     private func applyExternallyManagedViewSize(_ size: CGSize) {
@@ -986,6 +1048,10 @@ final class MPVPlayerViewController: UIViewController {
     private func layoutPlayerSurfaces() {
         let bounds = CGRect(origin: .zero, size: externallyManagedViewSize ?? view.bounds.size)
         guard bounds.width > 1, bounds.height > 1 else { return }
+        if let glideFillsSurface {
+            layoutGlidingSurface(in: bounds, fillsSurface: glideFillsSurface)
+            return
+        }
 
         let scale = renderScale()
         let drawableSize = CGSize(
@@ -996,6 +1062,7 @@ final class MPVPlayerViewController: UIViewController {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         metalLayer.contentsScale = scale
+        metalLayer.setAffineTransform(.identity)
         metalLayer.position = .zero
         metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
         pictureInPictureController?.displayLayer.frame = bounds

@@ -25,8 +25,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +40,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.LocalNuvioThemeTokens
+import com.nuvio.app.core.ui.NuvioThemeTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.player.seekpreview.SeekPreviewController
 import kotlinx.coroutines.delay
@@ -45,6 +50,56 @@ import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.compose_player_chapter_number
 import nuvio.composeapp.generated.resources.compose_player_panel_chapters
 import org.jetbrains.compose.resources.stringResource
+
+/** The colors before [SeeThroughPanelTheme], for a dialog opened from such a panel. */
+internal val LocalSolidThemeTokens = staticCompositionLocalOf<NuvioThemeTokens?> { null }
+
+private val SeeThroughCard = Color.White.copy(alpha = 0.12f)
+private val SeeThroughSecondaryText = Color.White.copy(alpha = 0.86f)
+private val SeeThroughMutedText = Color.White.copy(alpha = 0.74f)
+private val SeeThroughRing = Color(0xFF2A2D37)
+
+/** For content made of dark blocks and gray text: here the blocks only lighten the panel. */
+@Composable
+internal fun SeeThroughPanelTheme(enabled: Boolean = true, content: @Composable () -> Unit) {
+    val solid = MaterialTheme.nuvio
+    val scheme = MaterialTheme.colorScheme
+    val tokens = if (enabled) {
+        remember(solid) {
+            solid.copy(
+                colors = solid.colors.copy(
+                    surfaceCard = SeeThroughCard,
+                    surfaceElevated = SeeThroughRing,
+                    textPrimary = Color.White,
+                    textSecondary = SeeThroughSecondaryText,
+                    textMuted = SeeThroughMutedText,
+                    borderDefault = Color.White.copy(alpha = 0.26f),
+                ),
+            )
+        }
+    } else {
+        solid
+    }
+    CompositionLocalProvider(
+        LocalNuvioThemeTokens provides tokens,
+        LocalSolidThemeTokens provides solid.takeIf { enabled },
+    ) {
+        MaterialTheme(
+            colorScheme = if (enabled) {
+                scheme.copy(
+                    onSurface = Color.White,
+                    onSurfaceVariant = SeeThroughMutedText,
+                    surfaceVariant = SeeThroughCard,
+                )
+            } else {
+                scheme
+            },
+            shapes = MaterialTheme.shapes,
+            typography = MaterialTheme.typography,
+            content = content,
+        )
+    }
+}
 
 /** One choice in a panel beside the film. */
 @Composable

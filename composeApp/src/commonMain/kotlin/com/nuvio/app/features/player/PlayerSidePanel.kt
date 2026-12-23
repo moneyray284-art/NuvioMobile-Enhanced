@@ -101,8 +101,8 @@ internal fun PlayerSidePanel(
 
     AnimatedVisibility(
         visible = visible,
-        enter = playerPanelScrimEnter(),
-        exit = playerPanelScrimExit(),
+        enter = if (stage != null) sideStagePanelFadeIn() else playerPanelScrimEnter(),
+        exit = if (stage != null) sideStagePanelFadeOut() else playerPanelScrimExit(),
         modifier = modifier,
     ) {
         val shape = when {
@@ -161,15 +161,15 @@ internal fun PlayerSidePanel(
                         } else Modifier,
                     )
                     .animateEnterExit(
-                        enter = if (floating) {
-                            playerFloatingPanelEnter(density)
-                        } else {
-                            playerSidePanelEnter(slideDirection, density)
+                        enter = when {
+                            stage != null -> sideStagePanelEnter(slideDirection, density)
+                            floating -> playerFloatingPanelEnter(density)
+                            else -> playerSidePanelEnter(slideDirection, density)
                         },
-                        exit = if (floating) {
-                            playerFloatingPanelExit(density)
-                        } else {
-                            playerSidePanelExit(slideDirection, density)
+                        exit = when {
+                            stage != null -> sideStagePanelExit(slideDirection, density)
+                            floating -> playerFloatingPanelExit(density)
+                            else -> playerSidePanelExit(slideDirection, density)
                         },
                     )
                     .then(
@@ -202,6 +202,8 @@ internal fun PlayerSidePanel(
                 CompositionLocalProvider(
                     LocalContentColor provides tokens.colors.textPrimary,
                     LocalNativeGlassSurfaceHost provides null,
+                    // So that the content keeps its look too while the panel fades out.
+                    LocalPlayerSideStage provides stage,
                 ) {
                     content()
                 }

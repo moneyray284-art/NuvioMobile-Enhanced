@@ -58,7 +58,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.features.player.CinemaCompactPanelHeader
 import com.nuvio.app.features.player.PlayerOverlayScaffold
+import com.nuvio.app.features.player.PlayerSidePanel
+import com.nuvio.app.features.player.SeeThroughPanelTheme
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
@@ -71,6 +74,7 @@ import com.nuvio.app.features.tracking.TrackingRatingTarget
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.user_rating_last_failed
 import nuvio.composeapp.generated.resources.user_rating_action_rate
 import nuvio.composeapp.generated.resources.user_rating_loading
@@ -197,6 +201,35 @@ fun UserRatingPlayerOverlay(
                 onDone = onDismiss,
                 modifier = Modifier.padding(20.dp),
             )
+        }
+    }
+}
+
+/** In the Cinema player, next to the small film. */
+@Composable
+internal fun UserRatingSidePanel(
+    visible: Boolean,
+    target: TrackingRatingTarget,
+    title: String,
+    subtitle: String?,
+    onDismiss: () -> Unit,
+) {
+    PlayerSidePanel(visible = visible, onDismiss = onDismiss) {
+        SeeThroughPanelTheme {
+            Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+                CinemaCompactPanelHeader(
+                    title = stringResource(Res.string.user_rating_action_rate),
+                    closeContentDescription = stringResource(Res.string.action_close),
+                    onDismiss = onDismiss,
+                )
+                UserRatingContent(
+                    target = target,
+                    title = title,
+                    subtitle = subtitle,
+                    onDone = onDismiss,
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 10.dp),
+                )
+            }
         }
     }
 }

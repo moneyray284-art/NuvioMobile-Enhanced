@@ -5,9 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,6 +30,11 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.StopCircle
 import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
+import com.nuvio.app.features.player.CinemaCompactPanelHeader
+import com.nuvio.app.features.player.LocalPlayerSideStage
+import com.nuvio.app.features.player.PlayerSidePanel
+import com.nuvio.app.features.player.SeeThroughPanelTheme
+import com.nuvio.app.features.player.aboveKeyboard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,20 +89,25 @@ fun SubmitIntroDialog(
     onDismiss: () -> Unit,
     onSuccess: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    val scrollState = rememberScrollState()
-    var isSubmitting by remember { mutableStateOf(false) }
-
     DialogSurface(
         scrollContent = false,
         onDismissRequest = onDismiss,
         modifier = Modifier.heightIn(max = 560.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        SubmitIntroFields(
+            imdbId = imdbId,
+            season = season,
+            episode = episode,
+            currentTimeSec = currentTimeSec,
+            segmentType = segmentType,
+            onSegmentTypeChange = onSegmentTypeChange,
+            startTimeStr = startTimeStr,
+            onStartTimeChange = onStartTimeChange,
+            endTimeStr = endTimeStr,
+            onEndTimeChange = onEndTimeChange,
+            onDismiss = onDismiss,
+            onSuccess = onSuccess,
+            modifier = Modifier.weight(1f, fill = false),
         ) {
             // Header
             Row(
@@ -116,6 +129,90 @@ fun SubmitIntroDialog(
                     )
                 }
             }
+        }
+    }
+}
+
+/** The same next to the small film, while the credits are marked. */
+@Composable
+internal fun SubmitIntroSidePanel(
+    visible: Boolean,
+    imdbId: String,
+    season: Int,
+    episode: Int,
+    currentTimeSec: Double,
+    segmentType: String,
+    onSegmentTypeChange: (String) -> Unit,
+    startTimeStr: String,
+    onStartTimeChange: (String) -> Unit,
+    endTimeStr: String,
+    onEndTimeChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSuccess: () -> Unit,
+) {
+    val stage = LocalPlayerSideStage.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalPlayerSideStage provides stage?.aboveKeyboard(maxHeight)) {
+            PlayerSidePanel(visible = visible, onDismiss = onDismiss) {
+                SeeThroughPanelTheme {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+                        CinemaCompactPanelHeader(
+                            title = stringResource(Res.string.submit_intro_title),
+                            closeContentDescription = stringResource(Res.string.action_close),
+                            onDismiss = onDismiss,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        SubmitIntroFields(
+                            imdbId = imdbId,
+                            season = season,
+                            episode = episode,
+                            currentTimeSec = currentTimeSec,
+                            segmentType = segmentType,
+                            onSegmentTypeChange = onSegmentTypeChange,
+                            startTimeStr = startTimeStr,
+                            onStartTimeChange = onStartTimeChange,
+                            endTimeStr = endTimeStr,
+                            onEndTimeChange = onEndTimeChange,
+                            onDismiss = onDismiss,
+                            onSuccess = onSuccess,
+                            modifier = Modifier.weight(1f),
+                            compact = true,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubmitIntroFields(
+    imdbId: String,
+    season: Int,
+    episode: Int,
+    currentTimeSec: Double,
+    segmentType: String,
+    onSegmentTypeChange: (String) -> Unit,
+    startTimeStr: String,
+    onStartTimeChange: (String) -> Unit,
+    endTimeStr: String,
+    onEndTimeChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSuccess: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    header: @Composable () -> Unit = {},
+) {
+    val scope = rememberCoroutineScope()
+    var isSubmitting by remember { mutableStateOf(false) }
+
+    // The buttons stay in sight when the rest has to scroll.
+    Column(modifier) {
+        Column(
+            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp),
+        ) {
+            header()
 
             // Segment Type
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -168,75 +265,75 @@ fun SubmitIntroDialog(
                 onValueChange = onEndTimeChange,
                 onCapture = { onEndTimeChange(formatSecondsToMMSS(currentTimeSec)) }
             )
+        }
 
-            Spacer(modifier = Modifier.height(8.dp))
+        Spacer(Modifier.height(if (compact) 12.dp else 40.dp))
 
-            // Actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+        // Actions
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable(enabled = !isSubmitting, onClick = onDismiss),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable(enabled = !isSubmitting, onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(Res.string.action_cancel),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(2f)
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable(enabled = !isSubmitting) {
-                            val start = parseTimeToSeconds(startTimeStr)
-                            val end = parseTimeToSeconds(endTimeStr)
-                            if (start != null && end != null && end > start) {
-                                isSubmitting = true
-                                scope.launch {
-                                    val result = SkipIntroRepository.submitIntro(
-                                        imdbId = imdbId,
-                                        season = season,
-                                        episode = episode,
-                                        startSec = start,
-                                        endSec = end,
-                                        segmentType = segmentType,
-                                    )
-                                    isSubmitting = false
-                                    if (result) {
-                                        onSuccess()
-                                    }
+                Text(
+                    text = stringResource(Res.string.action_cancel),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(2f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .clickable(enabled = !isSubmitting) {
+                        val start = parseTimeToSeconds(startTimeStr)
+                        val end = parseTimeToSeconds(endTimeStr)
+                        if (start != null && end != null && end > start) {
+                            isSubmitting = true
+                            scope.launch {
+                                val result = SkipIntroRepository.submitIntro(
+                                    imdbId = imdbId,
+                                    season = season,
+                                    episode = episode,
+                                    startSec = start,
+                                    endSec = end,
+                                    segmentType = segmentType,
+                                )
+                                isSubmitting = false
+                                if (result) {
+                                    onSuccess()
                                 }
                             }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isSubmitting) {
-                        NuvioLoadingIndicator(
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
-                            Text(
-                                text = stringResource(Res.string.submit_intro_button_submit),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSubmitting) {
+                    NuvioLoadingIndicator(
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = stringResource(Res.string.submit_intro_button_submit),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -304,7 +401,7 @@ private fun TimeInputRow(
             )
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                color = MaterialTheme.colorScheme.surfaceVariant.let { it.copy(alpha = it.alpha * 0.5f) },
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
             ) {
                 BasicTextField(
