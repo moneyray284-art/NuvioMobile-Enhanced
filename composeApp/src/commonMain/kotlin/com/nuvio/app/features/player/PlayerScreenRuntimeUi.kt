@@ -200,6 +200,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         layoutWidth = layoutWidthDp.coerceAtLeast(1.dp),
         layoutHeight = layoutHeightDp.coerceAtLeast(1.dp),
     )
+    val creditsBeside = remember(this) { CreditsBesideFilm() }
     val creditsPipEligible = isIos &&
         playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
         playerSettingsUiState.upNextDisplayStyle == UpNextDisplayStyle.CREDITS_PIP &&
@@ -207,9 +208,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         fold == null &&
         !isMiniPresentation &&
         !playerControlsLocked &&
-        !isScrubbingTimeline &&
-        !isAnyOverlayVisible &&
-        !isPanelOpen &&
+        !creditsWait(besideFilm = creditsBeside.shown) &&
         !showSubtitleSyncByEar &&
         errorMessage == null &&
         layoutSize.width > 0 &&
@@ -291,38 +290,37 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         videoAspectRatio = videoAspectRatio,
         panelShare = if (isPartyBesideFilm()) StagePartyPanelShare else StagePanelShare,
     )
+    val stageIsFree = canMoveFilmAside && !isInPip && fold == null && partyPanelInset <= 0.dp
+    val creditsOnStage = creditsPipActive && stageIsFree && sideStageLayout != null
+    val creditsInCorner = creditsPipActive && !creditsOnStage
+    SideEffect { creditsBeside.shown = creditsOnStage }
     // The film moves aside for these panels instead of lying behind them.
     val sideStage = sideStageLayout.takeIf {
-        canMoveFilmAside &&
-            (isStagePanelOpen() || showPartyPanel) &&
-            !creditsPipActive &&
-            !isInPip &&
-            fold == null &&
-            partyPanelInset <= 0.dp
+        stageIsFree && !creditsInCorner && (isStagePanelOpen() || showPartyPanel || creditsOnStage)
     }
     val sideStageActive = sideStage != null
     val filmGlide = rememberFilmGlide(
         stage = sideStage,
         width = layoutWidthDp,
         height = layoutHeightDp,
-        canGlide = canMoveFilmAside && !creditsPipActive && !isInPip && fold == null && partyPanelInset <= 0.dp,
+        canGlide = stageIsFree && !creditsInCorner,
     )
     // Also true on the way there and back.
     val filmBeside = !filmGlide.isFull
     val filmFitsStage = rememberFilmFitsStage(sideStageActive, filmGlide)
-    LaunchedEffect(playerController, creditsPipActive, filmFitsStage) {
+    LaunchedEffect(playerController, creditsInCorner, filmFitsStage) {
         if (videoZoom != 1f) {
-            playerController?.setVideoZoom(if (creditsPipActive || filmFitsStage) 1f else videoZoom)
+            playerController?.setVideoZoom(if (creditsInCorner || filmFitsStage) 1f else videoZoom)
         }
     }
-    val surfaceResizeMode = if (partyPanelInset > 0.dp || creditsPipActive || filmFitsStage) {
+    val surfaceResizeMode = if (partyPanelInset > 0.dp || creditsInCorner || filmFitsStage) {
         PlayerResizeMode.Fit
     } else {
         resizeMode
     }
     val playerSurfaceModifier = if (filmBeside) {
         Modifier.glidingFilm(filmGlide).clip(RoundedCornerShape(SideStageVideoCorner))
-    } else if (creditsPipActive) {
+    } else if (creditsInCorner) {
         Modifier
             .offset(x = creditsPipBounds.x, y = creditsPipBounds.y)
             .size(width = creditsPipBounds.width, height = creditsPipBounds.height)
@@ -601,7 +599,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
 
         CreditsPipBackdrop(
-            visible = creditsPipActive,
+            visible = creditsInCorner,
             artworkUrl = if (seriesCreditsPipActive) {
                 nextEpisodeInfo?.thumbnail ?: background ?: poster
             } else {
@@ -666,7 +664,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         ) && !isInPip && fold == null && !creditsPipActive && !sideStageActive,
                     surfaceCornerRadius = when {
                         filmBeside -> SideStageVideoCorner
-                        creditsPipActive -> 12.dp
+                        creditsInCorner -> 12.dp
                         else -> 0.dp
                     },
                     subtitlesWhenInset = filmBeside,
@@ -751,7 +749,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         RenderPlayerControls(
             isEpisode = isEpisode,
             folded = fold != null,
-            creditsPipActive = creditsPipActive,
+            creditsPipActive = creditsInCorner,
             sideStageActive = filmBeside,
             surfaceResizeMode = surfaceResizeMode,
             modifier = panelModifier,
@@ -759,45 +757,13 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         Box(modifier = videoModifier) {
             val isCinemaLayout = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA
             val creditsPipGlassEnabled = !isCinemaLayout || playerSettingsUiState.playerControlGlassEnabled
-            val dismissSeriesCreditsPip: () -> Unit = {
-                if (stillWatchingCountdown != null) {
-                    exitFromStillWatching()
-                } else {
-                    cancelNextEpisodeAutoPlay()
-                    nextEpisodeCardDismissed = true
-                    showNextEpisodeCard = false
-                }
-            }
-            val dismissMovieCreditsPip: () -> Unit = {
-                movieRecommendationDismissedStage = if (playbackSnapshot.isEnded) {
-                    PlayerNextEpisodeRules.MOVIE_RECOMMENDATION_STAGE_ENDED
-                } else {
-                    2
-                }
-                showMovieRecommendationCard = false
-            }
             CreditsPipVideoOverlay(
-                visible = creditsPipActive,
+                visible = creditsInCorner,
                 bounds = creditsPipBounds,
-                onExpand = {
-                    if (seriesCreditsPipActive) {
-                        if (stillWatchingCountdown != null) {
-                            cancelStillWatchingPrompt()
-                            consecutiveAutoPlayCount = 0
-                            shouldPlay = true
-                            playerController?.play()
-                            nextEpisodeCardDismissed = true
-                            showNextEpisodeCard = false
-                        } else {
-                            dismissSeriesCreditsPip()
-                        }
-                    } else if (movieCreditsPipActive) {
-                        dismissMovieCreditsPip()
-                    }
-                },
+                onExpand = { watchCreditsAtFullSize(isSeriesCredits = seriesCreditsPipActive) },
             )
             SeriesCreditsPipOverlay(
-                visible = seriesCreditsPipActive,
+                visible = creditsInCorner && seriesCreditsPipActive,
                 nextEpisode = nextEpisodeInfo,
                 isLandscape = creditsPipBounds.isLandscape,
                 isAutoPlaySearching = nextEpisodeAutoPlaySearching,
@@ -806,17 +772,11 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 stillWatchingCountdownSec = stillWatchingCountdown,
                 glassEnabled = creditsPipGlassEnabled,
                 blurUnwatchedEpisodes = metaScreenSettingsUiState.blurUnwatchedEpisodes,
-                onPlayNext = {
-                    if (stillWatchingCountdown != null) {
-                        if (!partyBlocksControl()) onStillWatchingContinue()
-                    } else {
-                        if (!partyBlocksControl()) playNextEpisode()
-                    }
-                },
-                onWatchCredits = dismissSeriesCreditsPip,
+                onPlayNext = { playNextFromCredits() },
+                onWatchCredits = { leaveSeriesCredits() },
             )
             MovieCreditsPipOverlay(
-                visible = movieCreditsPipActive,
+                visible = creditsInCorner && movieCreditsPipActive,
                 recommendations = movieRecommendationCandidates,
                 isLandscape = creditsPipBounds.isLandscape,
                 glassEnabled = creditsPipGlassEnabled,
@@ -824,7 +784,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     flushWatchProgress()
                     args.onOpenMetaDetails?.invoke(preview)
                 },
-                onWatchCredits = dismissMovieCreditsPip,
+                onWatchCredits = { leaveMovieCredits() },
             )
             RenderPlaybackOverlays(
                 runtime = runtime,
@@ -868,6 +828,10 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     panelVisible = showPartyPanel && !isInPip && (sideStage == null || isPartyBesideFilm()),
                 )
                 CompositionLocalProvider(LocalPlayerSideStage provides sideStage) {
+                    RenderCreditsBesideFilm(
+                        seriesVisible = creditsOnStage && seriesCreditsPipActive,
+                        movieVisible = creditsOnStage && movieCreditsPipActive,
+                    )
                     RenderPlayerModals()
                 }
             }
@@ -879,6 +843,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     feedback = currentGestureFeedback,
                     metrics = metrics,
                     screenHeight = layoutHeightDp,
+                    creditsShown = creditsOnStage,
                 )
             }
         }

@@ -369,11 +369,14 @@ internal class PlayerScreenRuntime(
     val isPanelOpen: Boolean
         get() = showPartyPanel || isPanelOpenBesidesParty
     val isPanelOpenBesidesParty: Boolean
+        get() = isPanelOpenBesidesPartyAndStrip || showSpeedPanel || cinemaMoreMenuOpen
+    /** Without what the strip below the small film opens by itself: the speeds and the three dots. */
+    val isPanelOpenBesidesPartyAndStrip: Boolean
         get() = showAudioModal || showSubtitleModal || showVideoSettingsModal || showToolbarCustomizer ||
             showStreamInfo || showSourcesPanel || showEpisodesPanel || showSubmitIntroModal ||
             // Fork panels
-            showChaptersPanel || showQualityPanel || showSpeedPanel || showLiveChannelsPanel ||
-            showDiscTitlesPanel || showStreamInfoModal || showUserRatingSheet || cinemaMoreMenuOpen
+            showChaptersPanel || showQualityPanel || showLiveChannelsPanel ||
+            showDiscTitlesPanel || showStreamInfoModal || showUserRatingSheet
     var partyBehind by mutableStateOf(false)
     var partyBehindMs by mutableStateOf<Long?>(null)
     var partyRateNudge: Float? = null

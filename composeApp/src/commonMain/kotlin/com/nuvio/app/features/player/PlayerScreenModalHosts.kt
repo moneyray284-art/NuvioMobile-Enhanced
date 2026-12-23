@@ -283,7 +283,7 @@ internal fun PlayerScreenModalHosts(
     val season = activeSeasonNumber
     val episode = activeEpisodeNumber
     val imdbId = submitIntroImdbId(activeVideoId, parentMetaId, metaUiState.meta?.id)
-    val submitIntroBesideFilm = submitIntroSegmentType == SubmitCreditsSegment && LocalPlayerSideStage.current != null
+    val submitIntroBesideFilm = LocalPlayerSideStage.current != null
 
     if (season != null && episode != null && imdbId != null) {
         SubmitIntroSidePanel(
@@ -326,9 +326,6 @@ internal fun PlayerScreenModalHosts(
         cinemaDenseSurface = playerSettings.playerLayoutMode == PlayerLayoutMode.CINEMA,
     )
 }
-
-/** Marking the credits puts the film beside the panel. An intro or a recap is marked over the full film. */
-internal const val SubmitCreditsSegment = "outro"
 
 internal fun submitIntroImdbId(videoId: String?, parentMetaId: String, metaId: String?): String? =
     listOf(videoId?.substringBefore(':'), parentMetaId, metaId).firstOrNull { it?.startsWith("tt") == true }

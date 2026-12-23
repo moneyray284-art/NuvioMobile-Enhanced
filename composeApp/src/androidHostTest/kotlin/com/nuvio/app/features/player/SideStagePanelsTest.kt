@@ -261,7 +261,7 @@ internal fun testDiscTitles() = listOf(
 internal fun SubmitIntroOnStage(onStart: (String) -> Unit = {}, onDismiss: () -> Unit = {}) {
     SubmitIntroSidePanel(
         visible = true, imdbId = "tt1", season = 1, episode = 4, currentTimeSec = 125.0,
-        segmentType = SubmitCreditsSegment, onSegmentTypeChange = {},
+        segmentType = "intro", onSegmentTypeChange = {},
         startTimeStr = "00:00", onStartTimeChange = onStart, endTimeStr = "00:00", onEndTimeChange = {},
         onDismiss = onDismiss, onSuccess = {},
     )

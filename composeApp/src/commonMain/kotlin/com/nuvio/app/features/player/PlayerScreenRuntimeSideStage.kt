@@ -83,8 +83,9 @@ internal fun PlayerScreenRuntime.RenderSideStageInfo(
     feedback: GestureFeedbackState?,
     metrics: PlayerLayoutMetrics,
     screenHeight: Dp,
+    creditsShown: Boolean,
 ) {
-    BesideFilm(layout) { RenderAroundSmallFilm(it, isEpisode, feedback, metrics, screenHeight) }
+    BesideFilm(layout) { RenderAroundSmallFilm(it, isEpisode, feedback, metrics, screenHeight, creditsShown) }
 }
 
 @Composable
@@ -94,6 +95,7 @@ private fun PlayerScreenRuntime.RenderAroundSmallFilm(
     feedback: GestureFeedbackState?,
     metrics: PlayerLayoutMetrics,
     screenHeight: Dp,
+    creditsShown: Boolean,
 ) {
     val showsInfo = layout.aboveKeyboard(screenHeight).showsInfo
     val shownBadges = cinemaShownBadges
@@ -129,7 +131,8 @@ private fun PlayerScreenRuntime.RenderAroundSmallFilm(
         Box(Modifier.sideStageRect(layout.video).consumeWindowInsets(WindowInsets.safeContent)) {
             RenderSideStageSeekPicture()
             // A message such as the new speed takes its place for a moment.
-            val notice = sideStageNoticeContent().takeIf { feedback == null && !isScrubbingTimeline }
+            // The panel for the credits already offers what comes next.
+            val notice = sideStageNoticeContent().takeIf { feedback == null && !isScrubbingTimeline && !creditsShown }
             SideStageNoticePill(
                 content = notice,
                 modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
@@ -361,7 +364,7 @@ internal fun PlayerScreenRuntime.openSideStageButton(): PlayerToolbarButton? = w
     showStreamInfoModal -> PlayerToolbarButton.PLAYBACK_INFO
     showUserRatingSheet && !isLiveTvPlayback && currentTrackingMedia().toUserRatingTarget() != null ->
         PlayerToolbarButton.RATE
-    showSubmitIntroModal && submitIntroSegmentType == SubmitCreditsSegment && activeSeasonNumber != null && activeEpisodeNumber != null &&
+    showSubmitIntroModal && activeSeasonNumber != null && activeEpisodeNumber != null &&
         submitIntroImdbId(activeVideoId, parentMetaId, metaUiState.meta?.id) != null -> PlayerToolbarButton.SUBMIT_INTRO
     else -> null
 }
