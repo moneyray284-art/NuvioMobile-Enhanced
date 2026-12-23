@@ -73,6 +73,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.findRootCoordinates
@@ -573,12 +574,11 @@ internal fun CinemaPlayerControls(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CinemaEndTimePill(
+                    CinemaEndTime(
                         positionMs = displayedPositionMs,
                         durationMs = playbackSnapshot.durationMs,
                         playbackSpeed = playbackSnapshot.playbackSpeed,
                         enabled = settings.showEndTime,
-                        glassEnabled = glassEnabled,
                     )
                     PlayerHeaderIconButton(
                         icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
@@ -779,13 +779,13 @@ private fun CinemaTransportIconButton(
     }
 }
 
+/** Plain text: it can't be tapped, so it has no glass like the buttons next to it. */
 @Composable
-private fun CinemaEndTimePill(
+internal fun CinemaEndTime(
     positionMs: Long,
     durationMs: Long,
     playbackSpeed: Float,
     enabled: Boolean,
-    glassEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     if (!enabled || durationMs <= 0L) return
@@ -798,27 +798,22 @@ private fun CinemaEndTimePill(
     val speed = playbackSpeed.takeIf { it > 0f } ?: 1f
     val remainingMs = (durationMs - positionMs.coerceAtLeast(0L)).coerceAtLeast(0L)
     val endAt = formatLiveTvEpgTime(Clock.System.now().toEpochMilliseconds() + (remainingMs / speed).toLong())
+    val shadow = Shadow(Color.Black.copy(alpha = 0.7f), offset = Offset(0f, 1f), blurRadius = 8f)
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .then(
-                if (glassEnabled) Modifier.playerLiquidGlass(RoundedCornerShape(24.dp), refractionHeight = 6.dp, refractionAmount = 8.dp)
-                else Modifier
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier.padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = clockText,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, shadow = shadow),
             color = Color.White,
             maxLines = 1,
         )
-        Text(text = "|", color = Color.White.copy(alpha = 0.5f), style = MaterialTheme.typography.labelSmall)
+        Text(text = "|", color = Color.White.copy(alpha = 0.5f), style = MaterialTheme.typography.labelSmall.copy(shadow = shadow))
         Text(
             text = stringResource(Res.string.compose_player_ends_at, endAt),
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(shadow = shadow),
             color = Color.White.copy(alpha = 0.9f),
             maxLines = 1,
         )
