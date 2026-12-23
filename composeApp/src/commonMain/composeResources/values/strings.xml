@@ -3268,6 +3268,8 @@
     <string name="settings_playback_page_player">Player</string>
     <string name="settings_playback_show_title_logo">Show title logo</string>
     <string name="settings_playback_show_title_logo_description">Use title artwork in the player controls when available. The title text remains as a fallback.</string>
+    <string name="settings_playback_side_stage">Side Stage</string>
+    <string name="settings_playback_side_stage_description">When you open Sources or Episodes, the film moves aside and keeps playing next to the panel.</string>
     <string name="settings_playback_control_glass">Glass Backgrounds on Controls</string>
     <string name="settings_playback_control_glass_description">Show the translucent round and pill backgrounds behind player buttons, time pills and the bottom bar. Turn off for plain icons and text.</string>
     <string name="settings_playback_show_skip_buttons">Show Skip Buttons</string>

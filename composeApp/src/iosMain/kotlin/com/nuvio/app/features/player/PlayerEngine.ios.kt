@@ -137,6 +137,7 @@ actual fun PlatformPlayerSurface(
     trackResolvedDebridUsage: Boolean,
     controlsVisible: Boolean,
     surfaceCornerRadius: Dp,
+    subtitlesWhenInset: Boolean,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit,
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
@@ -861,7 +862,7 @@ actual fun PlatformPlayerSurface(
             },
             interactive = false,
         )
-        if (surfaceCornerRadius <= 0.dp) {
+        if (surfaceCornerRadius <= 0.dp || subtitlesWhenInset) {
             val subtitleCues = remember(subtitleText) { parseMpvSubtitleText(subtitleText) }
             StyledSubtitleOverlay(
                 subtitleCues,

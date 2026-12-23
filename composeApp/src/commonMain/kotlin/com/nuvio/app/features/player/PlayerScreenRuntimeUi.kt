@@ -284,13 +284,49 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
     }
     val creditsPipActive = seriesCreditsPipActive || movieCreditsPipActive
-    LaunchedEffect(playerController, creditsPipActive) {
-        if (videoZoom != 1f) {
-            playerController?.setVideoZoom(if (creditsPipActive) 1f else videoZoom)
+    val videoAspectRatio by remember(this) {
+        derivedStateOf {
+            val snapshot = playbackSnapshot
+            if (snapshot.videoWidth > 0 && snapshot.videoHeight > 0) {
+                snapshot.videoWidth / snapshot.videoHeight.toFloat()
+            } else {
+                0f
+            }
         }
     }
-    val surfaceResizeMode = if (partyPanelInset > 0.dp || creditsPipActive) PlayerResizeMode.Fit else resizeMode
-    val playerSurfaceModifier = if (creditsPipActive) {
+    val sideStageLayout = rememberSideStageLayout(
+        width = layoutWidthDp,
+        height = layoutHeightDp,
+        videoAspectRatio = videoAspectRatio,
+    )
+    // The film moves aside for these panels instead of lying behind them.
+    val sideStage = sideStageLayout.takeIf {
+        isIos &&
+            playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
+            playerSettingsUiState.cinemaSideStageEnabled &&
+            (showSourcesPanel || (showEpisodesPanel && isSeries)) &&
+            initialLoadCompleted &&
+            errorMessage == null &&
+            !creditsPipActive &&
+            !isInPip &&
+            fold == null &&
+            !isMiniPresentation &&
+            partyPanelInset <= 0.dp
+    }
+    val sideStageActive = sideStage != null
+    LaunchedEffect(playerController, creditsPipActive, sideStageActive) {
+        if (videoZoom != 1f) {
+            playerController?.setVideoZoom(if (creditsPipActive || sideStageActive) 1f else videoZoom)
+        }
+    }
+    val surfaceResizeMode = if (partyPanelInset > 0.dp || creditsPipActive || sideStageActive) {
+        PlayerResizeMode.Fit
+    } else {
+        resizeMode
+    }
+    val playerSurfaceModifier = if (sideStage != null) {
+        Modifier.sideStageRect(sideStage.video).clip(RoundedCornerShape(SideStageVideoCorner))
+    } else if (creditsPipActive) {
         Modifier
             .offset(x = creditsPipBounds.x, y = creditsPipBounds.y)
             .size(width = creditsPipBounds.width, height = creditsPipBounds.height)
@@ -298,7 +334,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     } else {
         videoModifier
     }
-    val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null && !creditsPipActive
+    val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null && !creditsPipActive && !sideStageActive
 
     LaunchedEffect(activeSourceUrl, activeSourceAudioUrl, activeSourceHeaders, activeTorrentInfoHash) {
         val resolvingSourceUrl = activeSourceUrl
@@ -577,6 +613,11 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             },
             modifier = Modifier.fillMaxSize(),
         )
+        SideStageBackdrop(
+            visible = sideStageActive,
+            artwork = LocalPlayerPanelArtwork.current,
+            modifier = Modifier.fillMaxSize(),
+        )
 
         if (playerSurfaceSourceUrl != null && trackersPrepared) {
             key(playbackKey) {
@@ -619,8 +660,13 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     trackPremiumizeUsage = trackPremiumizePlaybackBytes,
                     trackResolvedDebridUsage = trackResolvedDebridPlaybackBytes,
                     controlsVisible = playerSettingsUiState.liftSubtitlesWithControls &&
-                        controlsVisible && !playerControlsLocked && !isInPip && fold == null && !creditsPipActive,
-                    surfaceCornerRadius = if (creditsPipActive) 12.dp else 0.dp,
+                        controlsVisible && !playerControlsLocked && !isInPip && fold == null && !creditsPipActive && !sideStageActive,
+                    surfaceCornerRadius = when {
+                        sideStageActive -> SideStageVideoCorner
+                        creditsPipActive -> 12.dp
+                        else -> 0.dp
+                    },
+                    subtitlesWhenInset = sideStageActive,
                     onInitialPositionHandled = { key, handled ->
                         if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {
                             initialSeekApplied = handled
@@ -702,6 +748,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             isEpisode = isEpisode,
             folded = fold != null,
             creditsPipActive = creditsPipActive,
+            sideStageActive = sideStageActive,
             surfaceResizeMode = surfaceResizeMode,
             modifier = panelModifier,
         )
@@ -812,9 +859,39 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 modal = !dockPartyPanel,
                 panelVisible = showPartyPanel && !isInPip,
             )
-            RenderPlayerModals()
+            CompositionLocalProvider(LocalPlayerSideStage provides sideStage) {
+                RenderPlayerModals()
+            }
+            RenderSideStageInfo(layout = sideStage, isEpisode = isEpisode)
         }
     }
+}
+
+/** Apart from the rest, so that only this follows the position while the film plays. */
+@Composable
+private fun PlayerScreenRuntime.RenderSideStageInfo(layout: SideStageLayout?, isEpisode: Boolean) {
+    if (layout == null) return
+    SideStageInfo(
+        layout = layout,
+        title = title,
+        subtitle = if (isEpisode) {
+            listOfNotNull(
+                stringResource(
+                    Res.string.compose_player_episode_code_full,
+                    activeSeasonNumber ?: 0,
+                    activeEpisodeNumber ?: 0,
+                ),
+                activeEpisodeTitle?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+        } else {
+            null
+        },
+        isPlaying = playbackSnapshot.isPlaying,
+        isLoading = playbackSnapshot.isLoading,
+        positionMs = { playbackSnapshot.positionMs },
+        durationMs = { playbackSnapshot.durationMs },
+        onTogglePlayback = { togglePlayback() },
+    )
 }
 
 @Composable
@@ -863,6 +940,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     isEpisode: Boolean,
     folded: Boolean,
     creditsPipActive: Boolean,
+    sideStageActive: Boolean,
     surfaceResizeMode: PlayerResizeMode,
     modifier: Modifier,
 ) {
@@ -1069,7 +1147,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         if (seekLanding === landing) seekLanding = null
     }
     com.nuvio.app.features.player.seekpreview.SeekPreviewLandingCover(
-        landing = seekLanding,
+        landing = seekLanding.takeIf { !sideStageActive },
         resizeMode = surfaceResizeMode,
         zoom = if (creditsPipActive) 1f else videoZoom,
         modifier = Modifier.fillMaxSize(),
@@ -1445,6 +1523,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val openingOverlayVisible = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null
     if (
         !creditsPipActive &&
+        !sideStageActive &&
         playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
         playbackSnapshot.isLoading &&
         !isInPip &&

@@ -1,0 +1,279 @@
+package com.nuvio.app.features.player
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.coerceAtMost
+import androidx.compose.ui.unit.coerceIn
+import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.NuvioLoadingIndicator
+import com.nuvio.app.core.ui.glass.PanelArtwork
+import com.nuvio.app.core.ui.glass.panelArtwork
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.action_play
+import nuvio.composeapp.generated.resources.compose_action_pause
+import org.jetbrains.compose.resources.stringResource
+
+internal val SideStageVideoCorner = 14.dp
+internal val SideStagePanelCorner = 24.dp
+
+private val StageMargin = 12.dp
+private val StageGap = 16.dp
+private val StageInfoGap = 10.dp
+private val StageInfoHeight = 96.dp
+private val StageMinVideoWidth = 180.dp
+private val StageMinPanelWidth = 300.dp
+private val StageMaxPanelWidth = 520.dp
+private val StageMinPanelHeight = 240.dp
+
+@Immutable
+internal data class SideStageRect(val x: Dp, val y: Dp, val width: Dp, val height: Dp)
+
+/** Where the film, the title below it and the panel go while a panel is open beside the film. */
+@Immutable
+internal data class SideStageLayout(
+    val video: SideStageRect,
+    val info: SideStageRect,
+    val panel: SideStageRect,
+)
+
+/** The stage the open panel belongs to, or null when the panel lies over the film. */
+internal val LocalPlayerSideStage = compositionLocalOf<SideStageLayout?> { null }
+
+/**
+ * Sideways the panel takes the end of the screen and the film the rest; upright the film is on top and
+ * the panel below it. Null when the screen is too small for both, so the panel lies over the film.
+ */
+internal fun sideStageLayout(
+    width: Dp,
+    height: Dp,
+    safeStart: Dp,
+    safeEnd: Dp,
+    safeTop: Dp,
+    safeBottom: Dp,
+    videoAspectRatio: Float,
+): SideStageLayout? {
+    val aspect = if (videoAspectRatio > 0f) videoAspectRatio.coerceIn(1.2f, 2.6f) else 16f / 9f
+    val start = safeStart.coerceAtLeast(StageMargin)
+    val end = safeEnd.coerceAtLeast(StageMargin)
+    val top = safeTop.coerceAtLeast(StageMargin)
+    val bottom = safeBottom.coerceAtLeast(StageMargin)
+    val usableWidth = width - start - end
+    val usableHeight = height - top - bottom
+    val infoTotal = StageInfoGap + StageInfoHeight
+
+    if (width > height) {
+        val panelWidth = ((usableWidth - StageGap) * 0.56f).coerceIn(StageMinPanelWidth, StageMaxPanelWidth)
+        val columnWidth = usableWidth - StageGap - panelWidth
+        val maxVideoHeight = usableHeight - infoTotal
+        if (columnWidth < StageMinVideoWidth || maxVideoHeight < StageMinVideoWidth / aspect ||
+            usableHeight < StageMinPanelHeight
+        ) {
+            return null
+        }
+        val videoHeight = (columnWidth / aspect).coerceAtMost(maxVideoHeight)
+        val videoWidth = videoHeight * aspect
+        val x = start + (columnWidth - videoWidth) / 2f
+        val y = top + (usableHeight - videoHeight - infoTotal) / 2f
+        return SideStageLayout(
+            video = SideStageRect(x, y, videoWidth, videoHeight),
+            info = SideStageRect(x, y + videoHeight + StageInfoGap, videoWidth, StageInfoHeight),
+            panel = SideStageRect(start + columnWidth + StageGap, top, panelWidth, usableHeight),
+        )
+    }
+
+    val videoHeight = (usableWidth / aspect).coerceAtMost(usableHeight * 0.4f)
+    val videoWidth = videoHeight * aspect
+    val panelY = top + videoHeight + infoTotal + StageGap
+    val panelHeight = height - bottom - panelY
+    if (videoWidth < StageMinVideoWidth || panelHeight < StageMinPanelHeight) return null
+    return SideStageLayout(
+        video = SideStageRect(start + (usableWidth - videoWidth) / 2f, top, videoWidth, videoHeight),
+        info = SideStageRect(start, top + videoHeight + StageInfoGap, usableWidth, StageInfoHeight),
+        panel = SideStageRect(start, panelY, usableWidth, panelHeight),
+    )
+}
+
+@Composable
+internal fun rememberSideStageLayout(width: Dp, height: Dp, videoAspectRatio: Float): SideStageLayout? {
+    val safe = WindowInsets.safeDrawing.asPaddingValues()
+    val direction = LocalLayoutDirection.current
+    val start = safe.calculateStartPadding(direction)
+    val end = safe.calculateEndPadding(direction)
+    val top = safe.calculateTopPadding()
+    val bottom = safe.calculateBottomPadding()
+    return remember(width, height, start, end, top, bottom, videoAspectRatio) {
+        sideStageLayout(width, height, start, end, top, bottom, videoAspectRatio)
+    }
+}
+
+private val StageBackground = Color(0xFF090B10)
+
+/** Fills the space around the film with the title's colors. The picture is already blurred, so this only draws it. */
+@Composable
+internal fun SideStageBackdrop(visible: Boolean, artwork: PanelArtwork?, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(PlayerPanelEnterDurationMillis)),
+        exit = fadeOut(tween(PlayerPanelExitDurationMillis)),
+        modifier = modifier,
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(StageBackground)
+                .then(if (artwork != null) Modifier.panelArtwork(artwork) else Modifier),
+        )
+    }
+}
+
+private val StagePanelTint = Brush.verticalGradient(
+    0f to Color(0xFF222531).copy(alpha = 0.42f),
+    1f to Color(0xFF0E0F13).copy(alpha = 0.56f),
+)
+
+private val StagePanelRim = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.26f),
+    0.4f to Color.White.copy(alpha = 0.14f),
+    1f to Color.White.copy(alpha = 0.08f),
+)
+
+/** A see-through panel: what lies behind it is already blurred, so a light tint is enough. */
+internal fun Modifier.sideStagePanelSurface(shape: Shape): Modifier =
+    clip(shape).background(StagePanelTint).border(0.85.dp, StagePanelRim, shape)
+
+internal fun Modifier.sideStageRect(rect: SideStageRect): Modifier =
+    offset(x = rect.x, y = rect.y).size(width = rect.width, height = rect.height)
+
+/** The title, play/pause and the time below the small film. */
+@Composable
+internal fun SideStageInfo(
+    layout: SideStageLayout,
+    title: String,
+    subtitle: String?,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    positionMs: () -> Long,
+    durationMs: () -> Long,
+    onTogglePlayback: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.sideStageRect(layout.info),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = title,
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                color = Color.White.copy(alpha = 0.76f),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    // Lines the icon up with the title; the touch area reaches past it.
+                    .offset(x = (-12).dp)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onTogglePlayback),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isLoading) {
+                    NuvioLoadingIndicator(modifier = Modifier.size(22.dp))
+                } else {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(
+                            if (isPlaying) Res.string.compose_action_pause else Res.string.action_play,
+                        ),
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+            SideStageProgress(positionMs = positionMs, durationMs = durationMs, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** Reads the position itself, so that only this row is drawn again while the film plays. */
+@Composable
+private fun SideStageProgress(positionMs: () -> Long, durationMs: () -> Long, modifier: Modifier = Modifier) {
+    val duration = durationMs()
+    if (duration <= 0L) return
+    val position = positionMs().coerceIn(0L, duration)
+    val shape = RoundedCornerShape(2.dp)
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SideStageTime(formatPlaybackTime(position))
+        Box(Modifier.weight(1f).height(4.dp).clip(shape).background(Color.White.copy(alpha = 0.28f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(position / duration.toFloat()).background(Color.White))
+        }
+        SideStageTime("-" + formatPlaybackTime(duration - position))
+    }
+}
+
+@Composable
+private fun SideStageTime(text: String) {
+    Text(text = text, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+}

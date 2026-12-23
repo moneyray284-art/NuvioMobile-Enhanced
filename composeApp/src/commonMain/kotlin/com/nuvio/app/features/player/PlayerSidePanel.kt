@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -32,8 +33,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -86,6 +91,12 @@ internal fun PlayerSidePanel(
     val density = LocalDensity.current
     val slideDirection = if (layoutDirection == LayoutDirection.Ltr) 1 else -1
 
+    // Kept while the panel fades out, so that it does not jump to its other place on the way.
+    val currentStage = LocalPlayerSideStage.current
+    var shownStage by remember { mutableStateOf(currentStage) }
+    val stage = if (visible) currentStage else shownStage
+    SideEffect { if (visible) shownStage = currentStage }
+
     PlatformBackHandler(enabled = visible, onBack = onDismiss)
 
     AnimatedVisibility(
@@ -94,7 +105,11 @@ internal fun PlayerSidePanel(
         exit = playerPanelScrimExit(),
         modifier = modifier,
     ) {
-        val shape = if (floating) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
+        val shape = when {
+            stage != null -> RoundedCornerShape(SideStagePanelCorner)
+            floating -> RoundedCornerShape(20.dp)
+            else -> RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
+        }
         val safePadding = WindowInsets.safeContent.asPaddingValues()
         val safeTop = safePadding.calculateTopPadding()
         val safeBottom = safePadding.calculateBottomPadding()
@@ -105,7 +120,7 @@ internal fun PlayerSidePanel(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (modal && !floating) {
+                    if (modal && !floating && stage == null) {
                         Modifier
                             .background(Color.Black.copy(alpha = 0.34f))
                             .clickable(
@@ -113,7 +128,7 @@ internal fun PlayerSidePanel(
                                 indication = null,
                                 onClick = onDismiss,
                             )
-                    } else if (floating) {
+                    } else if (floating || stage != null) {
                         Modifier.clickable(
                             interactionSource = backgroundInteraction,
                             indication = null,
@@ -126,9 +141,17 @@ internal fun PlayerSidePanel(
         ) {
             Column(
                 modifier = Modifier
-                    .align(if (floating) Alignment.BottomEnd else Alignment.CenterEnd)
+                    .align(
+                        when {
+                            stage != null -> Alignment.TopStart
+                            floating -> Alignment.BottomEnd
+                            else -> Alignment.CenterEnd
+                        },
+                    )
                     .then(
-                        if (floating) {
+                        if (stage != null) {
+                            Modifier.offset(x = stage.panel.x, y = stage.panel.y)
+                        } else if (floating) {
                             Modifier.padding(
                                 start = safeLeft + 16.dp,
                                 end = safeRight + 16.dp,
@@ -149,21 +172,30 @@ internal fun PlayerSidePanel(
                             playerSidePanelExit(slideDirection, density)
                         },
                     )
-                    .widthIn(max = if (floating) 380.dp else width)
-                    .fillMaxWidth()
-                    .fillMaxHeight()
-                    .playerFrostedPanelSurface(
-                        shape = shape,
-                        blurRadius = if (floating) 20.dp else 28.dp,
-                        rim = true,
-                        artwork = LocalPlayerPanelArtwork.current.takeIf { titleArtwork },
+                    .then(
+                        if (stage != null) {
+                            Modifier
+                                .size(width = stage.panel.width, height = stage.panel.height)
+                                .sideStagePanelSurface(shape)
+                        } else {
+                            Modifier
+                                .widthIn(max = if (floating) 380.dp else width)
+                                .fillMaxWidth()
+                                .fillMaxHeight()
+                                .playerFrostedPanelSurface(
+                                    shape = shape,
+                                    blurRadius = if (floating) 20.dp else 28.dp,
+                                    rim = true,
+                                    artwork = LocalPlayerPanelArtwork.current.takeIf { titleArtwork },
+                                )
+                        },
                     )
                     .clickable(
                         interactionSource = panelInteraction,
                         indication = null,
                         onClick = {},
                     )
-                    .then(if (floating) Modifier else Modifier.windowInsetsPadding(playerSidePanelEndInsets())),
+                    .then(if (floating || stage != null) Modifier else Modifier.windowInsetsPadding(playerSidePanelEndInsets())),
             ) {
                 // Prevent scrollable/nested children (e.g. StreamCard) from registering stacked
                 // native UIGlassEffect regions inside this frosted panel.

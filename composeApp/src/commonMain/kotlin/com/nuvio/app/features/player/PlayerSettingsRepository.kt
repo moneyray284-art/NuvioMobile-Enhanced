@@ -57,6 +57,8 @@ data class PlayerSettingsUiState(
     val swipeToSeekEnabled: Boolean = true,
     /** Round/pill glass backings behind player buttons, time pills and the legacy bottom bar. */
     val playerControlGlassEnabled: Boolean = true,
+    /** Cinema on iOS: the film moves aside for a panel instead of lying behind it. */
+    val cinemaSideStageEnabled: Boolean = false,
     val avoidDisplayCutout: Boolean = false,
     val liftSubtitlesWithControls: Boolean = false,
     val showSkipButtons: Boolean = true,
@@ -211,6 +213,7 @@ object PlayerSettingsRepository {
     private var touchGesturesEnabled = true
     private var swipeToSeekEnabled = true
     private var playerControlGlassEnabled = true
+    private var cinemaSideStageEnabled = false
     private var avoidDisplayCutout = false
     private var liftSubtitlesWithControls = false
     private var showSkipButtons = true
@@ -353,6 +356,7 @@ object PlayerSettingsRepository {
         touchGesturesEnabled = true
         swipeToSeekEnabled = true
         playerControlGlassEnabled = true
+        cinemaSideStageEnabled = false
         avoidDisplayCutout = false
         liftSubtitlesWithControls = false
         showSkipButtons = true
@@ -498,6 +502,7 @@ object PlayerSettingsRepository {
         touchGesturesEnabled = PlayerSettingsStorage.loadTouchGesturesEnabled() ?: true
         swipeToSeekEnabled = PlayerSettingsStorage.loadSwipeToSeekEnabled() ?: true
         playerControlGlassEnabled = PlayerSettingsStorage.loadPlayerControlGlassEnabled() ?: true
+        cinemaSideStageEnabled = PlayerSettingsStorage.loadCinemaSideStageEnabled() ?: false
         avoidDisplayCutout = PlayerSettingsStorage.loadAvoidDisplayCutout() ?: false
         liftSubtitlesWithControls = PlayerSettingsStorage.loadLiftSubtitlesWithControls() ?: false
         showSkipButtons = PlayerSettingsStorage.loadShowSkipButtons() ?: true
@@ -872,6 +877,14 @@ object PlayerSettingsRepository {
         playerControlGlassEnabled = enabled
         publish()
         PlayerSettingsStorage.savePlayerControlGlassEnabled(enabled)
+    }
+
+    fun setCinemaSideStageEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (cinemaSideStageEnabled == enabled) return
+        cinemaSideStageEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveCinemaSideStageEnabled(enabled)
     }
 
     fun setAvoidDisplayCutout(enabled: Boolean) {
@@ -1882,6 +1895,7 @@ object PlayerSettingsRepository {
             touchGesturesEnabled = touchGesturesEnabled,
             swipeToSeekEnabled = swipeToSeekEnabled,
             playerControlGlassEnabled = playerControlGlassEnabled,
+            cinemaSideStageEnabled = cinemaSideStageEnabled,
             avoidDisplayCutout = avoidDisplayCutout,
             liftSubtitlesWithControls = liftSubtitlesWithControls,
             showSkipButtons = showSkipButtons,

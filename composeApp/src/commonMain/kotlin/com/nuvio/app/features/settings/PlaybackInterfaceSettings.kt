@@ -37,6 +37,7 @@ import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.formatPlaybackSpeedLabel
 import com.nuvio.app.features.player.seekpreview.SeekPreviewDisk
 import com.nuvio.app.features.player.seekpreview.SeekPreviewFullSet
+import com.nuvio.app.isIos
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.features.player.PlayerSettingsUiState
@@ -105,6 +106,16 @@ internal fun PlaybackInterfaceSettings(
                     }
                 }
                 if (settings.playerLayoutMode == PlayerLayoutMode.CINEMA) {
+                    if (isIos) {
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsSwitchRow(
+                            title = stringResource(Res.string.settings_playback_side_stage),
+                            description = stringResource(Res.string.settings_playback_side_stage_description),
+                            checked = settings.cinemaSideStageEnabled,
+                            isTablet = isTablet,
+                            onCheckedChange = PlayerSettingsRepository::setCinemaSideStageEnabled,
+                        )
+                    }
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsChipRow(
                         title = stringResource(Res.string.settings_playback_cinema_badges),

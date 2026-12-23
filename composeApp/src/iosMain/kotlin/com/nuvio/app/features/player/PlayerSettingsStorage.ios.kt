@@ -41,6 +41,7 @@ actual object PlayerSettingsStorage {
     private const val touchGesturesEnabledKey = "touch_gestures_enabled"
     private const val swipeToSeekEnabledKey = "swipe_to_seek_enabled"
     private const val playerControlGlassEnabledKey = "player_glass_effect_enabled"
+    private const val cinemaSideStageEnabledKey = "player_cinema_side_stage_enabled"
     private const val avoidDisplayCutoutKey = "player_avoid_display_cutout"
     private const val liftSubtitlesWithControlsKey = "player_lift_subtitles_with_controls"
     private const val showSkipButtonsKey = "player_show_skip_buttons"
@@ -466,6 +467,12 @@ actual object PlayerSettingsStorage {
 
     actual fun savePlayerControlGlassEnabled(enabled: Boolean) {
         saveBoolean(playerControlGlassEnabledKey, enabled)
+    }
+
+    actual fun loadCinemaSideStageEnabled(): Boolean? = loadBoolean(cinemaSideStageEnabledKey)
+
+    actual fun saveCinemaSideStageEnabled(enabled: Boolean) {
+        saveBoolean(cinemaSideStageEnabledKey, enabled)
     }
 
     actual fun loadAvoidDisplayCutout(): Boolean? = loadBoolean(avoidDisplayCutoutKey)

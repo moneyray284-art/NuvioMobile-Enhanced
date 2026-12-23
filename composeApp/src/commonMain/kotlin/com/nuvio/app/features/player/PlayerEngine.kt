@@ -146,6 +146,8 @@ expect fun PlatformPlayerSurface(
     trackResolvedDebridUsage: Boolean = false,
     controlsVisible: Boolean = false,
     surfaceCornerRadius: Dp = 0.dp,
+    /** Shows the subtitles over the film also while it is a small rounded window. */
+    subtitlesWhenInset: Boolean = false,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit = { _, _ -> },
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
