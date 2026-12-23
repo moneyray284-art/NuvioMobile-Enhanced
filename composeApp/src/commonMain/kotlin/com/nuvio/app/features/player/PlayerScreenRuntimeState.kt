@@ -355,6 +355,8 @@ internal class PlayerScreenRuntime(
     var showStreamInfo by mutableStateOf(false)
     var cinemaPauseIdleVisible by mutableStateOf(false)
     var cinemaMoreMenuOpen by mutableStateOf(false)
+    /** The three dots of the strip below the small film opened their menu, which took the place of the panel. */
+    var isMoreMenuBesideFilm by mutableStateOf(false)
     var cinemaPopoverDismissTick by mutableIntStateOf(0)
     /** What the Cinema controls show, for the line below the small film. */
     var cinemaShownBadges by mutableStateOf(CinemaResolvedBadges(emptyList(), emptyList()))

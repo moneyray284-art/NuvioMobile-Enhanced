@@ -3,8 +3,8 @@ package com.nuvio.app.features.player
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,10 +17,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -32,11 +34,12 @@ import kotlinx.coroutines.delay
 
 private const val GlideAsideMillis = 340
 private const val GlideBackMillis = 290
+private const val GlideLongestStepMillis = 20f
 private const val StageEnterDelayMillis = 70
 private const val StageEnterMillis = 220
 private const val StageExitMillis = 110
 /** The player's own buttons leave quickly, so that the title never shows twice. */
-internal const val ControlsLeaveForStageMillis = 80
+private const val ControlsLeaveForStageMillis = 80f
 /** Time for the first picture at the new size, before the way the film fits its space may change. */
 private const val FitAfterGlideMillis = 150L
 
@@ -62,13 +65,15 @@ internal class FilmGlide(
     val full: SideStageRect,
     /** The size the picture was drawn for. It is kept until the film has arrived. */
     val drawnFor: SideStageRect,
-    moves: Boolean,
+    private val moves: Boolean,
 ) {
-    val fraction = Animatable(if (moves) 0f else 1f)
+    private var fraction by mutableFloatStateOf(if (moves) 0f else 1f)
+    private var playedMillis = 0f
     var isMoving by mutableStateOf(moves)
+        private set
 
     val rect: SideStageRect
-        get() = fraction.value.let { at ->
+        get() = fraction.let { at ->
             SideStageRect(
                 x = lerp(from.x, to.x, at),
                 y = lerp(from.y, to.y, at),
@@ -82,11 +87,39 @@ internal class FilmGlide(
     /** The film has the whole screen and stands still. */
     val isFull: Boolean get() = goesBack && !isMoving
 
-    /** The picture keeps its shape on the way and ends exactly as it is drawn there. */
+    /**
+     * The picture keeps its shape on the way. It always covers the small film: what a zoomed picture lacks above
+     * and below would be black until the first picture of the new size.
+     */
     fun surfaceGlide(resizeMode: PlayerResizeMode): PlayerSurfaceGlide? = when {
         !isMoving -> null
-        (drawnFor == full) == (resizeMode == PlayerResizeMode.Fit) -> PlayerSurfaceGlide.FillWithPicture
+        drawnFor == full || resizeMode != PlayerResizeMode.Fit -> PlayerSurfaceGlide.FillWithPicture
         else -> PlayerSurfaceGlide.FitPicture
+    }
+
+    /**
+     * The player's own buttons and the shade below them go with the film's clock. Otherwise a held up frame takes
+     * the shade away at once, and the whole picture flashes.
+     */
+    val controlsLeave: FiniteAnimationSpec<Float> = tween(GlideAsideMillis) { at ->
+        if (at >= 1f || !moves) 1f else (playedMillis / ControlsLeaveForStageMillis).coerceAtMost(1f)
+    }
+
+    /**
+     * Building the panel can hold up the first frames. The film then waits instead of jumping to where it
+     * would have been by now.
+     */
+    suspend fun move(durationMillis: Int) {
+        var last = withFrameNanos { it }
+        while (playedMillis < durationMillis) {
+            val now = withFrameNanos { it }
+            playedMillis += ((now - last) / 1_000_000f).coerceIn(0f, GlideLongestStepMillis)
+            last = now
+            fraction = GlideEasing.transform((playedMillis / durationMillis).coerceAtMost(1f))
+        }
+        // The last step is on screen first, so that the player gets the final size and no other.
+        withFrameNanos { }
+        isMoving = false
     }
 }
 
@@ -119,11 +152,7 @@ internal fun rememberFilmGlide(stage: SideStageLayout?, width: Dp, height: Dp, c
     SideEffect { last.glide = glide }
     LaunchedEffect(glide) {
         if (!glide.isMoving) return@LaunchedEffect
-        glide.fraction.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(if (glide.goesBack) GlideBackMillis else GlideAsideMillis, easing = GlideEasing),
-        )
-        glide.isMoving = false
+        glide.move(if (glide.goesBack) GlideBackMillis else GlideAsideMillis)
     }
     return glide
 }

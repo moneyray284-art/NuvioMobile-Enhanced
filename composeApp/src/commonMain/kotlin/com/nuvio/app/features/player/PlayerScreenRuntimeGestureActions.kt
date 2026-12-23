@@ -80,6 +80,7 @@ internal fun PlayerScreenRuntime.lockPlayerControls() {
     pausedOverlayVisible = false
     cinemaPauseIdleVisible = false
     cinemaMoreMenuOpen = false
+    isMoreMenuBesideFilm = false
     isScrubbingTimeline = false
     isTouchingTimeline = false
     scrubbingPositionMs = null

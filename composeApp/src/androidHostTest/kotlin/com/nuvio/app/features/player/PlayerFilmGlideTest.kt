@@ -1,9 +1,12 @@
 package com.nuvio.app.features.player
 
 import android.app.Application
+import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +16,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -101,6 +107,33 @@ class PlayerFilmGlideTest {
         assertTrue(glide.isFull)
     }
 
+    /** On the phone, building the panel holds up the first frame for 84 ms. */
+    @Test
+    fun aHeldUpFrameDoesNotMakeTheFilmJump() = runBlocking {
+        val full = SideStageRect(0.dp, 0.dp, 844.dp, 390.dp)
+        val aside = nextFilmGlide(nextFilmGlide(null, full, full, true), stage.video, full, true)
+        val controls = TargetBasedAnimation(aside.controlsLeave, Float.VectorConverter, 1f, 0f)
+        val frames = BroadcastFrameClock()
+        var now = 0L
+        fun frame(millis: Long) {
+            now += millis * 1_000_000L
+            frames.sendFrame(now)
+        }
+        val move = launch(Dispatchers.Unconfined + frames) { aside.move(340) }
+        frame(0)
+        frame(84)
+        val way = full.width - stage.video.width
+        assertTrue(full.width - aside.rect.width < way * 0.25f, "The film jumps to ${aside.rect.width}")
+        assertTrue(controls.getValueFromNanos(now) > 0.7f, "The shade goes at once and the picture flashes")
+        repeat(5) { frame(16) }
+        assertEquals(0f, controls.getValueFromNanos(now))
+        assertTrue(aside.isMoving)
+        repeat(20) { frame(16) }
+        assertEquals(stage.video, aside.rect)
+        assertFalse(aside.isMoving)
+        move.join()
+    }
+
     @Test
     fun pictureInPictureDoesNotWaitForTheGlide() {
         start()
@@ -128,12 +161,12 @@ class PlayerFilmGlideTest {
         val there = nextFilmGlide(nextFilmGlide(null, full, full, true), stage.video, full, true)
         // Drawn with bars left and right: the picture has the full height, so it has to cover the small film.
         assertEquals(PlayerSurfaceGlide.FillWithPicture, there.surfaceGlide(PlayerResizeMode.Fit))
-        // Drawn across the full width: the rest above and below was cut off.
-        assertEquals(PlayerSurfaceGlide.FitPicture, there.surfaceGlide(PlayerResizeMode.Zoom))
-        there.isMoving = false
-        assertNull(there.surfaceGlide(PlayerResizeMode.Fit))
+        // Zoomed in, there is nothing above and below to show, so that would be black.
+        assertEquals(PlayerSurfaceGlide.FillWithPicture, there.surfaceGlide(PlayerResizeMode.Zoom))
 
-        val back = nextFilmGlide(there, full, full, true)
+        val arrived = nextFilmGlide(null, stage.video, full, true)
+        assertNull(arrived.surfaceGlide(PlayerResizeMode.Fit))
+        val back = nextFilmGlide(arrived, full, full, true)
         assertEquals(PlayerSurfaceGlide.FitPicture, back.surfaceGlide(PlayerResizeMode.Fit))
         assertEquals(PlayerSurfaceGlide.FillWithPicture, back.surfaceGlide(PlayerResizeMode.Fill))
     }

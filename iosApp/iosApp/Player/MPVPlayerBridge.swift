@@ -906,6 +906,9 @@ final class MPVPlayerViewController: UIViewController {
         guard isViewLoaded else { return }
         if let size, size.width > 1, size.height > 1 {
             externallyManagedViewSize = size
+            // On the way Compose moves the view together with the frame it draws. The size comes in before
+            // that frame, so using it here would put the picture ahead of its space, with black next to it.
+            if glideFillsSurface != nil { return }
             applyExternallyManagedViewSize(size)
         }
         view.setNeedsLayout()
@@ -970,7 +973,7 @@ final class MPVPlayerViewController: UIViewController {
     /// Scales the picture mpv has already drawn, in the middle of the space it has now.
     private func layoutGlidingSurface(in bounds: CGRect, fillsSurface: Bool) {
         let drawn = metalLayer.bounds.size
-        guard drawn.width > 1, drawn.height > 1 else { return }
+        guard drawn.width > 1, drawn.height > 1, bounds.width > 1, bounds.height > 1 else { return }
         let horizontal = bounds.width / drawn.width
         let vertical = bounds.height / drawn.height
         let scale = fillsSurface ? max(horizontal, vertical) : min(horizontal, vertical)
@@ -1046,12 +1049,12 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     private func layoutPlayerSurfaces() {
-        let bounds = CGRect(origin: .zero, size: externallyManagedViewSize ?? view.bounds.size)
-        guard bounds.width > 1, bounds.height > 1 else { return }
         if let glideFillsSurface {
-            layoutGlidingSurface(in: bounds, fillsSurface: glideFillsSurface)
+            layoutGlidingSurface(in: view.bounds, fillsSurface: glideFillsSurface)
             return
         }
+        let bounds = CGRect(origin: .zero, size: externallyManagedViewSize ?? view.bounds.size)
+        guard bounds.width > 1, bounds.height > 1 else { return }
 
         let scale = renderScale()
         let drawableSize = CGSize(

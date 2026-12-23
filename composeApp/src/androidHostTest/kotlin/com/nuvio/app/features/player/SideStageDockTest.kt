@@ -198,6 +198,18 @@ class SideStageDockTest {
     }
 
     @Test
+    fun theTimeLineStandsStillWhileTheSecondsPass() {
+        save(bar = listOf(PlayerToolbarButton.SOURCES))
+        show(sideways)
+        val places = listOf(71_000L, 100_000L, 111_000L, 548_000L).map {
+            scrubbed = it
+            compose.waitForIdle()
+            button("Playback position").getUnclippedBoundsInRoot()
+        }
+        assertEquals(1, places.toSet().size, "$places")
+    }
+
+    @Test
     fun everythingFitsBelowTheFilmWithoutTouching() {
         save(bar = PlayerToolbarButton.entries.toList())
         show(sideways, title = "A Rather Long Title That Goes On And On")

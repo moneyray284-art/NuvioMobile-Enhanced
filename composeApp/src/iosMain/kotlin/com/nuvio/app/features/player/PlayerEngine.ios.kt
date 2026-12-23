@@ -42,7 +42,6 @@ import com.nuvio.app.features.autosync.IosAutoSyncMpvPlatform
 import com.nuvio.app.features.debrid.TorboxUsageRepository
 import com.nuvio.app.features.debrid.PremiumizeUsageRepository
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.useContents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -818,7 +817,8 @@ actual fun PlatformPlayerSurface(
 
     val nativeGlassHost = LocalNativeGlassSurfaceHost.current as? IosNativePlayerGlassHost
     SideEffect {
-        nativeGlassHost?.setFullSurface(surfaceCornerRadius <= 0.dp)
+        // While the surface moves, the glass and the shade fade out with the controls that own them.
+        nativeGlassHost?.setFullSurface(surfaceCornerRadius <= 0.dp || surfaceGlide != null)
     }
     DisposableEffect(nativeGlassHost, bridge) {
         nativeGlassHost?.attachBridge(bridge)
@@ -860,15 +860,6 @@ actual fun PlatformPlayerSurface(
                         )
                     }
                 },
-            onResize = { viewController, rect ->
-                viewController.view.setFrame(rect)
-                rect.useContents {
-                    bridge.syncVideoSurfaceLayout(
-                        width = size.width,
-                        height = size.height,
-                    )
-                }
-            },
             interactive = false,
         )
         if (surfaceCornerRadius <= 0.dp || subtitlesWhenInset) {

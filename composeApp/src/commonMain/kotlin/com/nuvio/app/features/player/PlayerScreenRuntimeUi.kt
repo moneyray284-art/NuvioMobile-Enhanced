@@ -750,7 +750,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             isEpisode = isEpisode,
             folded = fold != null,
             creditsPipActive = creditsInCorner,
-            sideStageActive = filmBeside,
+            filmGlide = filmGlide,
             surfaceResizeMode = surfaceResizeMode,
             modifier = panelModifier,
         )
@@ -836,7 +836,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 }
             }
             CompositionLocalProvider(LocalPlayerSideStage provides sideStage, LocalStageMenuSlot provides stageMenus) {
-                if (sideStage != null) StageMenuPanel(stageMenus)
+                StageMenuPanel(stageMenus)
                 RenderSideStageInfo(
                     layout = sideStage,
                     isEpisode = isEpisode,
@@ -896,10 +896,11 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     isEpisode: Boolean,
     folded: Boolean,
     creditsPipActive: Boolean,
-    sideStageActive: Boolean,
+    filmGlide: FilmGlide,
     surfaceResizeMode: PlayerResizeMode,
     modifier: Modifier,
 ) {
+    val sideStageActive = !filmGlide.isFull
     val isInPip = rememberIsInPictureInPicture()
     val seekPreview = rememberSeekPreviewController(
         url = activePlaybackSourceUrl?.takeIf {
@@ -1106,18 +1107,19 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         zoom = if (creditsPipActive) 1f else videoZoom,
         modifier = Modifier.fillMaxSize(),
     )
+    val controlsExit = if (sideStageActive) filmGlide.controlsLeave else tween(durationMillis = 220)
     AnimatedVisibility(
         visible = !creditsPipActive &&
             (controlsVisible || folded || showParentalGuide) && !playerControlsLocked && !isInPip &&
             !(folded && isPanelOpen && !cinemaMoreMenuOpen) && !cinemaPickerOpen,
         enter = fadeIn(tween(durationMillis = 220)),
-        exit = fadeOut(tween(durationMillis = if (sideStageActive) ControlsLeaveForStageMillis else 220)),
+        exit = fadeOut(controlsExit),
     ) {
         @OptIn(ExperimentalAnimationApi::class)
         val controlsFadingOut = transition.targetState == EnterExitState.PostExit
         @OptIn(ExperimentalAnimationApi::class)
         val nativeGlassHudAlpha = transition.animateFloat(
-            transitionSpec = { tween(durationMillis = 220) },
+            transitionSpec = { if (targetState == EnterExitState.Visible) tween(durationMillis = 220) else controlsExit },
             label = "native_glass_hud_alpha",
         ) { state ->
             if (state == EnterExitState.Visible) 1f else 0f

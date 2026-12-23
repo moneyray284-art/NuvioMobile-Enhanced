@@ -249,7 +249,7 @@ private fun PlayerScreenRuntime.sideStageNoticeContent(): SideStageNoticeContent
 @Composable
 private fun PlayerScreenRuntime.RenderSideStageDock(maxWidth: Dp, metrics: PlayerLayoutMetrics) {
     DisposableEffect(Unit) {
-        onDispose { cinemaMoreMenuOpen = false }
+        onDispose { onStageMenuOpenChange(false) }
     }
     val ratingTarget = currentUserRatingTarget()
     val canRate = rememberCanRate(ratingTarget)
@@ -326,7 +326,7 @@ private fun PlayerScreenRuntime.RenderSideStageDock(maxWidth: Dp, metrics: Playe
         onInteraction = { controlsActivityTick += 1 },
         cinemaLayout = true,
         cinemaPopoverDismissTick = cinemaPopoverDismissTick,
-        onMoreMenuOpenChange = { cinemaMoreMenuOpen = it },
+        onMoreMenuOpenChange = ::onStageMenuOpenChange,
         onPictureInPictureClick = if (
             playerSettingsUiState.miniPlayerEnabled && playerController?.isPictureInPictureSupported() == true
         ) {
@@ -373,7 +373,8 @@ private val PlayerScreenRuntime.isDiscTitlesPanelOpen: Boolean
     get() = showDiscTitlesPanel && playbackSnapshot.discTitles.size > 1
 
 /** Any panel the film moves aside for, except the party. */
-internal fun PlayerScreenRuntime.isStagePanelOpen(): Boolean = openSideStageButton() != null || isDiscTitlesPanelOpen
+internal fun PlayerScreenRuntime.isStagePanelOpen(): Boolean =
+    openSideStageButton() != null || isDiscTitlesPanelOpen || isMoreMenuBesideFilm
 
 /** The party can open by itself, for a new film. It then waits for the panel that is already there. */
 internal fun PlayerScreenRuntime.isPartyBesideFilm(): Boolean = showPartyPanel && !isStagePanelOpen()
@@ -387,8 +388,21 @@ internal val PlayerScreenRuntime.canMoveFilmAside: Boolean
         errorMessage == null &&
         !isMiniPresentation
 
+/** The menu is a panel like the others: it takes the place of the open one, and closing it brings back the full film. */
+internal fun PlayerScreenRuntime.onStageMenuOpenChange(open: Boolean) {
+    if (open) closeOpenPanels()
+    cinemaMoreMenuOpen = open
+    isMoreMenuBesideFilm = open
+}
+
 /** Does what closing each panel does. The next one opens in the same step, so the film stays where it is. */
 private fun PlayerScreenRuntime.closeSideStagePanel() {
+    closeOpenPanels()
+    isMoreMenuBesideFilm = false
+    cinemaPopoverDismissTick += 1
+}
+
+private fun PlayerScreenRuntime.closeOpenPanels() {
     if (showSubtitleModal) {
         subtitleSyncPanel = null
         showSubtitleModal = false
@@ -411,7 +425,6 @@ private fun PlayerScreenRuntime.closeSideStagePanel() {
     showSubmitIntroModal = false
     showDiscTitlesPanel = false
     showPartyPanel = false
-    cinemaPopoverDismissTick += 1
     controlsVisible = true
     controlsActivityTick += 1
 }

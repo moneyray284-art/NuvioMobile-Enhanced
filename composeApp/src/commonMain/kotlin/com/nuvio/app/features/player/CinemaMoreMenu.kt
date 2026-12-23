@@ -372,7 +372,10 @@ internal fun StageMenuPanel(slot: StageMenuSlot) {
     // Kept while the panel fades out.
     var shown by remember { mutableStateOf(menu) }
     SideEffect { if (menu != null) shown = menu }
-    PlayerSidePanel(visible = menu != null, onDismiss = { (slot.menu ?: shown)?.onDismiss?.invoke() }) {
+    PlayerSidePanel(
+        visible = menu != null && LocalPlayerSideStage.current != null,
+        onDismiss = { (slot.menu ?: shown)?.onDismiss?.invoke() },
+    ) {
         (menu ?: shown)?.let { current ->
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp),
@@ -389,7 +392,7 @@ internal fun StageMenuPanel(slot: StageMenuSlot) {
     }
 }
 
-/** The open panel makes room for the menu, and is there again when the menu goes. */
+/** What stays open below the menu, as the credits do, makes room for it and is there again when the menu goes. */
 @Composable
 internal fun Modifier.hiddenBehindStageMenu(slot: StageMenuSlot): Modifier {
     val alpha = animateFloatAsState(if (slot.menu != null) 0f else 1f, tween(durationMillis = 110), label = "behind_stage_menu")

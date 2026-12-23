@@ -31,6 +31,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -39,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -403,7 +405,7 @@ private fun SideStageProgress(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SideStageTime(formatPlaybackTime(position))
+        SideStageTime(formatPlaybackTime(position), longest = formatPlaybackTime(duration))
         Box(Modifier.weight(1f)) {
             PlayerTimeline(
                 snapshot = current,
@@ -415,11 +417,28 @@ private fun SideStageProgress(
                 cinemaStyle = true,
             )
         }
-        SideStageTime("-" + formatPlaybackTime(duration - position))
+        SideStageTime(
+            text = "-" + formatPlaybackTime(duration - position),
+            longest = "-" + formatPlaybackTime(duration),
+            alignment = Alignment.CenterEnd,
+        )
     }
 }
 
+private val TimeDigit = Regex("\\d")
+
+/** Every digit is as wide as the next, and there is room for the [longest] time, so the line beside it stands still. */
 @Composable
-private fun SideStageTime(text: String) {
-    Text(text = text, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+private fun SideStageTime(text: String, longest: String, alignment: Alignment = Alignment.CenterStart) {
+    val style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+    Box(contentAlignment = alignment) {
+        Text(
+            text = longest.replace(TimeDigit, "0"),
+            style = style,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+        )
+        Text(text = text, color = Color.White, style = style, maxLines = 1, softWrap = false)
+    }
 }
