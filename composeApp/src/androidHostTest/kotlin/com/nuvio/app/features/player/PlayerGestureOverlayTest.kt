@@ -231,6 +231,25 @@ class PlayerGestureOverlayTest {
     }
 
     @Test
+    fun theSkipButtonAddsUpInCinemaOnly() {
+        fun seconds() = runtime.gestureFeedback?.skipSeconds
+        runtime.seekBy(10_000L)
+        runtime.seekBy(10_000L)
+        assertEquals(10L, seconds())
+
+        runtime.gestureFeedback = null
+        runtime.playerSettingsUiState = runtime.playerSettingsUiState.copy(playerLayoutMode = PlayerLayoutMode.CINEMA)
+        runtime.seekBy(10_000L)
+        val first = runtime.gestureFeedback
+        assertEquals(10L, seconds())
+        runtime.seekBy(10_000L)
+        assertEquals(20L, seconds())
+        assertTrue(checkNotNull(runtime.gestureFeedback).repeat > checkNotNull(first).repeat, "each press is a new one")
+        runtime.seekBy(-10_000L)
+        assertEquals(10L, seconds(), "the other way starts again")
+    }
+
+    @Test
     fun speedAndBrightnessFeedbackAreUnchanged() {
         setPlayerContent()
         compose.runOnIdle {

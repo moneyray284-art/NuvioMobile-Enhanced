@@ -174,6 +174,8 @@ actual fun PlatformPlayerSurface(
     trackResolvedDebridUsage: Boolean,
     controlsVisible: Boolean,
     surfaceCornerRadius: Dp,
+    subtitlesWhenInset: Boolean,
+    surfaceGlide: PlayerSurfaceGlide?,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit,
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,

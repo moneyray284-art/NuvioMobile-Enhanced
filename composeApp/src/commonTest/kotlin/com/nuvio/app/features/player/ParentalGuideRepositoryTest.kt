@@ -56,6 +56,7 @@ class ParentalGuideRepositoryTest {
 
         assertEquals(listOf("Violence", "Profanity", "Nudity"), warnings.map { it.label })
         assertEquals(listOf("Severe", "Moderate", "Mild"), warnings.map { it.severity })
+        assertEquals(listOf(3, 2, 1), warnings.map { it.strength })
     }
 
     @Test

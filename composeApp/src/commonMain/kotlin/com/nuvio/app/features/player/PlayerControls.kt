@@ -109,7 +109,6 @@ import com.nuvio.app.core.ui.nuvioTypeScale
 import com.nuvio.app.features.player.seekpreview.SeekPreviewController
 import com.nuvio.app.features.player.seekpreview.SeekPreviewOverlay
 import com.nuvio.app.features.streams.StreamBadge
-import com.nuvio.app.features.details.MetaPerson
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
@@ -131,14 +130,7 @@ internal fun PlayerControlsShell(
     resizeMode: PlayerResizeMode,
     isLocked: Boolean,
     layoutMode: PlayerLayoutMode = PlayerLayoutMode.MODERN,
-    cinemaSynopsis: String? = null,
-    cinemaDetailsLine: String? = null,
-    cinemaCastPeople: List<MetaPerson> = emptyList(),
-    cinemaMetadataKey: String = "",
     cinemaQualityPills: List<String> = emptyList(),
-    cinemaInfoOverlayVisible: Boolean = false,
-    onCinemaInfoOverlayOpen: () -> Unit = {},
-    onCinemaInfoOverlayDismiss: () -> Unit = {},
     cinemaPopoverDismissTick: Int = 0,
     onMoreMenuOpenChange: (Boolean) -> Unit = {},
     onContentAdvisoryClick: (() -> Unit)? = null,
@@ -155,7 +147,6 @@ internal fun PlayerControlsShell(
     onPartyClick: (() -> Unit)? = null,
     partyActive: Boolean = false,
     onTogglePlayback: () -> Unit,
-    onCinemaResumePlayback: (() -> Unit)? = null,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
     skipBackwardSeconds: Int = PLAYER_SKIP_SECONDS_DEFAULT,
@@ -202,6 +193,7 @@ internal fun PlayerControlsShell(
     seekPreview: SeekPreviewController? = null,
     onTimelineTouchChange: (Boolean) -> Unit = {},
     foldLayout: Boolean = false,
+    advisoryInterrupted: Boolean = false,
     gestureController: PlayerGestureController? = null,
     onWake: () -> Unit = {},
     titleLogo: String? = null,
@@ -264,10 +256,6 @@ internal fun PlayerControlsShell(
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
             episodeTitle = episodeTitle,
-            synopsis = cinemaSynopsis,
-            detailsLine = cinemaDetailsLine,
-            castPeople = cinemaCastPeople,
-            metadataKey = cinemaMetadataKey,
             qualityPills = cinemaQualityPills,
             playbackSnapshot = playbackSnapshot,
             displayedPositionMs = displayedPositionMs,
@@ -279,13 +267,13 @@ internal fun PlayerControlsShell(
             parentalWarnings = parentalWarnings,
             showParentalGuide = showParentalGuide,
             onParentalGuideAnimationComplete = onParentalGuideAnimationComplete,
+            advisoryInterrupted = advisoryInterrupted,
             onInteraction = onInteraction,
             onLockToggle = onLockToggle,
             onBack = onBack,
             onPartyClick = onPartyClick,
             partyActive = partyActive,
             onTogglePlayback = onTogglePlayback,
-            onResumePlayback = onCinemaResumePlayback ?: onTogglePlayback,
             onSeekBack = onSeekBack,
             onSeekForward = onSeekForward,
             skipBackwardSeconds = skipBackwardSeconds,
@@ -330,12 +318,8 @@ internal fun PlayerControlsShell(
             horizontalSafePadding = horizontalSafePadding,
             seekPreview = seekPreview,
             onTimelineTouchChange = onTimelineTouchChange,
-            onWake = onWake,
             cinemaPopoverDismissTick = cinemaPopoverDismissTick,
             onMoreMenuOpenChange = onMoreMenuOpenChange,
-            infoOverlayVisible = cinemaInfoOverlayVisible,
-            onInfoOverlayOpen = onCinemaInfoOverlayOpen,
-            onInfoOverlayDismiss = onCinemaInfoOverlayDismiss,
             badges = badges,
             modifier = modifier,
         )

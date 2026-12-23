@@ -115,7 +115,9 @@ private class AboveAnchorPositionProvider(private val gapPx: Int) : PopupPositio
         val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
         val x = (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(0, maxX)
         val above = anchorBounds.top - gapPx - popupContentSize.height
-        val y = if (above >= 0) above else (anchorBounds.bottom + gapPx)
+        val below = anchorBounds.bottom + gapPx
+        // With room on neither side it covers the button instead of leaving the screen.
+        val y = if (above >= 0) above else below.coerceAtMost((windowSize.height - popupContentSize.height).coerceAtLeast(0))
         return IntOffset(x, y)
     }
 }

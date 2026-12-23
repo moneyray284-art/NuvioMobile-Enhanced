@@ -56,7 +56,7 @@ import com.nuvio.app.core.ui.AppIconResource
 import com.nuvio.app.core.ui.accentBrush
 import com.nuvio.app.core.ui.appTheme
 import com.nuvio.app.core.ui.isKineticTheme
-import com.nuvio.app.core.ui.kineticOrbitalRimTrace
+import com.nuvio.app.core.ui.kineticIgnite
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.themePalette
 import com.nuvio.app.core.ui.appIconPainter
@@ -741,7 +741,7 @@ private fun PlayButton(
                         Modifier
                             .clip(playShape)
                             .background(palette.accentBrush())
-                            .kineticOrbitalRimTrace(
+                            .kineticIgnite(
                                 enabled = isKinetic,
                                 palette = palette,
                                 triggerKey = Pair(currentTheme, tapCount),

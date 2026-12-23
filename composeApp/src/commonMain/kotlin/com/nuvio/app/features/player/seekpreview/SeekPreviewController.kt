@@ -124,6 +124,12 @@ internal class SeekPreviewController(
     /** True when the whole-movie picture for [second] is on the phone (for the filmstrip). */
     fun hasSaved(second: Int): Boolean = fullSet?.has(second) == true
 
+    /** True where the whole movie's pictures are kept on the phone. */
+    val savesPictures: Boolean get() = fullSet != null
+
+    /** The second of the saved picture closest to [positionMs], or null without one within [withinS]. */
+    fun nearestSavedSecond(positionMs: Long, withinS: Int): Int? = fullSet?.nearestSecond(positionMs, withinS)
+
     /** The whole-movie picture for [second], or null if it isn't made yet. */
     suspend fun savedPicture(second: Int): ImageBitmap? =
         fullSet?.takeIf { it.has(second) }?.bitmap(second)

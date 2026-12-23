@@ -42,7 +42,6 @@ import com.nuvio.app.features.autosync.IosAutoSyncMpvPlatform
 import com.nuvio.app.features.debrid.TorboxUsageRepository
 import com.nuvio.app.features.debrid.PremiumizeUsageRepository
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.useContents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -137,6 +136,8 @@ actual fun PlatformPlayerSurface(
     trackResolvedDebridUsage: Boolean,
     controlsVisible: Boolean,
     surfaceCornerRadius: Dp,
+    subtitlesWhenInset: Boolean,
+    surfaceGlide: PlayerSurfaceGlide?,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit,
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
@@ -146,6 +147,9 @@ actual fun PlatformPlayerSurface(
     val latestOnControllerReady = rememberUpdatedState(onControllerReady)
     val latestOnSnapshot = rememberUpdatedState(onSnapshot)
     val latestOnError = rememberUpdatedState(onError)
+    val latestOnInitialPositionHandled = rememberUpdatedState(onInitialPositionHandled)
+    val latestInitialPositionRequestKey = rememberUpdatedState(initialPositionRequestKey)
+    val latestStartPosition = rememberUpdatedState(mpvStartPosition(initialPositionMs, initialProgressFraction))
     val density = LocalDensity.current
     PlayerSettingsRepository.ensureLoaded()
     val playerSettings by PlayerSettingsRepository.uiState.collectAsStateWithLifecycle()
@@ -263,7 +267,6 @@ actual fun PlatformPlayerSurface(
     var animeChainFlags by remember { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
     val latestAnimeChainFlags = rememberUpdatedState(animeChainFlags)
     var surfaceSize by remember { mutableStateOf(IntSize.Zero) }
-    val latestSurfaceSize = rememberUpdatedState(surfaceSize)
     var highResolutionSource by remember { mutableStateOf(false) }
     val appliedAnimePreset = IosAnimeShaders.presetForSource(effectiveAnimePreset, highResolutionSource)
 
@@ -697,6 +700,7 @@ actual fun PlatformPlayerSurface(
             playbackDrm.mpvDemuxerLavfOptions()
         }
         val playbackSource = moveUrlCredentialsToHeader(sourceUrl, sourceHeaders)
+        val startPosition = latestStartPosition.value
         bridge.loadFileWithAudio(
             videoUrl = playbackSource.url,
             audioUrl = sourceAudioUrl,
@@ -704,7 +708,12 @@ actual fun PlatformPlayerSurface(
             subtitlesJson = encodeExternalSubtitlesForBridge(externalSubtitles),
             lavfOptions = lavfOptions,
             preloadToStorage = !liveStream,
+            startPosition = startPosition,
         )
+        if (startPosition != null) {
+            // Opened there, so nobody has to seek once it is loaded.
+            latestInitialPositionRequestKey.value?.let { key -> latestOnInitialPositionHandled.value(key, true) }
+        }
         if (playWhenReady) {
             InAppLogger.debug("Player/iOS", "initial play requested")
             bridge.play()
@@ -765,7 +774,7 @@ actual fun PlatformPlayerSurface(
                 highResolutionSource = isHighResolution
             }
             val chainFlags = latestAnimeChainFlags.value
-            val surface = latestSurfaceSize.value
+            val surface = surfaceSize
             val animeStatus = if (chainFlags != null && videoWidth > 0 && videoHeight > 0) {
                 AnimeEnhancementStatus(
                     lineSharpen = chainFlags.second,
@@ -817,13 +826,23 @@ actual fun PlatformPlayerSurface(
 
     val nativeGlassHost = LocalNativeGlassSurfaceHost.current as? IosNativePlayerGlassHost
     SideEffect {
-        nativeGlassHost?.setFullSurface(surfaceCornerRadius <= 0.dp)
+        // While the surface moves, the glass and the shade fade out with the controls that own them.
+        nativeGlassHost?.setFullSurface(surfaceCornerRadius <= 0.dp || surfaceGlide != null)
     }
     DisposableEffect(nativeGlassHost, bridge) {
         nativeGlassHost?.attachBridge(bridge)
         onDispose {
             nativeGlassHost?.detachBridge(bridge)
         }
+    }
+
+    // Runs before the new size is laid out, so that the first step of the way is already part of it.
+    DisposableEffect(bridge, surfaceGlide) {
+        bridge.setVideoSurfaceGliding(
+            gliding = surfaceGlide != null,
+            fillsSurface = surfaceGlide == PlayerSurfaceGlide.FillWithPicture,
+        )
+        onDispose { }
     }
 
     // Render the player view
@@ -850,18 +869,9 @@ actual fun PlatformPlayerSurface(
                         )
                     }
                 },
-            onResize = { viewController, rect ->
-                viewController.view.setFrame(rect)
-                rect.useContents {
-                    bridge.syncVideoSurfaceLayout(
-                        width = size.width,
-                        height = size.height,
-                    )
-                }
-            },
             interactive = false,
         )
-        if (surfaceCornerRadius <= 0.dp) {
+        if (surfaceCornerRadius <= 0.dp || subtitlesWhenInset) {
             val subtitleCues = remember(subtitleText) { parseMpvSubtitleText(subtitleText) }
             StyledSubtitleOverlay(
                 subtitleCues,

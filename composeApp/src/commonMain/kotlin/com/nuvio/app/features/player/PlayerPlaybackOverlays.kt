@@ -1,5 +1,9 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.player.skip.SkipButtonPlayback
+import com.nuvio.app.core.ui.isKineticTheme
+import com.nuvio.app.core.ui.appTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -38,6 +42,7 @@ import com.nuvio.app.features.player.skip.SkipInterval
 internal fun BoxScope.PlayerPlaybackOverlays(
     playerControlsLocked: Boolean,
     useLegacyLayout: Boolean,
+    useCinemaLayout: Boolean = false,
     lockedOverlayVisible: Boolean,
     showRemainingTime: Boolean = false,
     playbackSnapshot: PlayerPlaybackSnapshot,
@@ -131,16 +136,27 @@ internal fun BoxScope.PlayerPlaybackOverlays(
             if (state == EnterExitState.Visible) 1f else 0f
         }
         CompositionLocalProvider(LocalNativeGlassAlphaState provides lockedOverlayGlassAlpha) {
-            LockedPlayerOverlay(
-                playbackSnapshot = playbackSnapshot,
-                displayedPositionMs = displayedPositionMs,
-                metrics = metrics,
-                horizontalSafePadding = horizontalSafePadding,
-                onUnlock = onUnlock,
-                useLegacyLayout = useLegacyLayout,
-                showRemainingTime = showRemainingTime,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (useCinemaLayout) {
+                CinemaLockedOverlay(
+                    playbackSnapshot = playbackSnapshot,
+                    displayedPositionMs = displayedPositionMs,
+                    metrics = metrics,
+                    horizontalSafePadding = horizontalSafePadding,
+                    showRemainingTime = showRemainingTime,
+                    onUnlock = onUnlock,
+                )
+            } else {
+                LockedPlayerOverlay(
+                    playbackSnapshot = playbackSnapshot,
+                    displayedPositionMs = displayedPositionMs,
+                    metrics = metrics,
+                    horizontalSafePadding = horizontalSafePadding,
+                    onUnlock = onUnlock,
+                    useLegacyLayout = useLegacyLayout,
+                    showRemainingTime = showRemainingTime,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 
@@ -177,6 +193,8 @@ internal fun BoxScope.PlayerPlaybackOverlays(
         useLegacyLayout = useLegacyLayout,
         horizontalSafePadding = horizontalSafePadding,
         horizontalPadding = metrics.horizontalPadding,
+        cinemaLayout = useCinemaLayout,
+        metrics = metrics,
     )
 
 
@@ -229,6 +247,18 @@ internal fun BoxScope.PlayerPlaybackOverlays(
                 controlsVisible = controlsVisible,
                 overlayEnabled = !hideCinemaSkipOverlays,
                 keepVisibleWhenHudHidden = keepSkipIntroVisibleWhenHudHidden,
+                playback = if (
+                    keepSkipIntroVisibleWhenHudHidden && activeSkipInterval != null && MaterialTheme.appTheme.isKineticTheme
+                ) {
+                    SkipButtonPlayback(
+                        positionMs = playbackSnapshot.positionMs,
+                        durationMs = playbackSnapshot.durationMs,
+                        isPlaying = playbackSnapshot.isPlaying && !playbackSnapshot.isLoading,
+                        speed = playbackSnapshot.playbackSpeed,
+                    )
+                } else {
+                    null
+                },
                 glassEnabled = skipOverlayGlassEnabled,
                 onSkip = {
                     activeSkipInterval?.let(onSkipInterval)

@@ -52,20 +52,15 @@ private val PreviewWidth = 256.dp
 private val PreviewShape = RoundedCornerShape(12.dp)
 private const val DefaultAspectRatio = 16f / 9f
 
+/** Asks for the picture under the finger while the bar is touched. Whoever calls this shows [SeekPreviewController.frame]. */
 @Composable
-internal fun SeekPreviewOverlay(
-    controller: SeekPreviewController?,
+internal fun SeekPreviewRequests(
+    controller: SeekPreviewController,
     active: Boolean,
     positionMs: Long,
     durationMs: Long,
-    modifier: Modifier = Modifier,
-    gap: Dp = 12.dp,
-    /** Show the filmstrip (scenes before and after) instead of one picture. */
-    strip: Boolean = false,
 ) {
-    if (controller == null || durationMs <= 0L) return
     val visible = active && !controller.isUnavailable
-
     LaunchedEffect(controller, visible, positionMs, durationMs) {
         if (visible) controller.request(positionMs, durationMs)
     }
@@ -80,6 +75,23 @@ internal fun SeekPreviewOverlay(
     LaunchedEffect(visible) {
         if (visible) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
     }
+}
+
+@Composable
+internal fun SeekPreviewOverlay(
+    controller: SeekPreviewController?,
+    active: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    modifier: Modifier = Modifier,
+    gap: Dp = 12.dp,
+    /** Show the filmstrip (scenes before and after) instead of one picture. */
+    strip: Boolean = false,
+) {
+    if (controller == null || durationMs <= 0L) return
+    val visible = active && !controller.isUnavailable
+    SeekPreviewRequests(controller, active, positionMs, durationMs)
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val showStrip = strip && visible
     LaunchedEffect(showStrip) {
         if (showStrip) {

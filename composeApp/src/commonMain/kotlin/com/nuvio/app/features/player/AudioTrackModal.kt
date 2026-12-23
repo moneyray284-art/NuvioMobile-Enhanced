@@ -8,15 +8,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.compose_player_audio_amplification
 import nuvio.composeapp.generated.resources.compose_player_audio_amplification_keep
 import nuvio.composeapp.generated.resources.compose_player_audio_delay
@@ -83,8 +87,56 @@ fun AudioTrackModal(
     nightMode: NightMode = NightMode.OFF,
     onNightModeChanged: (NightMode) -> Unit = {},
 ) {
+    val hasAdjustments = showAudioDelay || showAudioAmplification || showCenterMix || showNightMode
+    val adjustments: @Composable () -> Unit = {
+        if (showAudioDelay) {
+            AudioDelaySection(
+                delayMs = audioDelayMs,
+                onDelayChanged = onAudioDelayChanged,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+
+        if (showAudioAmplification) {
+            AudioAmplificationSection(
+                gainDb = audioAmplificationDb,
+                keep = keepAudioAmplification,
+                onGainChanged = onAudioAmplificationChanged,
+                onKeepChanged = onKeepAudioAmplificationChanged,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+
+        if (showCenterMix) {
+            CenterMixSection(
+                levelDb = centerMixLevelDb,
+                onLevelChanged = onCenterMixLevelChanged,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+
+        if (showNightMode) {
+            NightModeSection(
+                mode = nightMode,
+                onModeChanged = onNightModeChanged,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+    }
+
+    val besideFilm = LocalPlayerSideStage.current != null
+    PlayerSidePanel(visible = visible && besideFilm, onDismiss = onDismiss, modifier = modifier) {
+        SideStageAudioContent(
+            audioTracks = audioTracks,
+            selectedIndex = selectedIndex,
+            onTrackSelected = onTrackSelected,
+            onDismiss = onDismiss,
+            adjustments = adjustments.takeIf { hasAdjustments },
+        )
+    }
+
     PlayerOverlayScaffold(
-        visible = visible,
+        visible = visible && !besideFilm,
         onDismiss = onDismiss,
         modifier = modifier,
         floating = floating,
@@ -95,43 +147,6 @@ fun AudioTrackModal(
             val railWidth = minOf(maxWidth, 444.dp)
             val railMaxHeight = (maxHeight - 64.dp).coerceAtLeast(120.dp).coerceAtMost(620.dp)
             val panelMaxHeight = maxHeight
-            val hasAdjustments = showAudioDelay || showAudioAmplification || showCenterMix || showNightMode
-            val adjustments: @Composable () -> Unit = {
-                if (showAudioDelay) {
-                    AudioDelaySection(
-                        delayMs = audioDelayMs,
-                        onDelayChanged = onAudioDelayChanged,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                }
-
-                if (showAudioAmplification) {
-                    AudioAmplificationSection(
-                        gainDb = audioAmplificationDb,
-                        keep = keepAudioAmplification,
-                        onGainChanged = onAudioAmplificationChanged,
-                        onKeepChanged = onKeepAudioAmplificationChanged,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                }
-
-                if (showCenterMix) {
-                    CenterMixSection(
-                        levelDb = centerMixLevelDb,
-                        onLevelChanged = onCenterMixLevelChanged,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                }
-
-                if (showNightMode) {
-                    NightModeSection(
-                        mode = nightMode,
-                        onModeChanged = onNightModeChanged,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                }
-            }
-
             val tracksColumn: @Composable (Modifier) -> Unit = { columnModifier ->
                 Column(
                     modifier = columnModifier,
@@ -221,6 +236,55 @@ fun AudioTrackModal(
                         }
                     }
                     adjustments()
+                }
+            }
+        }
+    }
+}
+
+/** The tracks next to the film, with the adjustments after them in the same list. */
+@Composable
+private fun SideStageAudioContent(
+    audioTracks: List<AudioTrack>,
+    selectedIndex: Int,
+    onTrackSelected: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    adjustments: (@Composable () -> Unit)?,
+) {
+    val selectedPosition = audioTracks.indexOfFirst { it.index == selectedIndex }
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+        CinemaCompactPanelHeader(
+            title = stringResource(Res.string.compose_player_audio_tracks),
+            closeContentDescription = stringResource(Res.string.action_close),
+            onDismiss = onDismiss,
+        )
+        Spacer(Modifier.height(10.dp))
+        LazyColumn(
+            state = rememberLazyListState((selectedPosition - 1).coerceAtLeast(0)),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
+        ) {
+            if (audioTracks.isEmpty()) {
+                item { NoAudioTracksText() }
+            }
+            items(audioTracks, key = { "${it.index}:${it.id}" }) { track ->
+                val name = localizedTrackDisplayName(track.label, track.language, track.index)
+                SideStageOptionRow(
+                    title = name,
+                    detail = track.language
+                        ?.takeIf { it.isNotBlank() && it != "und" }
+                        ?.let { languageLabelForCode(it) }
+                        ?.takeIf { it != name },
+                    selected = track.index == selectedIndex,
+                    onClick = { onTrackSelected(track.index) },
+                )
+            }
+            if (adjustments != null) {
+                item(key = "adjustments") {
+                    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
+                        adjustments()
+                    }
                 }
             }
         }

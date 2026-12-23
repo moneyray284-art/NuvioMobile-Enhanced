@@ -118,31 +118,50 @@ internal fun SubtitleSyncPanel(
         )
         val disabled = shownPanel.override == AutoSyncOverride.DISABLED
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-        ) {
-            PlayerPanelHeader(title = stringResource(Res.string.subtitle_sync_panel_title)) {
-                PlayerDialogButton(
-                    label = stringResource(Res.string.action_close),
-                    onClick = onDismiss,
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-            AutoSyncStatusIndicator(subtitleUrl = shownPanel.subtitleUrl)
-            Spacer(Modifier.height(16.dp))
-            SubtitleSyncStats(
-                via = currentStatus?.via?.takeIf { !disabled },
-                details = currentDetails?.takeIf { !disabled },
-                positionMs = positionMs,
-                userDelayMs = userDelayMs,
-            )
-            Spacer(Modifier.height(16.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                actions.forEach { action ->
-                    SubtitleSyncActionRow(action = action, onClick = { onAction(action) })
+        val besideFilm = LocalPlayerSideStage.current != null
+        val title = stringResource(Res.string.subtitle_sync_panel_title)
+        SeeThroughPanelTheme(enabled = besideFilm) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (besideFilm) Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
+                        else Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+                    ),
+            ) {
+                if (besideFilm) {
+                    CinemaCompactPanelHeader(
+                        title = title,
+                        closeContentDescription = stringResource(Res.string.action_close),
+                        onDismiss = onDismiss,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                } else {
+                    PlayerPanelHeader(title = title) {
+                        PlayerDialogButton(
+                            label = stringResource(Res.string.action_close),
+                            onClick = onDismiss,
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+                Column(
+                    if (besideFilm) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier,
+                ) {
+                    AutoSyncStatusIndicator(subtitleUrl = shownPanel.subtitleUrl)
+                    Spacer(Modifier.height(16.dp))
+                    SubtitleSyncStats(
+                        via = currentStatus?.via?.takeIf { !disabled },
+                        details = currentDetails?.takeIf { !disabled },
+                        positionMs = positionMs,
+                        userDelayMs = userDelayMs,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        actions.forEach { action ->
+                            SubtitleSyncActionRow(action = action, onClick = { onAction(action) })
+                        }
+                    }
                 }
             }
         }

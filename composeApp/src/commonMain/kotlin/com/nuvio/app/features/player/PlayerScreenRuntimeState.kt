@@ -20,6 +20,9 @@ import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.livetv.LiveTvUiState
 import com.nuvio.app.features.p2p.P2pSettingsUiState
 import com.nuvio.app.features.p2p.P2pStreamingState
+import com.nuvio.app.features.party.PartyNotice
+import com.nuvio.app.features.player.seekpreview.SeekLanding
+import com.nuvio.app.features.player.seekpreview.SeekPreviewController
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
 import com.nuvio.app.features.player.skip.SkipInterval
 import com.nuvio.app.features.streams.StreamsUiState
@@ -220,6 +223,10 @@ internal class PlayerScreenRuntime(
     var isScrubbingTimeline by mutableStateOf(false)
     var isTouchingTimeline by mutableStateOf(false)
     var scrubbingPositionMs by mutableStateOf<Long?>(null)
+    /** Makes the pictures for the time line; null when they are off or not possible. */
+    var activeSeekPreview by mutableStateOf<SeekPreviewController?>(null)
+    /** The chosen picture, which covers the old frame until the video has got there. */
+    var seekLanding by mutableStateOf<SeekLanding?>(null)
     var abruptEndPositionMs by mutableStateOf<Long?>(null)
     /** Where this playback got to; null until it has opened and reached its start position. */
     var reachedPositionMs: Long? = null
@@ -231,6 +238,7 @@ internal class PlayerScreenRuntime(
     var lockedOverlayVisible by mutableStateOf(false)
     var gestureMessageJob by mutableStateOf<Job?>(null)
     var levelGestureActive = false
+    var skipFeedbackCount = 0
     var volumeBoostJob: Job? = null
     var accumulatedSeekResetJob by mutableStateOf<Job?>(null)
     var seekProgressSyncJob by mutableStateOf<Job?>(null)
@@ -346,12 +354,17 @@ internal class PlayerScreenRuntime(
     var showStreamInfoModal by mutableStateOf(false)
     var showUserRatingSheet by mutableStateOf(false)
     var showStreamInfo by mutableStateOf(false)
-    var showCinemaInfoOverlay by mutableStateOf(false)
     var cinemaPauseIdleVisible by mutableStateOf(false)
     var cinemaMoreMenuOpen by mutableStateOf(false)
+    /** The three dots of the strip below the small film opened their menu, which took the place of the panel. */
+    var isMoreMenuBesideFilm by mutableStateOf(false)
     var cinemaPopoverDismissTick by mutableIntStateOf(0)
+    /** What the Cinema controls show, for the line below the small film. */
+    var cinemaShownBadges by mutableStateOf(CinemaResolvedBadges(emptyList(), emptyList()))
     var showPartyPanel by mutableStateOf(false)
     var showPartyChat by mutableStateOf(false)
+    /** What someone in the party just did, shown for a moment. */
+    var partyNotice by mutableStateOf<PartyNotice?>(null)
     /** The party panel sits beside the video instead of on top of it. */
     var isPartyPanelDocked by mutableStateOf(false)
     val isPartyPanelOverVideo: Boolean
@@ -359,11 +372,14 @@ internal class PlayerScreenRuntime(
     val isPanelOpen: Boolean
         get() = showPartyPanel || isPanelOpenBesidesParty
     val isPanelOpenBesidesParty: Boolean
+        get() = isPanelOpenBesidesPartyAndStrip || showSpeedPanel || cinemaMoreMenuOpen
+    /** Without what the strip below the small film opens by itself: the speeds and the three dots. */
+    val isPanelOpenBesidesPartyAndStrip: Boolean
         get() = showAudioModal || showSubtitleModal || showVideoSettingsModal || showToolbarCustomizer ||
             showStreamInfo || showSourcesPanel || showEpisodesPanel || showSubmitIntroModal ||
             // Fork panels
-            showChaptersPanel || showQualityPanel || showSpeedPanel || showLiveChannelsPanel ||
-            showDiscTitlesPanel || showStreamInfoModal || showUserRatingSheet || cinemaMoreMenuOpen || showCinemaInfoOverlay
+            showChaptersPanel || showQualityPanel || showLiveChannelsPanel ||
+            showDiscTitlesPanel || showStreamInfoModal || showUserRatingSheet
     var partyBehind by mutableStateOf(false)
     var partyBehindMs by mutableStateOf<Long?>(null)
     var partyRateNudge: Float? = null
@@ -432,7 +448,6 @@ internal class PlayerScreenRuntime(
             showLiveChannelsPanel ||
             showSubmitIntroModal ||
             showParentalGuide ||
-            showCinemaInfoOverlay ||
             cinemaMoreMenuOpen ||
             episodeStreamsPanelState.showStreams
 

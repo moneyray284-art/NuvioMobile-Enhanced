@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -49,7 +50,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -223,9 +226,9 @@ internal fun PlayerControlActions(
     partyActive: Boolean = false,
     onDiscTitlesClick: (() -> Unit)? = null,
     onContentAdvisoryClick: (() -> Unit)? = null,
-    onCinemaInfoClick: (() -> Unit)? = null,
     cinemaPopoverMaxWidth: Dp = 350.dp,
     cinemaPopoverMaxHeight: Dp = 600.dp,
+    dockFit: CinemaDockFit? = null,
 ) {
     val availableActions = buildMap<PlayerToolbarButton, PlayerControlAction> {
         onNextEpisodeClick?.let {
@@ -325,8 +328,11 @@ internal fun PlayerControlActions(
         }
     }
     val playerSettings by PlayerSettingsRepository.uiState.collectAsState()
-    val toolbarLayout = playerSettings.toolbarLayout
+    val toolbarLayout = playerSettings.toolbarLayout.let { saved ->
+        if (dockFit == null) saved else saved.fittedToDock(dockFit.maxWidth, dockFit.openButton) { it in availableActions }
+    }
     val primaryActions = toolbarLayout.visibleButtons.mapNotNull(availableActions::get)
+    val openAction = dockFit?.openButton?.let(availableActions::get)
     val overflowActions = toolbarLayout.overflowButtons.mapNotNull(availableActions::get)
     val hasOverflow = overflowActions.isNotEmpty()
     val scrollState = rememberScrollState()
@@ -400,16 +406,6 @@ internal fun PlayerControlActions(
                     ),
                 )
             }
-            onCinemaInfoClick?.let {
-                add(
-                    CinemaMoreMenuRow(
-                        title = stringResource(Res.string.player_cast_episode_info),
-                        icon = Icons.Rounded.Info,
-                        showChevron = true,
-                        onClick = it,
-                    ),
-                )
-            }
         }
         val hasCinemaUtility = showSpeedInDock ||
             onOrientationToggleClick != null ||
@@ -428,7 +424,7 @@ internal fun PlayerControlActions(
             }
         }
         Box(
-            modifier = modifier.fillMaxWidth(),
+            modifier = if (dockFit == null) modifier.fillMaxWidth() else modifier,
             contentAlignment = Alignment.CenterEnd,
         ) {
             if (primaryActions.isNotEmpty() || hasCinemaMenuContent) {
@@ -460,7 +456,11 @@ internal fun PlayerControlActions(
                         ) {
                             primaryActions.forEach { action ->
                                 Box {
-                                    CinemaDockAction(action = action, onInteraction = onInteraction)
+                                    CinemaDockAction(
+                                        action = action,
+                                        selected = action === openAction && !expanded,
+                                        onInteraction = onInteraction,
+                                    )
                                     action.popup?.invoke()
                                 }
                             }
@@ -483,19 +483,45 @@ internal fun PlayerControlActions(
                                     onMoreMenuOpenChange(expanded)
                                     onInteraction()
                                 },
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .then(if (expanded) Modifier.background(Color.White) else Modifier),
+                                modifier = Modifier.size(36.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreHoriz,
-                                    contentDescription = stringResource(Res.string.compose_player_more_actions),
-                                    tint = if (expanded) Color(0xFF090B10) else Color.White,
-                                    modifier = Modifier.size(20.dp),
+                                CinemaDockIcon(
+                                    description = stringResource(Res.string.compose_player_more_actions),
+                                    icon = Icons.Rounded.MoreHoriz,
+                                    selected = expanded,
                                 )
                             }
-                            CinemaMoreMenuPopup(
+                            val dismissMenu = {
+                                expanded = false
+                                onMoreMenuOpenChange(false)
+                            }
+                            val stageMenus = LocalStageMenuSlot.current
+                            if (dockFit != null && stageMenus != null) {
+                                val menu = if (expanded) {
+                                    StageMenu(dismissMenu) {
+                                        CinemaMoreMenuContent(
+                                            showZoomBar = showZoomBar,
+                                            resizeMode = resizeMode,
+                                            onResizeModeSelected = onResizeModeSelected,
+                                            rows = cinemaRows,
+                                            showSpeedInDock = showSpeedInDock,
+                                            playbackSpeed = playbackSnapshot.playbackSpeed,
+                                            onSpeedSelected = onSpeedSelected,
+                                            onOrientationToggleClick = onOrientationToggleClick,
+                                            isPortraitPlayback = isPortraitPlayback,
+                                            onPictureInPictureClick = onPictureInPictureClick,
+                                            onCastClick = onCastClick,
+                                            isCasting = isCasting,
+                                            onInteraction = onInteraction,
+                                            onDismiss = dismissMenu,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                }
+                                SideEffect { stageMenus.menu = menu }
+                                DisposableEffect(stageMenus) { onDispose { stageMenus.menu = null } }
+                            } else CinemaMoreMenuPopup(
                                 expanded = expanded,
                                 showZoomBar = showZoomBar,
                                 resizeMode = resizeMode,
@@ -512,10 +538,7 @@ internal fun PlayerControlActions(
                                 maxWidth = cinemaPopoverMaxWidth,
                                 maxHeight = cinemaPopoverMaxHeight,
                                 onInteraction = onInteraction,
-                                onDismiss = {
-                                    expanded = false
-                                    onMoreMenuOpenChange(false)
-                                },
+                                onDismiss = dismissMenu,
                             )
                         }
                     }
@@ -662,8 +685,12 @@ private fun PlayerAction(
 @Composable
 private fun CinemaDockAction(
     action: PlayerControlAction,
+    selected: Boolean,
     onInteraction: () -> Unit,
 ) {
+    val icon: @Composable () -> Unit = {
+        CinemaDockIcon(action.description, action.icon, action.painter, action.tint, selected)
+    }
     val onClick = {
         onInteraction()
         action.onClick()
@@ -684,12 +711,33 @@ private fun CinemaDockAction(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            PlayerActionIcon(action.description, action.icon, action.painter, 20.dp, action.tint)
+            icon()
         }
         return
     }
     IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
-        PlayerActionIcon(action.description, action.icon, action.painter, 20.dp, action.tint)
+        icon()
+    }
+}
+
+/** The button whose panel is open stands on a white circle that stays inside the strip. */
+@Composable
+private fun CinemaDockIcon(
+    description: String,
+    icon: ImageVector?,
+    painter: Painter? = null,
+    tint: Color = Color.White,
+    selected: Boolean = false,
+) {
+    if (selected) {
+        Box(
+            modifier = Modifier.requiredSize(34.dp).clip(CircleShape).background(Color.White),
+            contentAlignment = Alignment.Center,
+        ) {
+            PlayerActionIcon(description, icon, painter, 20.dp, Color(0xFF090B10))
+        }
+    } else {
+        PlayerActionIcon(description, icon, painter, 20.dp, tint)
     }
 }
 

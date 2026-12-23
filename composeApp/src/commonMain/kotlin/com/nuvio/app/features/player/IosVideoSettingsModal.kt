@@ -87,6 +87,7 @@ internal fun IosVideoSettingsModal(
         titleArtwork = true,
         modifier = modifier,
     ) {
+        SeeThroughPanelTheme(enabled = LocalPlayerSideStage.current != null) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -296,6 +297,7 @@ internal fun IosVideoSettingsModal(
                 )
             }
         }
+        }
     }
 }
 
@@ -416,7 +418,7 @@ private fun <T> OptionGroup(
                         color = if (isSelected) {
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                         } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            MaterialTheme.colorScheme.surfaceVariant.let { it.copy(alpha = it.alpha * 0.35f) }
                         },
                         shape = RoundedCornerShape(12.dp),
                     ) {

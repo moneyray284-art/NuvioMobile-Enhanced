@@ -1707,10 +1707,13 @@ private final class KineticPopGestureDelegate: NSObject, UIGestureRecognizerDele
     }
 }
 
-private struct OrbitalRimArc: Shape {
+/// The part of the edge that is lit: it grows both ways from where the finger landed.
+private struct IgniteArc: Shape {
     var progress: CGFloat
-    var phaseOffset: CGFloat = 0
-    var arcLength: CGFloat = 0.20
+    /// Where the light starts, in turns clockwise from the right.
+    var origin: CGFloat
+    /// Only the two white ends, instead of all that is lit.
+    var tipsOnly = false
 
     var animatableData: CGFloat {
         get { progress }
@@ -1718,36 +1721,49 @@ private struct OrbitalRimArc: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        guard progress > 0, progress < 1 else { return Path() }
-        let head = progress + phaseOffset
-        let start = head - arcLength
         var path = Path()
-        let center = CGPoint(x: rect.midX, y: rect.midY)
+        guard progress > 0 else { return path }
+        let reach = min(progress, 1) / 2
+        guard tipsOnly else {
+            addArc(to: &path, in: rect, from: origin - reach, to: origin + reach)
+            return path
+        }
+        guard progress < 1 else { return path }
+        let tip = min(reach, 0.05)
+        addArc(to: &path, in: rect, from: origin + reach - tip, to: origin + reach)
+        addArc(to: &path, in: rect, from: origin - reach, to: origin - reach + tip)
+        return path
+    }
+
+    private func addArc(to path: inout Path, in rect: CGRect, from start: CGFloat, to end: CGFloat) {
         let radius = min(rect.width, rect.height) / 2
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let angle = Double(start) * 2 * Double.pi
+        path.move(to: CGPoint(x: center.x + radius * CGFloat(cos(angle)), y: center.y + radius * CGFloat(sin(angle))))
         path.addArc(
             center: center,
             radius: radius,
-            startAngle: Angle(degrees: Double(start * 360) - 90),
-            endAngle: Angle(degrees: Double(head * 360) - 90),
+            startAngle: Angle(degrees: Double(start) * 360),
+            endAngle: Angle(degrees: Double(end) * 360),
             clockwise: false
         )
-        return path
     }
 }
 
 private struct KineticTapButton: UIViewRepresentable {
     let label: String
-    let onTap: () -> Void
+    /// Where in the button the finger was, or nil when it was not a touch, such as VoiceOver.
+    let onTap: (CGPoint?) -> Void
 
     final class Coordinator: NSObject {
-        var onTap: () -> Void
+        var onTap: (CGPoint?) -> Void
 
-        init(onTap: @escaping () -> Void) {
+        init(onTap: @escaping (CGPoint?) -> Void) {
             self.onTap = onTap
         }
 
-        @objc func handleTap() {
-            onTap()
+        @objc func handleTap(_ sender: UIButton, event: UIEvent?) {
+            onTap(event?.touches(for: sender)?.first?.location(in: sender))
         }
     }
 
@@ -1759,7 +1775,7 @@ private struct KineticTapButton: UIViewRepresentable {
         let button = UIButton(type: .custom)
         button.backgroundColor = .clear
         button.accessibilityLabel = label
-        button.addTarget(context.coordinator, action: #selector(Coordinator.handleTap), for: .touchUpInside)
+        button.addTarget(context.coordinator, action: #selector(Coordinator.handleTap(_:event:)), for: .touchUpInside)
         return button
     }
 
@@ -1779,9 +1795,63 @@ private struct KineticBackButton: View {
     @ObservedObject var iconStore: NativeTabIconStore
     let action: () -> Void
 
-    @State private var traceProgress: CGFloat = 0
-    @State private var traceOpacity: Double = 0
-    @State private var traceGeneration = 0
+    private static let size: CGFloat = 38
+
+    @State private var litProgress: CGFloat = 0
+    @State private var litOpacity: Double = 0
+    @State private var touchGlowOpacity: Double = 0
+    @State private var touchGlowScale: CGFloat = 0.5
+    @State private var meetingGlowOpacity: Double = 0
+    @State private var touchPoint = CGPoint(x: 11.4, y: 34.2)
+    @State private var igniteGeneration = 0
+
+    /// Where the light starts, in turns clockwise from the right.
+    private var origin: CGFloat {
+        let middle = Self.size / 2
+        return atan2(touchPoint.y - middle, touchPoint.x - middle) / (2 * .pi)
+    }
+
+    private var meetingPoint: CGPoint {
+        let middle = Self.size / 2
+        let angle = (origin + 0.5) * 2 * .pi
+        return CGPoint(x: middle + middle * cos(angle), y: middle + middle * sin(angle))
+    }
+
+    private func glow(radius: CGFloat) -> some View {
+        Circle()
+            .fill(
+                RadialGradient(
+                    colors: [Color.white, Color.white.opacity(0)],
+                    center: .center,
+                    startRadius: 0,
+                    endRadius: radius
+                )
+            )
+            .frame(width: radius * 2, height: radius * 2)
+    }
+
+    private var ignite: some View {
+        ZStack {
+            glow(radius: 40)
+                .scaleEffect(touchGlowScale)
+                .position(touchPoint)
+                .opacity(touchGlowOpacity)
+            Group {
+                IgniteArc(progress: litProgress, origin: origin)
+                    .stroke(iconStore.accentStyle(opacity: 0.3), style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                IgniteArc(progress: litProgress, origin: origin)
+                    .stroke(iconStore.accentStyle(), style: StrokeStyle(lineWidth: 2.8, lineCap: .round))
+                IgniteArc(progress: litProgress, origin: origin, tipsOnly: true)
+                    .stroke(Color.white, style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
+            }
+            .opacity(litOpacity)
+            glow(radius: 40)
+                .position(meetingPoint)
+                .opacity(meetingGlowOpacity)
+        }
+        .frame(width: Self.size, height: Self.size)
+        .clipShape(Circle())
+    }
 
     @ViewBuilder
     private var restingBackground: some View {
@@ -1802,21 +1872,7 @@ private struct KineticBackButton: View {
     var body: some View {
         ZStack {
             restingBackground
-            ForEach([CGFloat(0), CGFloat(0.5)], id: \.self) { offset in
-                OrbitalRimArc(progress: traceProgress, phaseOffset: offset, arcLength: 0.20)
-                    .stroke(
-                        iconStore.accentStyle(),
-                        style: StrokeStyle(lineWidth: 2.0, lineCap: .round)
-                    )
-                    .padding(0.75)
-                OrbitalRimArc(progress: traceProgress, phaseOffset: offset, arcLength: 0.055)
-                    .stroke(
-                        Color.white.opacity(0.95),
-                        style: StrokeStyle(lineWidth: 2.1, lineCap: .round)
-                    )
-                    .padding(0.75)
-            }
-            .opacity(traceOpacity)
+            ignite
             Image(systemName: "chevron.left")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white)
@@ -1825,32 +1881,52 @@ private struct KineticBackButton: View {
         .allowsHitTesting(false)
         .frame(width: 38, height: 38)
         .overlay {
-            KineticTapButton(label: "Back") {
-                runOrbitalTrace()
+            KineticTapButton(label: "Back") { point in
+                runIgnite(at: point)
                 action()
             }
             .clipShape(Circle())
         }
         .onAppear {
-            runOrbitalTrace()
+            runIgnite(at: nil)
         }
     }
 
-    private func runOrbitalTrace() {
-        traceGeneration += 1
-        let currentGeneration = traceGeneration
-        traceProgress = 0
-        traceOpacity = 0
-        withAnimation(.easeIn(duration: 0.09)) {
-            traceOpacity = 1
+    /// Runs once, and leaves nothing running or showing.
+    private func runIgnite(at point: CGPoint?) {
+        igniteGeneration += 1
+        let currentGeneration = igniteGeneration
+        var atOnce = Transaction()
+        atOnce.disablesAnimations = true
+        withTransaction(atOnce) {
+            touchPoint = point ?? CGPoint(x: Self.size * 0.3, y: Self.size * 0.9)
+            litProgress = 0
+            litOpacity = 1
+            touchGlowOpacity = 0.42
+            touchGlowScale = 0.5
+            meetingGlowOpacity = 0
         }
-        withAnimation(.timingCurve(0.35, 0.0, 0.2, 1.0, duration: 0.90)) {
-            traceProgress = 1.0
+        // The start has to be on screen before it can move on from there.
+        DispatchQueue.main.async {
+            guard igniteGeneration == currentGeneration else { return }
+            withAnimation(.timingCurve(0.45, 0, 0.3, 1, duration: 0.51)) {
+                litProgress = 1
+            }
+            withAnimation(.linear(duration: 0.33)) {
+                touchGlowOpacity = 0
+                touchGlowScale = 0.9
+            }
+            withAnimation(.linear(duration: 0.10).delay(0.44)) {
+                meetingGlowOpacity = 0.85
+            }
+            withAnimation(.linear(duration: 0.28).delay(0.54)) {
+                litOpacity = 0
+            }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.76) {
-            guard traceGeneration == currentGeneration else { return }
-            withAnimation(.easeOut(duration: 0.14)) {
-                traceOpacity = 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.56) {
+            guard igniteGeneration == currentGeneration else { return }
+            withAnimation(.linear(duration: 0.25)) {
+                meetingGlowOpacity = 0
             }
         }
     }

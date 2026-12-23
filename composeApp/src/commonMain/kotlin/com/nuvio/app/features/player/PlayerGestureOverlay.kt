@@ -101,7 +101,7 @@ private val GestureHudFallback = Color(0xFF101218).copy(alpha = 0.74f)
 private val GestureHudDangerColor = Color(0xFFFF8A80)
 
 @Composable
-private fun Modifier.gestureHudGlass(shape: Shape = CircleShape): Modifier =
+internal fun Modifier.gestureHudGlass(shape: Shape = CircleShape): Modifier =
     playerLiquidGlass(
         shape = shape,
         blurRadius = 18.dp,
@@ -241,11 +241,22 @@ internal fun PlayerGestureOverlay(
     useLegacyLayout: Boolean,
     horizontalSafePadding: Dp,
     horizontalPadding: Dp,
+    cinemaLayout: Boolean = false,
+    // Of the whole screen, null over the small film. Only the Cinema layout uses them.
+    metrics: PlayerLayoutMetrics? = null,
 ) {
     AnimatedVisibility(
         visible = currentFeedback != null,
-        enter = if (useLegacyLayout) fadeIn(tween(150)) else fadeIn(tween(140)) + scaleIn(initialScale = 0.94f, animationSpec = tween(160)),
-        exit = if (useLegacyLayout) fadeOut(tween(150)) else fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160)),
+        enter = when {
+            useLegacyLayout -> fadeIn(tween(150))
+            cinemaLayout -> fadeIn(tween(140))
+            else -> fadeIn(tween(140)) + scaleIn(initialScale = 0.94f, animationSpec = tween(160))
+        },
+        exit = when {
+            useLegacyLayout -> fadeOut(tween(150))
+            cinemaLayout -> fadeOut(tween(160))
+            else -> fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160))
+        },
     ) {
         @OptIn(ExperimentalAnimationApi::class)
         val gestureGlassAlpha = transition.animateFloat(
@@ -275,6 +286,10 @@ internal fun PlayerGestureOverlay(
                     }
                 } else {
                     (currentFeedback ?: renderedFeedback)?.let { feedback ->
+                        if (cinemaLayout) {
+                            CinemaGestureFeedback(feedback, metrics, horizontalSafePadding)
+                            return@let
+                        }
                         PlayerGestureFeedback(
                             feedback = feedback,
                             horizontalSafePadding = horizontalSafePadding,

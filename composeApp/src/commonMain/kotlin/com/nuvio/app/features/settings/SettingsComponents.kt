@@ -71,7 +71,7 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.LocalNuvioListItemSpacing
 import com.nuvio.app.core.ui.appTheme
 import com.nuvio.app.core.ui.isKineticTheme
-import com.nuvio.app.core.ui.kineticOrbitalRimTrace
+import com.nuvio.app.core.ui.kineticIgnite
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.NuvioActionLabel
 import com.nuvio.app.core.ui.NuvioBackButton
@@ -545,8 +545,9 @@ internal fun SettingsSwitchControl(
                 if (checked) Modifier.background(palette.accentBrush())
                 else Modifier.background(tokens.colors.borderDefault),
             )
-            .kineticOrbitalRimTrace(
-                enabled = checked && enabled,
+            .kineticIgnite(
+                enabled = enabled,
+                lit = checked,
                 palette = palette,
                 triggerKey = toggleOnCount,
                 shape = CircleShape,

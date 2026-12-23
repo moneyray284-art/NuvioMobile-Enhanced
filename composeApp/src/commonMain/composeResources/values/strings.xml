@@ -2992,9 +2992,12 @@
     <string name="settings_playback_cinema_badges_max_description">Limit how many badges appear in priority order.</string>
     <string name="settings_playback_cinema_badges_max_all">All</string>
     <string name="player_content_advisory">Content Advisory</string>
-    <string name="player_cast_episode_info">Cast &amp; Episode Info</string>
-    <string name="player_resume_playback">Resume Playback</string>
-    <string name="player_show_controls">Show Controls</string>
+    <string name="player_paused_carry_on">Carry on</string>
+    <string name="player_paused_restart">Start again</string>
+    <string name="player_paused_keep_place">Keep my place</string>
+    <string name="player_paused_restart_question">Start from the beginning?</string>
+    <string name="player_paused_restart_detail">You are %1$s in and would lose your place.</string>
+    <string name="player_paused_next_question">Play the next episode now?</string>
     <string name="compose_player_episode_code">S%1$d E%2$d</string>
     <string name="compose_player_more_actions">More controls</string>
     <string name="compose_player_fewer_actions">Fewer controls</string>
@@ -3268,6 +3271,9 @@
     <string name="settings_playback_page_player">Player</string>
     <string name="settings_playback_show_title_logo">Show title logo</string>
     <string name="settings_playback_show_title_logo_description">Use title artwork in the player controls when available. The title text remains as a fallback.</string>
+    <string name="compose_player_subtitle_sync_tab">Sync</string>
+    <string name="settings_playback_side_stage">Side Stage</string>
+    <string name="settings_playback_side_stage_description">When you open a panel such as Sources, Subtitles or Audio, the film moves aside and keeps playing next to it.</string>
     <string name="settings_playback_control_glass">Glass Backgrounds on Controls</string>
     <string name="settings_playback_control_glass_description">Show the translucent round and pill backgrounds behind player buttons, time pills and the bottom bar. Turn off for plain icons and text.</string>
     <string name="settings_playback_show_skip_buttons">Show Skip Buttons</string>
@@ -3458,7 +3464,8 @@
     <string name="theme_section_kinetic_editions">Kinetic Editions</string>
     <string name="theme_liquid_chrome">Liquid Chrome</string>
     <string name="theme_crimson_carbon">Crimson Carbon</string>
-    <string name="theme_royal_cognac">Royal Cognac</string>
-    <string name="theme_solar_eclipse">Solar Eclipse</string>
     <string name="theme_racing_emerald">Racing Emerald</string>
+    <string name="theme_midnight_sapphire">Midnight Sapphire</string>
+    <string name="theme_amethyst_noir">Amethyst Noir</string>
+    <string name="theme_rose_titanium">Rose Titanium</string>
 </resources>

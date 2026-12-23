@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -48,10 +51,13 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
@@ -257,40 +263,6 @@ internal fun BoxScope.SeriesCreditsPipOverlay(
         sanitizeAutoPlaySourceName(autoPlaySourceName)
     }
 
-    val countdownProgress = remember(nextEpisode.videoId) { Animatable(0f) }
-    var reduceMotionActive by remember { mutableStateOf(false) }
-    val totalCountdownSec = if (isStillWatching) {
-        STILL_WATCHING_COUNTDOWN_SECONDS
-    } else {
-        autoPlayCountdownTotalSec.coerceAtLeast(1)
-    }
-
-    LaunchedEffect(
-        nextEpisode.videoId,
-        visible,
-        activeCountdownSec != null,
-        isStillWatching,
-        totalCountdownSec,
-    ) {
-        reduceMotionActive = coroutineContext[MotionDurationScale]?.scaleFactor == 0f
-        val remainingSec = activeCountdownSec
-        if (!visible || remainingSec == null || isStillWatching) {
-            countdownProgress.snapTo(0f)
-            return@LaunchedEffect
-        }
-        val initialFraction = ((totalCountdownSec - remainingSec).toFloat() / totalCountdownSec.toFloat())
-            .coerceIn(0f, 1f)
-        val remainingMillis = (remainingSec.coerceAtLeast(1) * 1_000)
-        countdownProgress.snapTo(initialFraction)
-        countdownProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(
-                durationMillis = remainingMillis,
-                easing = LinearEasing,
-            ),
-        )
-    }
-
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val safeEnd = maxOf(safePadding.calculateRightPadding(layoutDirection), 16.dp)
@@ -322,7 +294,6 @@ internal fun BoxScope.SeriesCreditsPipOverlay(
         val alignStart = !isLandscape || synopsis != null
         val horizontalAlignment = if (alignStart) Alignment.Start else Alignment.End
         val textAlign = if (alignStart) TextAlign.Start else TextAlign.End
-        val showCountdownFill = !isStillWatching && autoPlayCountdownSec != null && !reduceMotionActive
 
         Column(
             modifier = if (isLandscape) {
@@ -429,123 +400,198 @@ internal fun BoxScope.SeriesCreditsPipOverlay(
 
             Spacer(modifier = Modifier.height(if (synopsis != null) 12.dp else 14.dp))
 
-            // Bottom-right action buttons: Watch Credits + Play Now
-            Row(
+            SeriesCreditsActions(
+                episodeKey = nextEpisode.videoId,
+                visible = visible,
+                autoPlayCountdownSec = autoPlayCountdownSec,
+                stillWatchingCountdownSec = stillWatchingCountdownSec,
+                autoPlayCountdownTotalSec = autoPlayCountdownTotalSec,
+                glassEnabled = glassEnabled,
+                onPlayNext = onPlayNext,
+                onWatchCredits = onWatchCredits,
                 modifier = if (isLandscape) Modifier.align(Alignment.End) else Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val secondaryShape = RoundedCornerShape(12.dp)
-                Box(
-                    modifier = Modifier
-                        .clip(secondaryShape)
-                        .then(
-                            if (glassEnabled) {
-                                Modifier
-                                    .ambientLiquidGlass(
-                                        shape = secondaryShape,
-                                        tint = Color(0xFF19191C).copy(alpha = 0.56f),
-                                        fallback = Color.White.copy(alpha = 0.14f),
-                                        blurRadius = 16.dp,
-                                        refractionHeight = 8.dp,
-                                        refractionAmount = 10.dp,
-                                    )
-                                    .glassOutline(1.dp, Color.White.copy(alpha = 0.22f), secondaryShape)
-                            } else {
-                                Modifier
-                                    .background(Color.White.copy(alpha = 0.14f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.20f), secondaryShape)
-                            },
-                        )
-                        .clickable(onClick = onWatchCredits)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        text = if (isStillWatching) {
-                            stringResource(Res.string.player_still_watching_exit)
-                        } else {
-                            stringResource(Res.string.player_credits_pip_watch_credits)
-                        },
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            )
+        }
+    }
+}
 
-                val primaryShape = RoundedCornerShape(12.dp)
-                val primaryFillBase = when {
-                    !showCountdownFill -> Color.White
-                    isKineticTheme -> Color(0xFF14161D).copy(alpha = 0.78f)
-                    else -> Color.White.copy(alpha = 0.22f)
-                }
-                val primaryTextColor = if (showCountdownFill) {
-                    Color.White
+/** Watch credits and Play now, which fills up until the next episode starts by itself. */
+@Composable
+internal fun SeriesCreditsActions(
+    episodeKey: String,
+    visible: Boolean,
+    autoPlayCountdownSec: Int?,
+    stillWatchingCountdownSec: Int?,
+    glassEnabled: Boolean,
+    onPlayNext: () -> Unit,
+    onWatchCredits: () -> Unit,
+    modifier: Modifier = Modifier,
+    autoPlayCountdownTotalSec: Int = NEXT_EPISODE_AUTOPLAY_COUNTDOWN_SECONDS,
+    sameWidth: Boolean = false,
+) {
+    fun RowScope.share(): Modifier = if (sameWidth) Modifier.weight(1f).heightIn(min = 44.dp) else Modifier
+
+    val isStillWatching = stillWatchingCountdownSec != null
+    val activeCountdownSec = stillWatchingCountdownSec ?: autoPlayCountdownSec
+    val isKineticTheme = LocalAppTheme.current.isKineticTheme
+    val palette = LocalThemePalette.current
+
+    val countdownProgress = remember(episodeKey) { Animatable(0f) }
+    var reduceMotionActive by remember { mutableStateOf(false) }
+    val totalCountdownSec = if (isStillWatching) {
+        STILL_WATCHING_COUNTDOWN_SECONDS
+    } else {
+        autoPlayCountdownTotalSec.coerceAtLeast(1)
+    }
+
+    LaunchedEffect(
+        episodeKey,
+        visible,
+        activeCountdownSec != null,
+        isStillWatching,
+        totalCountdownSec,
+    ) {
+        reduceMotionActive = coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+        val remainingSec = activeCountdownSec
+        if (!visible || remainingSec == null || isStillWatching) {
+            countdownProgress.snapTo(0f)
+            return@LaunchedEffect
+        }
+        val initialFraction = ((totalCountdownSec - remainingSec).toFloat() / totalCountdownSec.toFloat())
+            .coerceIn(0f, 1f)
+        val remainingMillis = (remainingSec.coerceAtLeast(1) * 1_000)
+        countdownProgress.snapTo(initialFraction)
+        countdownProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = remainingMillis,
+                easing = LinearEasing,
+            ),
+        )
+    }
+
+    val showCountdownFill = !isStillWatching && autoPlayCountdownSec != null && !reduceMotionActive
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val secondaryShape = RoundedCornerShape(12.dp)
+        Box(
+            modifier = share()
+                .clip(secondaryShape)
+                .then(
+                    if (glassEnabled) {
+                        Modifier
+                            .ambientLiquidGlass(
+                                shape = secondaryShape,
+                                tint = Color(0xFF19191C).copy(alpha = 0.56f),
+                                fallback = Color.White.copy(alpha = 0.14f),
+                                blurRadius = 16.dp,
+                                refractionHeight = 8.dp,
+                                refractionAmount = 10.dp,
+                            )
+                            .glassOutline(1.dp, Color.White.copy(alpha = 0.22f), secondaryShape)
+                    } else {
+                        Modifier
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(1.dp, Color.White.copy(alpha = 0.20f), secondaryShape)
+                    },
+                )
+                .clickable(onClick = onWatchCredits)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (isStillWatching) {
+                    stringResource(Res.string.player_still_watching_exit)
                 } else {
-                    Color.Black
+                    stringResource(Res.string.player_credits_pip_watch_credits)
+                },
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        val primaryShape = RoundedCornerShape(12.dp)
+        val primaryFillBase = when {
+            !showCountdownFill -> Color.White
+            isKineticTheme -> Color(0xFF14161D).copy(alpha = 0.78f)
+            else -> Color.White.copy(alpha = 0.22f)
+        }
+        val primaryTextColor = if (showCountdownFill) {
+            Color.White
+        } else {
+            Color.Black
+        }
+        Row(
+            modifier = share()
+                .clip(primaryShape)
+                .background(primaryFillBase)
+                .border(1.dp, Color.White.copy(alpha = 0.28f), primaryShape)
+                .drawBehind {
+                    if (!showCountdownFill) return@drawBehind
+                    if (isKineticTheme) {
+                        drawRect(Brush.horizontalGradient(palette.accentGradient, startX = 0f, endX = size.width), alpha = 0.20f)
+                    }
+                    val p = countdownProgress.value.coerceIn(0f, 1f)
+                    if (p <= 0f || size.width <= 0f || size.height <= 0f) return@drawBehind
+                    val fillW = size.width * p
+                    if (isKineticTheme) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(palette.accentGradient, startX = 0f, endX = size.width),
+                            size = Size(width = fillW, height = size.height),
+                        )
+                    } else {
+                        drawRect(
+                            color = Color.White.copy(alpha = 0.32f),
+                            size = Size(width = fillW, height = size.height),
+                        )
+                    }
                 }
-                Row(
-                    modifier = Modifier
-                        .clip(primaryShape)
-                        .background(primaryFillBase)
-                        .border(1.dp, Color.White.copy(alpha = 0.28f), primaryShape)
-                        .drawBehind {
-                            if (!showCountdownFill) return@drawBehind
-                            val p = countdownProgress.value.coerceIn(0f, 1f)
-                            if (p <= 0f || size.width <= 0f || size.height <= 0f) return@drawBehind
-                            val fillW = size.width * p
-                            if (isKineticTheme) {
+                .clickable(onClick = onPlayNext)
+                .then(
+                    if (showCountdownFill && isKineticTheme && palette.onSecondary != primaryTextColor) {
+                        // The words turn dark where the bright metal has reached them.
+                        Modifier
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
                                 drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        colors = listOf(
-                                            palette.secondaryVariant.copy(alpha = 0.55f),
-                                            palette.secondary.copy(alpha = 0.42f),
-                                            palette.focusRing.copy(alpha = 0.36f),
-                                        ),
-                                        startX = 0f,
-                                        endX = fillW.coerceAtLeast(1f),
-                                    ),
-                                    size = Size(width = fillW, height = size.height),
-                                )
-                                drawLine(
-                                    color = Color.White.copy(alpha = 0.90f),
-                                    start = Offset(fillW, 0f),
-                                    end = Offset(fillW, size.height),
-                                    strokeWidth = 1.8.dp.toPx(),
-                                )
-                            } else {
-                                drawRect(
-                                    color = Color.White.copy(alpha = 0.32f),
-                                    size = Size(width = fillW, height = size.height),
+                                    color = palette.onSecondary,
+                                    size = Size(size.width * countdownProgress.value.coerceIn(0f, 1f), size.height),
+                                    blendMode = BlendMode.SrcIn,
                                 )
                             }
-                        }
-                        .clickable(onClick = onPlayNext)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = primaryTextColor,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = if (isStillWatching) {
-                            stringResource(Res.string.player_credits_pip_continue_watching)
-                        } else {
-                            stringResource(Res.string.player_credits_pip_play_now)
-                        },
-                        color = primaryTextColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = primaryTextColor,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = if (isStillWatching) {
+                    stringResource(Res.string.player_credits_pip_continue_watching)
+                } else {
+                    stringResource(Res.string.player_credits_pip_play_now)
+                },
+                color = primaryTextColor,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -643,34 +689,36 @@ internal fun BoxScope.MovieCreditsPipOverlay(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(recommendations, key = { "${it.type}:${it.id}" }) { preview ->
-                    Column(
-                        modifier = Modifier
-                            .width(76.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onOpenRecommendation(preview) },
-                    ) {
-                        AsyncImage(
-                            model = preview.poster ?: preview.banner,
-                            contentDescription = preview.name,
-                            modifier = Modifier
-                                .size(width = 76.dp, height = 112.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp)),
-                            contentScale = ContentScale.Crop,
-                        )
-                        Spacer(modifier = Modifier.height(5.dp))
-                        Text(
-                            text = preview.name,
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
+                    MovieCreditsPoster(preview, onClick = { onOpenRecommendation(preview) }, modifier = Modifier.width(76.dp))
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun MovieCreditsPoster(preview: MetaPreview, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(modifier = modifier.clip(shape).clickable(onClick = onClick)) {
+        AsyncImage(
+            model = preview.poster ?: preview.banner,
+            contentDescription = preview.name,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(76f / 112f)
+                .clip(shape)
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), shape),
+            contentScale = ContentScale.Crop,
+        )
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+            text = preview.name,
+            color = Color.White,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }

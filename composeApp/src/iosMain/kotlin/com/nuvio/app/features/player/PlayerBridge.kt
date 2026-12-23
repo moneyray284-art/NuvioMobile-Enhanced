@@ -19,6 +19,8 @@ interface NuvioPlayerBridge {
         lavfOptions: String? = null,
         // Preloads minutes of the video to the phone's storage. Live streams would only fill it up.
         preloadToStorage: Boolean = false,
+        // libmpv `start` value, null for the beginning.
+        startPosition: String? = null,
     )
     fun play()
     fun pause()
@@ -65,6 +67,8 @@ interface NuvioPlayerBridge {
     fun setEmbeddedPreviewMode(enabled: Boolean)
     fun setResizeMode(mode: Int) // 0=Fit, 1=Fill, 2=Zoom
     fun syncVideoSurfaceLayout(width: Double, height: Double)
+    /** While gliding the last picture is only scaled. The video gets its new size at the end. */
+    fun setVideoSurfaceGliding(gliding: Boolean, fillsSurface: Boolean)
     fun getAudioTrackCount(): Int
     fun getAudioTrackIndex(at: Int): Int
     fun getAudioTrackId(at: Int): String

@@ -356,6 +356,7 @@ internal fun CinemaCompactPanelHeader(
     subtitle: String? = null,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     trailingActions: (@Composable RowScope.() -> Unit)? = null,
+    closeBackground: Color = CinemaCloseBackground,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -398,22 +399,26 @@ internal fun CinemaCompactPanelHeader(
             CinemaCircleCloseButton(
                 contentDescription = closeContentDescription,
                 onClick = onDismiss,
+                background = closeBackground,
             )
         }
     }
 }
+
+private val CinemaCloseBackground = Color.White.copy(alpha = 0.11f)
 
 @Composable
 internal fun CinemaCircleCloseButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    background: Color = CinemaCloseBackground,
 ) {
     Box(
         modifier = modifier
             .size(30.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.11f))
+            .background(background)
             .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
             .semantics { this.contentDescription = contentDescription }
             .clickable(role = Role.Button, onClick = onClick),

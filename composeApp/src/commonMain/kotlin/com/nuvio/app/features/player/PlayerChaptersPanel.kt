@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.player.seekpreview.SeekPreviewController
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -63,12 +64,25 @@ internal fun PlayerChaptersPanel(
     onChapterSelected: (Int) -> Unit,
     onDismiss: () -> Unit,
     cinemaDenseSurface: Boolean = false,
+    seekPreview: SeekPreviewController? = null,
     modifier: Modifier = Modifier,
 ) {
     val currentIndex = PlayerChapters.indexAt(chapters, positionMs)
     val listState = rememberLazyListState()
 
     if (cinemaDenseSurface) {
+        val besideFilm = LocalPlayerSideStage.current != null
+        val overFilm = visible && !besideFilm
+        PlayerSidePanel(visible = visible && besideFilm, onDismiss = onDismiss, modifier = modifier) {
+            SideStageChaptersContent(
+                chapters = chapters,
+                currentIndex = currentIndex,
+                seekPreview = seekPreview,
+                onChapterSelected = onChapterSelected,
+                onDismiss = onDismiss,
+            )
+        }
+
         val coroutineScope = rememberCoroutineScope()
         val wheelController = rememberCinemaFocalWheelController(
             listState = listState,
@@ -76,14 +90,14 @@ internal fun PlayerChaptersPanel(
             initialFocusIndex = currentIndex.coerceAtLeast(0),
             scope = coroutineScope,
         )
-        LaunchedEffect(visible) {
-            if (visible && chapters.isNotEmpty()) {
+        LaunchedEffect(overFilm) {
+            if (overFilm && chapters.isNotEmpty()) {
                 val target = currentIndex.coerceAtLeast(0)
                 wheelController.programmaticScrollTo(target, chapters.size, resetFocus = true)
             }
         }
         PlayerSidePanel(
-            visible = visible,
+            visible = overFilm,
             onDismiss = onDismiss,
             cinemaDenseSurface = true,
             titleArtwork = true,

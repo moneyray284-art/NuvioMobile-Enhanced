@@ -1,5 +1,6 @@
 package com.nuvio.app.core.ui
 
+import androidx.compose.ui.geometry.Offset
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
@@ -310,12 +311,21 @@ internal fun FloatingNavigationBar(
                             ) {
                                 Box(
                                     Modifier.matchParentSize()
-                                        .kineticOrbitalRimTrace(
+                                        .kineticIgnite(
                                             enabled = appTheme.isKineticTheme && gradientRimPalette != null,
                                             palette = gradientRimPalette ?: MaterialTheme.themePalette,
                                             triggerKey = Pair(appTheme, selectedIndex),
                                             shape = floatingBarShape,
                                             strokeWidth = 2.dp,
+                                            glowOverContent = true,
+                                            // From under the chosen tab, also when it was dragged to.
+                                            origin = { bar ->
+                                                if (visualSelectedIndex in items.indices) {
+                                                    Offset(bar.width * (visualSelectedIndex + 0.5f) / items.size, bar.height)
+                                                } else {
+                                                    kineticIgniteRestingOrigin(bar)
+                                                }
+                                            },
                                         )
                                         .drawWithCache {
                                             val outline = floatingBarShape.createOutline(size, layoutDirection, this)

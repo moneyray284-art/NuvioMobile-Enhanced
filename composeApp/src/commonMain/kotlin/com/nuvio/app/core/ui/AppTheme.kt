@@ -21,9 +21,10 @@ import nuvio.composeapp.generated.resources.theme_sakura
 import nuvio.composeapp.generated.resources.theme_matcha
 import nuvio.composeapp.generated.resources.theme_liquid_chrome
 import nuvio.composeapp.generated.resources.theme_crimson_carbon
-import nuvio.composeapp.generated.resources.theme_royal_cognac
-import nuvio.composeapp.generated.resources.theme_solar_eclipse
 import nuvio.composeapp.generated.resources.theme_racing_emerald
+import nuvio.composeapp.generated.resources.theme_midnight_sapphire
+import nuvio.composeapp.generated.resources.theme_amethyst_noir
+import nuvio.composeapp.generated.resources.theme_rose_titanium
 import org.jetbrains.compose.resources.StringResource
 
 enum class AppTheme {
@@ -47,18 +48,20 @@ enum class AppTheme {
     MATCHA,
     LIQUID_CHROME,
     CRIMSON_CARBON,
-    ROYAL_COGNAC,
-    SOLAR_ECLIPSE,
     RACING_EMERALD,
+    MIDNIGHT_SAPPHIRE,
+    AMETHYST_NOIR,
+    ROSE_TITANIUM,
 }
 
 val AppTheme.isKineticTheme: Boolean
     get() = when (this) {
         AppTheme.LIQUID_CHROME,
         AppTheme.CRIMSON_CARBON,
-        AppTheme.ROYAL_COGNAC,
-        AppTheme.SOLAR_ECLIPSE,
-        AppTheme.RACING_EMERALD -> true
+        AppTheme.RACING_EMERALD,
+        AppTheme.MIDNIGHT_SAPPHIRE,
+        AppTheme.AMETHYST_NOIR,
+        AppTheme.ROSE_TITANIUM -> true
         else -> false
     }
 
@@ -77,9 +80,10 @@ val AppTheme.isGradientTheme: Boolean
         AppTheme.MATCHA,
         AppTheme.LIQUID_CHROME,
         AppTheme.CRIMSON_CARBON,
-        AppTheme.ROYAL_COGNAC,
-        AppTheme.SOLAR_ECLIPSE,
-        AppTheme.RACING_EMERALD -> true
+        AppTheme.RACING_EMERALD,
+        AppTheme.MIDNIGHT_SAPPHIRE,
+        AppTheme.AMETHYST_NOIR,
+        AppTheme.ROSE_TITANIUM -> true
         else -> false
     }
 
@@ -105,7 +109,8 @@ val AppTheme.labelRes: StringResource
         AppTheme.MATCHA -> Res.string.theme_matcha
         AppTheme.LIQUID_CHROME -> Res.string.theme_liquid_chrome
         AppTheme.CRIMSON_CARBON -> Res.string.theme_crimson_carbon
-        AppTheme.ROYAL_COGNAC -> Res.string.theme_royal_cognac
-        AppTheme.SOLAR_ECLIPSE -> Res.string.theme_solar_eclipse
         AppTheme.RACING_EMERALD -> Res.string.theme_racing_emerald
+        AppTheme.MIDNIGHT_SAPPHIRE -> Res.string.theme_midnight_sapphire
+        AppTheme.AMETHYST_NOIR -> Res.string.theme_amethyst_noir
+        AppTheme.ROSE_TITANIUM -> Res.string.theme_rose_titanium
     }

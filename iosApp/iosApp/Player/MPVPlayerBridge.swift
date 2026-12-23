@@ -39,14 +39,15 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
 
     func loadFile(url: String) { ensurePlayerViewController().loadFile(url) }
     func setDemuxerLavfOptions(options: String) { ensurePlayerViewController().demuxerLavfOptions = options }
-    func loadFileWithAudio(videoUrl: String, audioUrl: String?, headersJson: String?, subtitlesJson: String?, lavfOptions: String?, preloadToStorage: Bool) {
+    func loadFileWithAudio(videoUrl: String, audioUrl: String?, headersJson: String?, subtitlesJson: String?, lavfOptions: String?, preloadToStorage: Bool, startPosition: String?) {
         ensurePlayerViewController().loadFile(
             videoUrl,
             audioUrl: audioUrl,
             requestHeaders: parseRequestHeaders(headersJson),
             subtitles: parseSubtitles(subtitlesJson),
             lavfOptions: lavfOptions ?? "",
-            preloadToStorage: preloadToStorage
+            preloadToStorage: preloadToStorage,
+            startPosition: startPosition
         )
     }
 
@@ -170,6 +171,9 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func setResizeMode(mode: Int32) { playerVC?.setResize(Int(mode)) }
     func syncVideoSurfaceLayout(width: Double, height: Double) {
         playerVC?.syncVideoSurfaceLayout(size: CGSize(width: width, height: height))
+    }
+    func setVideoSurfaceGliding(gliding: Bool, fillsSurface: Bool) {
+        playerVC?.setVideoSurfaceGliding(gliding, fillsSurface: fillsSurface)
     }
 
     // Audio tracks
@@ -438,6 +442,7 @@ private struct PendingLoadRequest {
     let subtitles: [PluginSubtitle]
     let lavfOptions: String
     let preloadToStorage: Bool
+    let startPosition: String?
     let queuedAtUptime: TimeInterval
 }
 
@@ -482,6 +487,10 @@ final class MPVPlayerViewController: UIViewController {
     private var lastAppliedDrawableSize: CGSize = .zero
     private var externallyManagedViewSize: CGSize?
     private var pendingSurfaceLayoutWorkItems: [DispatchWorkItem] = []
+    /// Set while the surface moves to another size: whether the picture covers it, or fits into it.
+    private var glideFillsSurface: Bool?
+    private var filtersBeforeGlide: (magnification: CALayerContentsFilter, minification: CALayerContentsFilter)?
+    private var pictureShapeWorkItem: DispatchWorkItem?
     private var pendingLoadRequest: PendingLoadRequest?
     private var startupSubtitles: [PluginSubtitle] = []
     /// mpv's sub-add needs a loaded file. An add-on subtitle selected before that (Nuvio restores
@@ -899,13 +908,16 @@ final class MPVPlayerViewController: UIViewController {
         guard isViewLoaded else { return }
         if let size, size.width > 1, size.height > 1 {
             externallyManagedViewSize = size
+            // On the way Compose moves the view together with the frame it draws. The size comes in before
+            // that frame, so using it here would put the picture ahead of its space, with black next to it.
+            if glideFillsSurface != nil { return }
             applyExternallyManagedViewSize(size)
         }
         view.setNeedsLayout()
         view.layoutIfNeeded()
         layoutPlayerSurfaces()
 
-        if scheduleDeferredPasses {
+        if scheduleDeferredPasses, glideFillsSurface == nil {
             scheduleDeferredSurfaceLayoutPasses()
         }
     }
@@ -921,6 +933,61 @@ final class MPVPlayerViewController: UIViewController {
             pendingSurfaceLayoutWorkItems.append(workItem)
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
         }
+    }
+
+    /// mpv keeps its size on the way, because a new swapchain for every step would stutter. Only the layer
+    /// is scaled. At the end mpv gets the new size once.
+    func setVideoSurfaceGliding(_ gliding: Bool, fillsSurface: Bool) {
+        guard isViewLoaded else { return }
+        if gliding {
+            if glideFillsSurface == nil {
+                pendingSurfaceLayoutWorkItems.forEach { $0.cancel() }
+                pendingSurfaceLayoutWorkItems.removeAll(keepingCapacity: true)
+                releasePictureShape()
+                filtersBeforeGlide = (metalLayer.magnificationFilter, metalLayer.minificationFilter)
+                metalLayer.magnificationFilter = .linear
+                metalLayer.minificationFilter = .linear
+            }
+            glideFillsSurface = fillsSurface
+            layoutPlayerSurfaces()
+        } else if let fills = glideFillsSurface {
+            glideFillsSurface = nil
+            if let filtersBeforeGlide {
+                metalLayer.magnificationFilter = filtersBeforeGlide.magnification
+                metalLayer.minificationFilter = filtersBeforeGlide.minification
+            }
+            filtersBeforeGlide = nil
+            // The last picture of the old size stays in shape until the first one of the new size.
+            metalLayer.heldContentsGravity = fills ? .resizeAspectFill : .resizeAspect
+            let release = DispatchWorkItem { [weak self] in self?.releasePictureShape() }
+            pictureShapeWorkItem = release
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: release)
+            syncVideoSurfaceLayoutNow(scheduleDeferredPasses: true)
+        }
+    }
+
+    private func releasePictureShape() {
+        pictureShapeWorkItem?.cancel()
+        pictureShapeWorkItem = nil
+        metalLayer.heldContentsGravity = nil
+    }
+
+    /// Scales the picture mpv has already drawn, in the middle of the space it has now.
+    private func layoutGlidingSurface(in bounds: CGRect, fillsSurface: Bool) {
+        let drawn = metalLayer.bounds.size
+        guard drawn.width > 1, drawn.height > 1, bounds.width > 1, bounds.height > 1 else { return }
+        let horizontal = bounds.width / drawn.width
+        let vertical = bounds.height / drawn.height
+        let scale = fillsSurface ? max(horizontal, vertical) : min(horizontal, vertical)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        metalLayer.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
+        metalLayer.position = CGPoint(
+            x: (bounds.width - drawn.width * scale) / 2,
+            y: (bounds.height - drawn.height * scale) / 2
+        )
+        pictureInPictureController?.displayLayer.frame = bounds
+        CATransaction.commit()
     }
 
     private func applyExternallyManagedViewSize(_ size: CGSize) {
@@ -984,6 +1051,10 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     private func layoutPlayerSurfaces() {
+        if let glideFillsSurface {
+            layoutGlidingSurface(in: view.bounds, fillsSurface: glideFillsSurface)
+            return
+        }
         let bounds = CGRect(origin: .zero, size: externallyManagedViewSize ?? view.bounds.size)
         guard bounds.width > 1, bounds.height > 1 else { return }
 
@@ -996,6 +1067,7 @@ final class MPVPlayerViewController: UIViewController {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         metalLayer.contentsScale = scale
+        metalLayer.setAffineTransform(.identity)
         metalLayer.position = .zero
         metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
         pictureInPictureController?.displayLayer.frame = bounds
@@ -1438,7 +1510,7 @@ final class MPVPlayerViewController: UIViewController {
 
     // MARK: - Playback API
 
-    func loadFile(_ urlString: String, audioUrl: String? = nil, requestHeaders: [String: String] = [:], subtitles: [PluginSubtitle] = [], lavfOptions: String = "", preloadToStorage: Bool = false) {
+    func loadFile(_ urlString: String, audioUrl: String? = nil, requestHeaders: [String: String] = [:], subtitles: [PluginSubtitle] = [], lavfOptions: String = "", preloadToStorage: Bool = false, startPosition: String? = nil) {
         let request = PendingLoadRequest(
             urlString: urlString,
             audioUrl: audioUrl,
@@ -1446,6 +1518,7 @@ final class MPVPlayerViewController: UIViewController {
             subtitles: subtitles,
             lavfOptions: lavfOptions,
             preloadToStorage: preloadToStorage,
+            startPosition: startPosition,
             queuedAtUptime: ProcessInfo.processInfo.systemUptime
         )
 
@@ -1489,7 +1562,7 @@ final class MPVPlayerViewController: UIViewController {
         let sanitizedHeaders = sanitizeRequestHeaders(request.requestHeaders)
         InAppLogBridge.shared.info(
             tag: "MPV/iOS",
-            message: "loadfile url=\(redactedPlaybackUrlForLogs(request.urlString)) audio=\(!(request.audioUrl ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) subtitles=\(request.subtitles.count) headers=\(sanitizedHeaders.keys.sorted().joined(separator: ","))"
+            message: "loadfile url=\(redactedPlaybackUrlForLogs(request.urlString)) audio=\(!(request.audioUrl ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) subtitles=\(request.subtitles.count) headers=\(sanitizedHeaders.keys.sorted().joined(separator: ",")) start=\(request.startPosition ?? "none")"
         )
         activeRequestHeaders = sanitizedHeaders
         applyRequestHeaders(sanitizedHeaders)
@@ -1510,6 +1583,12 @@ final class MPVPlayerViewController: UIViewController {
         invalidateMediaInfoCache()
         isFileLoaded = false
         startupSubtitles = request.subtitles
+        // Opens the file there instead of showing its beginning and seeking afterwards. The option stays
+        // set for the files that follow, so each load gives its own value.
+        let startPosition = isRecoveringFromDeviceLoss
+            ? Self.mpvStart(atSeconds: deviceLossResumeSeconds)
+            : request.startPosition
+        setStringProperty("start", startPosition ?? "none")
         command("loadfile", args: [request.urlString, "replace"])
         scheduleStartupWatchdog()
         if let audioUrl = request.audioUrl, !audioUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1517,6 +1596,11 @@ final class MPVPlayerViewController: UIViewController {
                 self?.command("audio-add", args: [audioUrl, "select"], checkForErrors: false)
             }
         }
+    }
+
+    private static func mpvStart(atSeconds seconds: Double) -> String? {
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        return String(format: "+%.3f", locale: Locale(identifier: "en_US_POSIX"), seconds)
     }
 
     private func isViewportReadyForPlayback(queuedAtUptime: TimeInterval) -> Bool {
@@ -1942,14 +2026,14 @@ final class MPVPlayerViewController: UIViewController {
         isFileLoaded = false
         scheduleStartupWatchdog()
         let coreGeneration = mpvGeneration
+        // Where the file was asked to open, for one that never got that far.
+        let requestedStart = lastLoadRequest?.startPosition
         mpvQueue.async { [weak self] in
             guard let self, self.mpvGeneration == coreGeneration else { return }
             guard self.mpv != nil, let path = self.getString("path") else { return }
-            let pos = self.getDouble("time-pos")
+            let start = Self.mpvStart(atSeconds: self.getDouble("time-pos")) ?? requestedStart
+            self.setStringProperty("start", start ?? "none")
             self.command("loadfile", args: [path, "replace"])
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                self?.command("seek", args: [String(format: "%.3f", pos), "absolute"])
-            }
         }
     }
 
