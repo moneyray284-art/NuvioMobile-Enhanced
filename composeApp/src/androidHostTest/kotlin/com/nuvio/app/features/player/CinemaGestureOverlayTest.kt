@@ -51,6 +51,7 @@ class CinemaGestureOverlayTest {
     private var controls by mutableStateOf(true)
     private var guide by mutableStateOf(false)
     private var party by mutableStateOf(false)
+    private var onScreen by mutableStateOf(true)
     private var completed = 0
 
     private val warnings = listOf(
@@ -75,7 +76,7 @@ class CinemaGestureOverlayTest {
                     val metrics = PlayerLayoutMetrics.fromWidth(width)
                     Box(Modifier.testTag("screen").size(width, height).background(film)) {
                         CinemaSkipGlow(feedback, Modifier.fillMaxSize())
-                        TestCinemaControls(
+                        if (onScreen) TestCinemaControls(
                             metrics = metrics,
                             showControls = controls,
                             warnings = warnings,
@@ -213,6 +214,19 @@ class CinemaGestureOverlayTest {
         assertEquals(1, completed)
         compose.onNodeWithContentDescription("Violence: Severe").assertDoesNotExist()
         advance(8_000)
+        assertEquals(1, completed)
+    }
+
+    @Test
+    fun aPanelEndsTheAdvisoryAndItDoesNotStartAgain() {
+        show()
+        startGuide()
+        change { onScreen = false }
+        advance(400)
+        assertEquals(1, completed)
+        change { onScreen = true }
+        advance(1_500)
+        compose.onNodeWithContentDescription("Violence: Severe").assertDoesNotExist()
         assertEquals(1, completed)
     }
 

@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -105,6 +106,10 @@ internal fun rememberCinemaAdvisory(
             else -> return@LaunchedEffect
         }
         complete()
+    }
+    // A panel or the lock takes it off the screen half way. It has been seen then, and does not start again.
+    DisposableEffect(state) {
+        onDispose { if (state.isShown) complete() }
     }
     return state
 }
