@@ -39,14 +39,15 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
 
     func loadFile(url: String) { ensurePlayerViewController().loadFile(url) }
     func setDemuxerLavfOptions(options: String) { ensurePlayerViewController().demuxerLavfOptions = options }
-    func loadFileWithAudio(videoUrl: String, audioUrl: String?, headersJson: String?, subtitlesJson: String?, lavfOptions: String?, preloadToStorage: Bool) {
+    func loadFileWithAudio(videoUrl: String, audioUrl: String?, headersJson: String?, subtitlesJson: String?, lavfOptions: String?, preloadToStorage: Bool, startPosition: String?) {
         ensurePlayerViewController().loadFile(
             videoUrl,
             audioUrl: audioUrl,
             requestHeaders: parseRequestHeaders(headersJson),
             subtitles: parseSubtitles(subtitlesJson),
             lavfOptions: lavfOptions ?? "",
-            preloadToStorage: preloadToStorage
+            preloadToStorage: preloadToStorage,
+            startPosition: startPosition
         )
     }
 
@@ -441,6 +442,7 @@ private struct PendingLoadRequest {
     let subtitles: [PluginSubtitle]
     let lavfOptions: String
     let preloadToStorage: Bool
+    let startPosition: String?
     let queuedAtUptime: TimeInterval
 }
 
@@ -1508,7 +1510,7 @@ final class MPVPlayerViewController: UIViewController {
 
     // MARK: - Playback API
 
-    func loadFile(_ urlString: String, audioUrl: String? = nil, requestHeaders: [String: String] = [:], subtitles: [PluginSubtitle] = [], lavfOptions: String = "", preloadToStorage: Bool = false) {
+    func loadFile(_ urlString: String, audioUrl: String? = nil, requestHeaders: [String: String] = [:], subtitles: [PluginSubtitle] = [], lavfOptions: String = "", preloadToStorage: Bool = false, startPosition: String? = nil) {
         let request = PendingLoadRequest(
             urlString: urlString,
             audioUrl: audioUrl,
@@ -1516,6 +1518,7 @@ final class MPVPlayerViewController: UIViewController {
             subtitles: subtitles,
             lavfOptions: lavfOptions,
             preloadToStorage: preloadToStorage,
+            startPosition: startPosition,
             queuedAtUptime: ProcessInfo.processInfo.systemUptime
         )
 
@@ -1559,7 +1562,7 @@ final class MPVPlayerViewController: UIViewController {
         let sanitizedHeaders = sanitizeRequestHeaders(request.requestHeaders)
         InAppLogBridge.shared.info(
             tag: "MPV/iOS",
-            message: "loadfile url=\(redactedPlaybackUrlForLogs(request.urlString)) audio=\(!(request.audioUrl ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) subtitles=\(request.subtitles.count) headers=\(sanitizedHeaders.keys.sorted().joined(separator: ","))"
+            message: "loadfile url=\(redactedPlaybackUrlForLogs(request.urlString)) audio=\(!(request.audioUrl ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) subtitles=\(request.subtitles.count) headers=\(sanitizedHeaders.keys.sorted().joined(separator: ",")) start=\(request.startPosition ?? "none")"
         )
         activeRequestHeaders = sanitizedHeaders
         applyRequestHeaders(sanitizedHeaders)
@@ -1580,6 +1583,12 @@ final class MPVPlayerViewController: UIViewController {
         invalidateMediaInfoCache()
         isFileLoaded = false
         startupSubtitles = request.subtitles
+        // Opens the file there instead of showing its beginning and seeking afterwards. The option stays
+        // set for the files that follow, so each load gives its own value.
+        let startPosition = isRecoveringFromDeviceLoss
+            ? Self.mpvStart(atSeconds: deviceLossResumeSeconds)
+            : request.startPosition
+        setStringProperty("start", startPosition ?? "none")
         command("loadfile", args: [request.urlString, "replace"])
         scheduleStartupWatchdog()
         if let audioUrl = request.audioUrl, !audioUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1587,6 +1596,11 @@ final class MPVPlayerViewController: UIViewController {
                 self?.command("audio-add", args: [audioUrl, "select"], checkForErrors: false)
             }
         }
+    }
+
+    private static func mpvStart(atSeconds seconds: Double) -> String? {
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        return String(format: "+%.3f", locale: Locale(identifier: "en_US_POSIX"), seconds)
     }
 
     private func isViewportReadyForPlayback(queuedAtUptime: TimeInterval) -> Bool {
@@ -2012,14 +2026,14 @@ final class MPVPlayerViewController: UIViewController {
         isFileLoaded = false
         scheduleStartupWatchdog()
         let coreGeneration = mpvGeneration
+        // Where the file was asked to open, for one that never got that far.
+        let requestedStart = lastLoadRequest?.startPosition
         mpvQueue.async { [weak self] in
             guard let self, self.mpvGeneration == coreGeneration else { return }
             guard self.mpv != nil, let path = self.getString("path") else { return }
-            let pos = self.getDouble("time-pos")
+            let start = Self.mpvStart(atSeconds: self.getDouble("time-pos")) ?? requestedStart
+            self.setStringProperty("start", start ?? "none")
             self.command("loadfile", args: [path, "replace"])
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                self?.command("seek", args: [String(format: "%.3f", pos), "absolute"])
-            }
         }
     }
 

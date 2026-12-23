@@ -19,6 +19,8 @@ interface NuvioPlayerBridge {
         lavfOptions: String? = null,
         // Preloads minutes of the video to the phone's storage. Live streams would only fill it up.
         preloadToStorage: Boolean = false,
+        // libmpv `start` value, null for the beginning.
+        startPosition: String? = null,
     )
     fun play()
     fun pause()

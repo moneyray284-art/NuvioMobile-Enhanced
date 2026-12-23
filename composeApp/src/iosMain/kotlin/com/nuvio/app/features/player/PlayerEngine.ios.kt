@@ -147,6 +147,9 @@ actual fun PlatformPlayerSurface(
     val latestOnControllerReady = rememberUpdatedState(onControllerReady)
     val latestOnSnapshot = rememberUpdatedState(onSnapshot)
     val latestOnError = rememberUpdatedState(onError)
+    val latestOnInitialPositionHandled = rememberUpdatedState(onInitialPositionHandled)
+    val latestInitialPositionRequestKey = rememberUpdatedState(initialPositionRequestKey)
+    val latestStartPosition = rememberUpdatedState(mpvStartPosition(initialPositionMs, initialProgressFraction))
     val density = LocalDensity.current
     PlayerSettingsRepository.ensureLoaded()
     val playerSettings by PlayerSettingsRepository.uiState.collectAsStateWithLifecycle()
@@ -697,6 +700,7 @@ actual fun PlatformPlayerSurface(
             playbackDrm.mpvDemuxerLavfOptions()
         }
         val playbackSource = moveUrlCredentialsToHeader(sourceUrl, sourceHeaders)
+        val startPosition = latestStartPosition.value
         bridge.loadFileWithAudio(
             videoUrl = playbackSource.url,
             audioUrl = sourceAudioUrl,
@@ -704,7 +708,12 @@ actual fun PlatformPlayerSurface(
             subtitlesJson = encodeExternalSubtitlesForBridge(externalSubtitles),
             lavfOptions = lavfOptions,
             preloadToStorage = !liveStream,
+            startPosition = startPosition,
         )
+        if (startPosition != null) {
+            // Opened there, so nobody has to seek once it is loaded.
+            latestInitialPositionRequestKey.value?.let { key -> latestOnInitialPositionHandled.value(key, true) }
+        }
         if (playWhenReady) {
             InAppLogger.debug("Player/iOS", "initial play requested")
             bridge.play()
