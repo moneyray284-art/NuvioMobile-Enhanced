@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +33,8 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_player_tap_to_unlock
 import org.jetbrains.compose.resources.stringResource
 
-private val LockedInk = Color(0xFF090B10)
+// The row behind the button is the glass; the button only lightens it.
+private val UnlockTint = Color.White.copy(alpha = 0.20f)
 
 /** The locked Cinema player: unlocking and the time line share one row, so the picture stays clear. */
 @Composable
@@ -50,8 +52,8 @@ internal fun CinemaLockedOverlay(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(160.dp)
-                .shadeBehindGlass(topAlpha = 0f, bottomAlpha = 0.6f),
+                .height(200.dp)
+                .shadeBehindGlass(topAlpha = 0f, bottomAlpha = 0.84f),
         )
         Row(
             modifier = Modifier
@@ -70,17 +72,18 @@ internal fun CinemaLockedOverlay(
                 modifier = Modifier
                     .height(46.dp)
                     .clip(CircleShape)
-                    .background(Color.White)
+                    .background(UnlockTint)
+                    .border(0.75.dp, PlayerGlassRim, CircleShape)
                     .clickable(role = Role.Button, onClick = onUnlock)
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Lock, contentDescription = null, tint = LockedInk, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                 Text(
                     text = stringResource(Res.string.compose_player_tap_to_unlock),
                     style = MaterialTheme.nuvioTypeScale.bodyMd.copy(fontWeight = FontWeight.SemiBold),
-                    color = LockedInk,
+                    color = Color.White,
                     maxLines = 1,
                     softWrap = false,
                 )
