@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -130,5 +131,32 @@ class SideStageSubtitlesTest {
         compose.onNodeWithText("Font Size").assertDoesNotExist()
         compose.onAllNodesWithText("Subtitles").onLast().performClick()
         compose.onNodeWithText("Release.1").assertExists()
+    }
+
+    @Test
+    fun theSyncDetailsHaveTheCloseButtonOfTheOtherPanels() {
+        AutoSyncSyncedSubtitle.mark(addons[0].url, AutoSyncState.SYNCED)
+        var closed = 0
+        var beside by mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalPlayerSideStage provides stage.takeIf { beside }) {
+                    SubtitleSyncPanel(
+                        panel = SubtitleSyncPanelState(addons[0].url, audioSyncAvailable = true, override = null),
+                        positionMs = 0L,
+                        userDelayMs = 250,
+                        onAction = {},
+                        onDismiss = { closed++ },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Synced", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Close").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close").assertIsDisplayed().performClick()
+        assertEquals(1, closed)
+
+        compose.runOnUiThread { beside = false }
+        compose.onNodeWithText("Close").assertIsDisplayed()
     }
 }
