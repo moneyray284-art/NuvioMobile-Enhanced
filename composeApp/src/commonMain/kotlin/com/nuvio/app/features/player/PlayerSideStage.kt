@@ -90,6 +90,14 @@ internal data class SideStageLayout(
 internal val LocalPlayerSideStage = compositionLocalOf<SideStageLayout?> { null }
 
 /**
+ * A film that is zoomed in or stretched to the whole screen keeps the shape of the screen when it gets
+ * small. With the shape of the video it would first arrive as a cut-out and then jump to the whole
+ * picture. An upright screen is too tall for that.
+ */
+internal fun smallFilmKeepsScreenShape(width: Dp, height: Dp, resizeMode: PlayerResizeMode, zoom: Float): Boolean =
+    width > height && (resizeMode != PlayerResizeMode.Fit || zoom != 1f)
+
+/**
  * Sideways the panel takes the end of the screen and the film the rest; upright the film is on top and
  * the panel below it. Null when the screen is too small for both, so the panel lies over the film.
  */
@@ -151,15 +159,17 @@ internal fun rememberSideStageLayout(
     height: Dp,
     videoAspectRatio: Float,
     panelShare: Float = StagePanelShare,
+    keepsScreenShape: Boolean = false,
 ): SideStageLayout? {
+    val aspect = if (keepsScreenShape && height > 0.dp) width / height else videoAspectRatio
     val safe = WindowInsets.safeDrawing.asPaddingValues()
     val direction = LocalLayoutDirection.current
     val start = safe.calculateStartPadding(direction)
     val end = safe.calculateEndPadding(direction)
     val top = safe.calculateTopPadding()
     val bottom = safe.calculateBottomPadding()
-    return remember(width, height, start, end, top, bottom, videoAspectRatio, panelShare) {
-        sideStageLayout(width, height, start, end, top, bottom, videoAspectRatio, panelShare)
+    return remember(width, height, start, end, top, bottom, aspect, panelShare) {
+        sideStageLayout(width, height, start, end, top, bottom, aspect, panelShare)
     }
 }
 

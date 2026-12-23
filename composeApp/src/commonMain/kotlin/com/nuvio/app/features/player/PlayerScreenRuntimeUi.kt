@@ -284,11 +284,16 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     }
     val creditsPipActive = seriesCreditsPipActive || movieCreditsPipActive
     val videoAspectRatio by rememberVideoAspectRatio()
+    // Derived, so that a pinch does not compose all of this again with every step.
+    val keepsScreenShape by remember(this, layoutWidthDp, layoutHeightDp) {
+        derivedStateOf { smallFilmKeepsScreenShape(layoutWidthDp, layoutHeightDp, resizeMode, videoZoom) }
+    }
     val sideStageLayout = rememberSideStageLayout(
         width = layoutWidthDp,
         height = layoutHeightDp,
         videoAspectRatio = videoAspectRatio,
         panelShare = if (isPartyBesideFilm()) StagePartyPanelShare else StagePanelShare,
+        keepsScreenShape = keepsScreenShape,
     )
     val stageIsFree = canMoveFilmAside && !isInPip && fold == null && partyPanelInset <= 0.dp
     val creditsOnStage = creditsPipActive && stageIsFree && sideStageLayout != null
@@ -307,7 +312,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     )
     // Also true on the way there and back.
     val filmBeside = !filmGlide.isFull
-    val filmFitsStage = rememberFilmFitsStage(sideStageActive, filmGlide)
+    val filmFitsStage = rememberFilmFitsStage(sideStageActive, filmGlide) && !keepsScreenShape
     LaunchedEffect(playerController, creditsInCorner, filmFitsStage) {
         if (videoZoom != 1f) {
             playerController?.setVideoZoom(if (creditsInCorner || filmFitsStage) 1f else videoZoom)

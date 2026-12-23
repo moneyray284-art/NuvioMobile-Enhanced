@@ -5,11 +5,27 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlayerSideStageTest {
+    @Test
+    fun aZoomedFilmKeepsTheShapeOfTheScreen() {
+        assertTrue(smallFilmKeepsScreenShape(932.dp, 430.dp, PlayerResizeMode.Zoom, 1f))
+        assertTrue(smallFilmKeepsScreenShape(932.dp, 430.dp, PlayerResizeMode.Fill, 1f))
+        assertTrue(smallFilmKeepsScreenShape(932.dp, 430.dp, PlayerResizeMode.Fit, 1.2f), "zoomed in with two fingers")
+        assertFalse(smallFilmKeepsScreenShape(932.dp, 430.dp, PlayerResizeMode.Fit, 1f))
+        assertFalse(smallFilmKeepsScreenShape(430.dp, 932.dp, PlayerResizeMode.Zoom, 1f), "upright")
+
+        val stage = assertNotNull(sideStageLayout(932.dp, 430.dp, 59.dp, 59.dp, 0.dp, 21.dp, 932f / 430f))
+        assertEquals(932f / 430f, stage.video.width / stage.video.height, 0.001f)
+        // So its picture covers the small film and the whole screen without being cut off, both ways.
+        val full = SideStageRect(0.dp, 0.dp, 932.dp, 430.dp)
+        assertEquals(stage.video.width / full.width, stage.video.height / full.height, 0.001f)
+    }
+
 
     private val wide = 16f / 9f
 

@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -173,6 +174,10 @@ private fun PlayerScreenRuntime.RenderSideStageSeekPicture() {
             }
         }
     }
+    val density = LocalDensity.current
+    val keepsScreenShape = with(density) {
+        smallFilmKeepsScreenShape(layoutSize.width.toDp(), layoutSize.height.toDp(), resizeMode, videoZoom)
+    }
     val preview = activeSeekPreview
     val durationMs = playbackSnapshot.durationMs
     if (preview != null && durationMs > 0L) {
@@ -185,8 +190,8 @@ private fun PlayerScreenRuntime.RenderSideStageSeekPicture() {
     }
     SeekPreviewCover(
         picture = if (isScrubbingTimeline) preview?.frame?.bitmap else seekLanding?.bitmap,
-        resizeMode = PlayerResizeMode.Fit,
-        zoom = 1f,
+        resizeMode = if (keepsScreenShape) resizeMode else PlayerResizeMode.Fit,
+        zoom = if (keepsScreenShape) videoZoom else 1f,
         shade = 0f,
         modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(SideStageVideoCorner)),
     )
