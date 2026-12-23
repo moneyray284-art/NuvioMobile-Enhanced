@@ -3,18 +3,24 @@ package com.nuvio.app.features.player
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.AppTheme
+import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
 import org.junit.Rule
@@ -36,12 +42,12 @@ class CreditsSidePanelTest {
     private val stage = checkNotNull(sideStageLayout(844.dp, 390.dp, 59.dp, 59.dp, 0.dp, 21.dp, 16f / 9f))
     private val did = mutableListOf<String>()
 
-    private fun show(content: @Composable () -> Unit) {
+    private fun show(theme: AppTheme = AppTheme.WHITE, content: @Composable () -> Unit) {
         // The countdown on the button runs on.
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            MaterialTheme {
-                Box(Modifier.size(844.dp, 390.dp)) {
+            NuvioTheme(appTheme = theme) {
+                Box(Modifier.testTag("screen").size(844.dp, 390.dp)) {
                     CompositionLocalProvider(LocalPlayerSideStage provides stage, content = content)
                 }
             }
@@ -88,6 +94,49 @@ class CreditsSidePanelTest {
         compose.onNodeWithText("Watch Credits").performClick()
         compose.onNodeWithContentDescription("Close").performClick()
         assertEquals(listOf("next", "credits", "close"), did)
+    }
+
+    @Test
+    fun thePictureSitsInTheTopCornerAndPlaysTheNextEpisode() {
+        show { NextEpisode() }
+        val picture = compose.onNodeWithContentDescription("Next episode thumbnail").getUnclippedBoundsInRoot()
+        val panel = stage.panel
+        assertEquals((panel.x + panel.width).value, picture.right.value, 1f)
+        assertEquals(panel.y.value, picture.top.value, 1f)
+        assertTrue(picture.right - picture.left < panel.width * 0.8f, "not the whole width: $picture")
+        val title = compose.onNodeWithText("S1 E5 · Slack Tide").getUnclippedBoundsInRoot()
+        assertTrue(title.bottom > picture.bottom, "the words are below the picture: $title, $picture")
+
+        compose.onNodeWithContentDescription("Next episode thumbnail").performClick()
+        assertEquals(listOf("next"), did)
+    }
+
+    /** How many pixels of Play Now, away from its words, are the full green of Racing Emerald: left and right half. */
+    private fun fullGreen(): Pair<Int, Int> {
+        val words = compose.onNodeWithText("Play Now", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val screen: PixelMap = compose.onNodeWithTag("screen").captureToImage().toPixelMap()
+        val centre = ((words.left + words.right).value / 2).toInt()
+        val y = words.top.value.toInt() - 5
+        fun count(xs: IntRange) = xs.count { x -> screen[x, y].let { it.green > 0.6f && it.green > it.red + 0.1f } }
+        return count(centre - 60 until centre) to count(centre until centre + 60)
+    }
+
+    @Test
+    fun playNowFillsWithTheMetalOfAKineticTheme() {
+        show(AppTheme.RACING_EMERALD) { NextEpisode() }
+        compose.mainClock.advanceTimeBy(3_200)
+        val (left, right) = fullGreen()
+        assertTrue(left > 25, "filled on the left: $left")
+        assertTrue(right < 12, "not yet on the right: $right")
+        compose.mainClock.advanceTimeBy(3_600)
+        assertTrue(fullGreen().second > 40, "filled near the end: ${fullGreen()}")
+    }
+
+    @Test
+    fun playNowStaysPlainOnOtherThemes() {
+        show(AppTheme.WHITE) { NextEpisode() }
+        compose.mainClock.advanceTimeBy(5_000)
+        assertEquals(0 to 0, fullGreen())
     }
 
     @Test

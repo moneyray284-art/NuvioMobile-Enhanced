@@ -51,10 +51,13 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
@@ -531,27 +534,16 @@ internal fun SeriesCreditsActions(
                 .border(1.dp, Color.White.copy(alpha = 0.28f), primaryShape)
                 .drawBehind {
                     if (!showCountdownFill) return@drawBehind
+                    if (isKineticTheme) {
+                        drawRect(Brush.horizontalGradient(palette.accentGradient, startX = 0f, endX = size.width), alpha = 0.20f)
+                    }
                     val p = countdownProgress.value.coerceIn(0f, 1f)
                     if (p <= 0f || size.width <= 0f || size.height <= 0f) return@drawBehind
                     val fillW = size.width * p
                     if (isKineticTheme) {
                         drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    palette.secondaryVariant.copy(alpha = 0.55f),
-                                    palette.secondary.copy(alpha = 0.42f),
-                                    palette.focusRing.copy(alpha = 0.36f),
-                                ),
-                                startX = 0f,
-                                endX = fillW.coerceAtLeast(1f),
-                            ),
+                            brush = Brush.horizontalGradient(palette.accentGradient, startX = 0f, endX = size.width),
                             size = Size(width = fillW, height = size.height),
-                        )
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.90f),
-                            start = Offset(fillW, 0f),
-                            end = Offset(fillW, size.height),
-                            strokeWidth = 1.8.dp.toPx(),
                         )
                     } else {
                         drawRect(
@@ -561,6 +553,23 @@ internal fun SeriesCreditsActions(
                     }
                 }
                 .clickable(onClick = onPlayNext)
+                .then(
+                    if (showCountdownFill && isKineticTheme && palette.onSecondary != primaryTextColor) {
+                        // The words turn dark where the bright metal has reached them.
+                        Modifier
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    color = palette.onSecondary,
+                                    size = Size(size.width * countdownProgress.value.coerceIn(0f, 1f), size.height),
+                                    blendMode = BlendMode.SrcIn,
+                                )
+                            }
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
