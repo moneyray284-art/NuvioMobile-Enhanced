@@ -244,44 +244,6 @@ object ThemeColors {
         backgroundCard = Color(0xFF24161A),
     )
 
-    val RoyalCognac = ThemeColorPalette(
-        secondary = Color(0xFFF59E0B),
-        secondaryVariant = Color(0xFF78350F),
-        accentGradient = listOf(
-            Color(0xFF78350F),
-            Color(0xFFD97706),
-            Color(0xFFF59E0B),
-            Color(0xFFFEF3C7),
-        ),
-        nativeAccentHex = "#F59E0B",
-        onSecondary = Color(0xFF0E0906),
-        onSecondaryVariant = Color.White,
-        focusRing = Color(0xFFFCD34D),
-        focusBackground = Color(0xFF3A2410),
-        background = Color(0xFF0E0906),
-        backgroundElevated = Color(0xFF1C130C),
-        backgroundCard = Color(0xFF281B12),
-    )
-
-    val SolarEclipse = ThemeColorPalette(
-        secondary = Color(0xFFEF4444),
-        secondaryVariant = Color(0xFF991B1B),
-        accentGradient = listOf(
-            Color(0xFF991B1B),
-            Color(0xFFEF4444),
-            Color(0xFFFB923C),
-            Color(0xFFFEF08A),
-        ),
-        nativeAccentHex = "#FB923C",
-        onSecondary = Color(0xFF0D0707),
-        onSecondaryVariant = Color.White,
-        focusRing = Color(0xFFFDE047),
-        focusBackground = Color(0xFF381515),
-        background = Color(0xFF0D0707),
-        backgroundElevated = Color(0xFF1B1010),
-        backgroundCard = Color(0xFF261515),
-    )
-
     val RacingEmerald = ThemeColorPalette(
         secondary = Color(0xFF10B981),
         secondaryVariant = Color(0xFF064E3B),
@@ -299,6 +261,63 @@ object ThemeColors {
         background = Color(0xFF050B08),
         backgroundElevated = Color(0xFF0D1913),
         backgroundCard = Color(0xFF13241C),
+    )
+
+    val MidnightSapphire = ThemeColorPalette(
+        secondary = Color(0xFF2F6BFF),
+        secondaryVariant = Color(0xFF10235E),
+        accentGradient = listOf(
+            Color(0xFF10235E),
+            Color(0xFF2F6BFF),
+            Color(0xFF5F8DFF),
+            Color(0xFF1B46B8),
+        ),
+        nativeAccentHex = "#9DBDFF",
+        onSecondary = Color.White,
+        onSecondaryVariant = Color.White,
+        focusRing = Color(0xFF9DBDFF),
+        focusBackground = Color(0xFF14224A),
+        background = Color(0xFF06080F),
+        backgroundElevated = Color(0xFF0F1422),
+        backgroundCard = Color(0xFF161D31),
+    )
+
+    val AmethystNoir = ThemeColorPalette(
+        secondary = Color(0xFF8B3DFF),
+        secondaryVariant = Color(0xFF3B1468),
+        accentGradient = listOf(
+            Color(0xFF3B1468),
+            Color(0xFF8B3DFF),
+            Color(0xFFA66DFF),
+            Color(0xFF5F21B8),
+        ),
+        nativeAccentHex = "#CFAAFF",
+        onSecondary = Color.White,
+        onSecondaryVariant = Color.White,
+        focusRing = Color(0xFFCFAAFF),
+        focusBackground = Color(0xFF2A1748),
+        background = Color(0xFF0A0710),
+        backgroundElevated = Color(0xFF161020),
+        backgroundCard = Color(0xFF20172F),
+    )
+
+    val RoseTitanium = ThemeColorPalette(
+        secondary = Color(0xFFE0A1A0),
+        secondaryVariant = Color(0xFF6B3A40),
+        accentGradient = listOf(
+            Color(0xFF6B3A40),
+            Color(0xFFE0A1A0),
+            Color(0xFFFFEDE8),
+            Color(0xFFB06A6C),
+        ),
+        nativeAccentHex = "#FFCFC8",
+        onSecondary = Color(0xFF120A0A),
+        onSecondaryVariant = Color.White,
+        focusRing = Color(0xFFFFCFC8),
+        focusBackground = Color(0xFF3A2023),
+        background = Color(0xFF0D0909),
+        backgroundElevated = Color(0xFF1A1213),
+        backgroundCard = Color(0xFF26191B),
     )
 
     fun getColorPalette(
@@ -325,9 +344,10 @@ object ThemeColors {
         AppTheme.SUNSET -> Sunset
         AppTheme.LIQUID_CHROME -> LiquidChrome
         AppTheme.CRIMSON_CARBON -> CrimsonCarbon
-        AppTheme.ROYAL_COGNAC -> RoyalCognac
-        AppTheme.SOLAR_ECLIPSE -> SolarEclipse
         AppTheme.RACING_EMERALD -> RacingEmerald
+        AppTheme.MIDNIGHT_SAPPHIRE -> MidnightSapphire
+        AppTheme.AMETHYST_NOIR -> AmethystNoir
+        AppTheme.ROSE_TITANIUM -> RoseTitanium
     }
 }
 

@@ -306,6 +306,19 @@ class ThemeSettingsRepositoryTest {
     }
 
     @Test
+    fun replacedKineticEditionsMoveToTheClosestOneThatStayed() {
+        mapOf(
+            "SOLAR_ECLIPSE" to AppTheme.CRIMSON_CARBON,
+            "ROYAL_COGNAC" to AppTheme.ROSE_TITANIUM,
+        ).forEach { (replaced, closest) ->
+            ThemeSettingsStorage.saveSelectedTheme(replaced)
+            ThemeSettingsRepository.applyProfileTheme(ProfileRepository.activeProfileId)
+
+            assertEquals(closest, ThemeSettingsRepository.selectedTheme.value, replaced)
+        }
+    }
+
+    @Test
     fun applyingAnotherProfileReloadsItsGradientOpacityBeforePublishingTheTheme() {
         val preferences = RuntimeEnvironment.getApplication()
             .getSharedPreferences("nuvio_theme_settings", Context.MODE_PRIVATE)

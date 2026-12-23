@@ -49,7 +49,7 @@ import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.ThemeColors
 import com.nuvio.app.core.ui.accentBrush
 import com.nuvio.app.core.ui.isKineticTheme
-import com.nuvio.app.core.ui.kineticOrbitalRimTrace
+import com.nuvio.app.core.ui.kineticIgnite
 import com.nuvio.app.core.ui.labelRes
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.membership.MemberAccessRepository
@@ -222,7 +222,6 @@ private fun ThemeChip(
         ThemeColors.getColorPalette(theme, customColors)
     }
     var tapCount by remember { mutableIntStateOf(0) }
-    val isKineticSelected = theme.isKineticTheme && isSelected
     Column(
         modifier = modifier
             .clip(tokens.shapes.compactCard)
@@ -244,10 +243,11 @@ private fun ThemeChip(
                     if (isSelected) Modifier.border(tokens.borders.medium, palette.focusRing, CircleShape)
                     else Modifier,
                 )
-                .kineticOrbitalRimTrace(
-                    enabled = isKineticSelected,
+                .kineticIgnite(
+                    enabled = theme.isKineticTheme,
+                    lit = isSelected,
                     palette = palette,
-                    triggerKey = Pair(theme, tapCount),
+                    triggerKey = Triple(theme, isSelected, tapCount),
                     shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,

@@ -31,7 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,10 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,12 +69,48 @@ import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
 import com.nuvio.app.features.player.glassOutline
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import kotlin.time.TimeSource
 
 private object FixedMotionDurationScale : MotionDurationScale {
     override val scaleFactor: Float = 1f
 }
+
+private val SkipButtonCorner = 16.dp
+
+/** What the player last reported. */
+@Immutable
+data class SkipButtonPlayback(
+    val positionMs: Long,
+    val durationMs: Long,
+    val isPlaying: Boolean,
+    val speed: Float,
+)
+
+/** Carries [into] on between two reports of the position, in steps too small to notice. */
+@Composable
+private fun FollowInterval(interval: SkipInterval, playback: SkipButtonPlayback, into: MutableFloatState) {
+    LaunchedEffect(interval) { into.floatValue = 0f }
+    LaunchedEffect(interval, playback) {
+        val lengthMs = ((interval.endTime - interval.startTime) * 1000.0).toLong().coerceAtLeast(1L)
+        val stepMs = fuseStepMs(lengthMs)
+        val since = TimeSource.Monotonic.markNow()
+        while (true) {
+            val passedMs = since.elapsedNow().inWholeMilliseconds
+            val ahead = if (playback.isPlaying) (passedMs.coerceAtMost(LongestGuessMs) * playback.speed).toLong() else 0L
+            val next = skipIntervalProgress(interval, playback.positionMs + ahead, playback.durationMs) ?: return@LaunchedEffect
+            // A report slightly behind the last guess does not send the fuse back; a jump back in the film does.
+            if (next > into.floatValue || (into.floatValue - next) * lengthMs > SeekBackMs) into.floatValue = next
+            if (!playback.isPlaying || passedMs >= LongestGuessMs) return@LaunchedEffect
+            delay(stepMs)
+        }
+    }
+}
+
+private const val LongestGuessMs = 500L
+private const val SeekBackMs = 1_000f
 
 @Composable
 fun SkipIntroButton(
@@ -90,6 +124,8 @@ fun SkipIntroButton(
     overlayEnabled: Boolean = true,
     keepVisibleWhenHudHidden: Boolean = false,
     glassEnabled: Boolean = true,
+    /** Where the film is, for a button that stays as long as the interval does. */
+    playback: SkipButtonPlayback? = null,
 ) {
     var lastType by remember { mutableStateOf(interval?.type) }
     var lastSkipsToPostCredits by remember { mutableStateOf(skipsToPostCredits) }
@@ -145,7 +181,13 @@ fun SkipIntroButton(
 
     val isVisible = shouldShow && (!autoHidden || controlsVisible || keepVisibleWhenHudHidden)
     val timerActive = shouldShow && !autoHidden && !controlsVisible && !keepVisibleWhenHudHidden && !dismissed
-    val liquidMercuryEnabled = isKineticTheme && timerActive && !reduceMotionActive
+    // A button that stays for the whole interval has no timer of its own, so it follows the film.
+    val intervalProgress = remember { mutableFloatStateOf(0f) }
+    val followed = playback?.takeIf { isKineticTheme && keepVisibleWhenHudHidden && isVisible && !reduceMotionActive }
+    val intervalLit = followed != null && interval != null &&
+        skipIntervalProgress(interval, followed.positionMs, followed.durationMs) != null
+    if (intervalLit) FollowInterval(interval!!, followed!!, intervalProgress)
+    val fuseEnabled = isKineticTheme && !reduceMotionActive && (timerActive || intervalLit)
 
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
@@ -176,7 +218,7 @@ fun SkipIntroButton(
             transitionSpec = { tween(if (targetState == EnterExitState.Visible) 300 else 200) },
             label = "skip_intro_alpha",
         ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
-        val shape = RoundedCornerShape(16.dp)
+        val shape = RoundedCornerShape(SkipButtonCorner)
         CompositionLocalProvider(LocalNativeGlassAlphaState provides contentAlphaState) {
             Column(
                 modifier = Modifier
@@ -205,55 +247,15 @@ fun SkipIntroButton(
                             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
                     },
                 )
-                .drawBehind {
-                    if (!liquidMercuryEnabled) return@drawBehind
-                    val p = progress.value.coerceIn(0f, 1f)
-                    if (p <= 0f || size.width <= 0f || size.height <= 0f) return@drawBehind
-
-                    val fillW = size.width * p
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                palette.secondary.copy(alpha = 0.08f),
-                                palette.secondary.copy(alpha = 0.24f),
-                                palette.focusRing.copy(alpha = 0.40f),
-                            ),
-                            startX = 0f,
-                            endX = fillW.coerceAtLeast(1f),
-                        ),
-                        size = Size(width = fillW, height = size.height),
-                    )
-
-                    val edgeAlpha = when {
-                        p < 0.05f -> p / 0.05f
-                        p > 0.95f -> (1f - p) / 0.05f
-                        else -> 1f
-                    }.coerceIn(0f, 1f)
-
-                    if (edgeAlpha > 0f) {
-                        val glowWidthPx = 6.dp.toPx()
-                        val glowStart = (fillW - glowWidthPx).coerceAtLeast(0f)
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    palette.focusRing.copy(alpha = 0.36f * edgeAlpha),
-                                ),
-                                startX = glowStart,
-                                endX = fillW.coerceAtLeast(glowStart + 1f),
-                            ),
-                            topLeft = Offset(glowStart, 0f),
-                            size = Size(width = fillW - glowStart, height = size.height),
-                        )
-                        val meniscusPx = 1.8.dp.toPx()
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.88f * edgeAlpha),
-                            start = Offset(fillW, 0f),
-                            end = Offset(fillW, size.height),
-                            strokeWidth = meniscusPx,
-                        )
-                    }
-                }
+                .then(
+                    if (fuseEnabled) {
+                        Modifier.kineticFuse(palette, SkipButtonCorner) {
+                            if (intervalLit) intervalProgress.floatValue else progress.value
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .pointerInput(swipeEnabled, dismissThreshold) {
                     if (!swipeEnabled) return@pointerInput
                     detectHorizontalDragGestures(
@@ -309,7 +311,7 @@ fun SkipIntroButton(
                     .clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)),
                 contentAlignment = Alignment.BottomStart,
             ) {
-                if (timerActive && !liquidMercuryEnabled) {
+                if (timerActive && !fuseEnabled) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

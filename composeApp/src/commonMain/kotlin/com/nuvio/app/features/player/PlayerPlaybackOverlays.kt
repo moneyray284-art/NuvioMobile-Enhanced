@@ -1,5 +1,9 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.player.skip.SkipButtonPlayback
+import com.nuvio.app.core.ui.isKineticTheme
+import com.nuvio.app.core.ui.appTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -241,6 +245,18 @@ internal fun BoxScope.PlayerPlaybackOverlays(
                 controlsVisible = controlsVisible,
                 overlayEnabled = !hideCinemaSkipOverlays,
                 keepVisibleWhenHudHidden = keepSkipIntroVisibleWhenHudHidden,
+                playback = if (
+                    keepSkipIntroVisibleWhenHudHidden && activeSkipInterval != null && MaterialTheme.appTheme.isKineticTheme
+                ) {
+                    SkipButtonPlayback(
+                        positionMs = playbackSnapshot.positionMs,
+                        durationMs = playbackSnapshot.durationMs,
+                        isPlaying = playbackSnapshot.isPlaying && !playbackSnapshot.isLoading,
+                        speed = playbackSnapshot.playbackSpeed,
+                    )
+                } else {
+                    null
+                },
                 glassEnabled = skipOverlayGlassEnabled,
                 onSkip = {
                     activeSkipInterval?.let(onSkipInterval)

@@ -95,9 +95,10 @@ class ThemeAccessTest {
         val expectedKinetic = listOf(
             AppTheme.LIQUID_CHROME,
             AppTheme.CRIMSON_CARBON,
-            AppTheme.ROYAL_COGNAC,
-            AppTheme.SOLAR_ECLIPSE,
             AppTheme.RACING_EMERALD,
+            AppTheme.MIDNIGHT_SAPPHIRE,
+            AppTheme.AMETHYST_NOIR,
+            AppTheme.ROSE_TITANIUM,
         )
         val standard = availableStandardAppThemes(CosmeticEntitlements.None)
         val allAvailable = availableAppThemes(CosmeticEntitlements.None)

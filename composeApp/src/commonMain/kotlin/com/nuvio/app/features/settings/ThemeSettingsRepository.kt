@@ -158,6 +158,9 @@ object ThemeSettingsRepository {
             "AURORA_VEIL", "AMETHYST", "VELVET_ECLIPSE",
             "CRIMSON", "OCEAN", "VIOLET", "EMERALD", "AMBER", "ROSE",
             "TITANIUM_MIST", "DUSK_SLATE", "OBSIDIAN_BRONZE" -> AppTheme.WHITE
+            // Kinetic Editions that made way for new ones go to the closest one that stayed.
+            "SOLAR_ECLIPSE" -> AppTheme.CRIMSON_CARBON
+            "ROYAL_COGNAC" -> AppTheme.ROSE_TITANIUM
             null -> null
             else -> runCatching { AppTheme.valueOf(stored.uppercase()) }.getOrNull()
         }

@@ -3464,7 +3464,8 @@
     <string name="theme_section_kinetic_editions">Kinetic Editions</string>
     <string name="theme_liquid_chrome">Liquid Chrome</string>
     <string name="theme_crimson_carbon">Crimson Carbon</string>
-    <string name="theme_royal_cognac">Royal Cognac</string>
-    <string name="theme_solar_eclipse">Solar Eclipse</string>
     <string name="theme_racing_emerald">Racing Emerald</string>
+    <string name="theme_midnight_sapphire">Midnight Sapphire</string>
+    <string name="theme_amethyst_noir">Amethyst Noir</string>
+    <string name="theme_rose_titanium">Rose Titanium</string>
 </resources>
