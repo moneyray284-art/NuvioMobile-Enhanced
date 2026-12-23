@@ -1,6 +1,5 @@
 package com.nuvio.app.features.player
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -200,38 +199,24 @@ private fun StreamBadge.rankForCinemaFusion(): RankedCinemaFusionBadge? {
 private fun String.isDolbyVisionBadgeName(): Boolean =
     Regex("DOLBY[ ._-]*VISION|\\bDOVI\\b|\\bDV\\b").containsMatchIn(uppercase())
 
-private val PlayerBadgesGlassShape = RoundedCornerShape(10.dp)
-
+/** Every badge brings its own backing, so the row has no glass of its own behind them. */
 @Composable
 internal fun PlayerBadges(
     badges: List<StreamBadge>,
     modifier: Modifier = Modifier,
 ) {
     if (badges.isEmpty()) return
-    val glassEnabled = LocalPlayerControlGlassEnabled.current
-    val containerModifier = if (glassEnabled) {
-        modifier.playerLiquidGlass(
-            shape = PlayerBadgesGlassShape,
-            refractionHeight = 6.dp,
-            refractionAmount = 8.dp,
-        )
-    } else {
-        modifier
-    }
     Layout(
         content = { badges.forEach { StreamBadgeImage(badge = it, size = StreamBadgeChipSize.PLAYER) } },
-        modifier = containerModifier,
+        modifier = modifier,
     ) { measurables, constraints ->
-        val horizontalPad = if (glassEnabled) 8.dp.roundToPx() else 0
-        val verticalPad = if (glassEnabled) 4.dp.roundToPx() else 0
-        val innerMaxWidth = (constraints.maxWidth - horizontalPad * 2).coerceAtLeast(0)
         val gap = 4.dp.roundToPx()
-        val placeables = measurables.map { it.measure(Constraints(maxWidth = innerMaxWidth)) }
+        val placeables = measurables.map { it.measure(Constraints(maxWidth = constraints.maxWidth)) }
         var width = 0
         var visibleCount = 0
         for (placeable in placeables) {
             val next = if (visibleCount == 0) placeable.width else width + gap + placeable.width
-            if (next > innerMaxWidth) break
+            if (next > constraints.maxWidth) break
             width = next
             visibleCount++
         }
@@ -240,10 +225,10 @@ internal fun PlayerBadges(
         }
         val visible = placeables.take(visibleCount)
         val height = visible.maxOfOrNull { it.height } ?: 0
-        layout(width + horizontalPad * 2, height + verticalPad * 2) {
-            var x = horizontalPad
+        layout(width, height) {
+            var x = 0
             visible.forEach { placeable ->
-                placeable.placeRelative(x, verticalPad + (height - placeable.height) / 2)
+                placeable.placeRelative(x, (height - placeable.height) / 2)
                 x += placeable.width + gap
             }
         }
