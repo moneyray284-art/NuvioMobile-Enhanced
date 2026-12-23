@@ -146,12 +146,15 @@ private fun PlayerScreenRuntime.RenderAroundSmallFilm(
                 },
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
             )
+            val cinemaLayout = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA
+            if (cinemaLayout) CinemaSkipGlow(feedback, Modifier.clip(RoundedCornerShape(SideStageVideoCorner)))
             PlayerGestureOverlay(
                 currentFeedback = feedback,
                 renderedFeedback = renderedGestureFeedback,
                 useLegacyLayout = false,
                 horizontalSafePadding = 0.dp,
                 horizontalPadding = 0.dp,
+                cinemaLayout = cinemaLayout,
             )
         }
     }

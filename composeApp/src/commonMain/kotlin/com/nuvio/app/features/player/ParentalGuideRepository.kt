@@ -22,6 +22,8 @@ data class ParentalGuideResult(
 data class ParentalWarning(
     val label: String,
     val severity: String,
+    /** From 1 for mild to 3 for severe. */
+    val strength: Int = 2,
 )
 
 internal data class ParentalGuideLabels(
@@ -134,6 +136,11 @@ internal fun buildParentalWarnings(
                     "moderate" -> labels.moderate
                     "mild" -> labels.mild
                     else -> severity
+                },
+                strength = when (severity.lowercase()) {
+                    "severe" -> 3
+                    "mild" -> 1
+                    else -> 2
                 },
             )
         }

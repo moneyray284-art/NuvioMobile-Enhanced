@@ -78,6 +78,12 @@ internal data class GestureFeedbackState(
     val secondaryMessageArgs: List<Any> = emptyList(),
     val secondaryMessageColor: Color? = null,
     val level: Float? = null,
+    /** Set for a skip of a few seconds, by a double tap or a button. */
+    val skipSeconds: Long? = null,
+    /** Goes up with every skip, so the same one again is seen as a new one. */
+    val repeat: Int = 0,
+    /** The film plays faster for as long as the finger holds it. */
+    val isHeld: Boolean = false,
 )
 
 

@@ -193,6 +193,8 @@ internal fun BoxScope.PlayerPlaybackOverlays(
         useLegacyLayout = useLegacyLayout,
         horizontalSafePadding = horizontalSafePadding,
         horizontalPadding = metrics.horizontalPadding,
+        cinemaLayout = useCinemaLayout,
+        metrics = metrics,
     )
 
 

@@ -746,6 +746,10 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             )
         }
 
+        // Below the controls, so its light does not colour the logo or the buttons.
+        if (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA && !sideStageActive) {
+            CinemaSkipGlow(currentGestureFeedback, videoModifier)
+        }
         RenderPlayerControls(
             isEpisode = isEpisode,
             folded = fold != null,
@@ -1318,6 +1322,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             parentalWarnings = parentalWarnings,
             showParentalGuide = showParentalGuide,
             onParentalGuideAnimationComplete = { showParentalGuide = false },
+            advisoryInterrupted = sideStageActive || showSubtitleSyncByEar ||
+                advisoryMakesWay(liveGestureFeedback ?: gestureFeedback, partyActive),
             onScrubChange = { positionMs ->
                 isScrubbingTimeline = true
                 scrubbingPositionMs = positionMs

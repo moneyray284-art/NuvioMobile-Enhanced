@@ -131,8 +131,25 @@ internal fun PlayerScreenRuntime.showSeekFeedback(direction: PlayerSeekDirection
             } else {
                 GestureFeedbackIcon.SeekBackward
             },
+            skipSeconds = seconds,
+            repeat = ++skipFeedbackCount,
         ),
     )
+}
+
+/** Whether [feedback] needs the place where the content advisory is. */
+internal fun advisoryMakesWay(feedback: GestureFeedbackState?, partyActive: Boolean): Boolean = when {
+    feedback == null || feedback.skipSeconds != null -> false
+    // In a watch party the advisory sits lower, where the volume bar begins.
+    feedback.level != null -> partyActive
+    else -> true
+}
+
+/** In the Cinema layout pressing a skip button again adds up, like tapping on does. */
+private fun PlayerScreenRuntime.skippedSoFarMs(direction: PlayerSeekDirection): Long {
+    if (playerSettingsUiState.playerLayoutMode != PlayerLayoutMode.CINEMA) return 0L
+    val icon = if (direction == PlayerSeekDirection.Forward) GestureFeedbackIcon.SeekForward else GestureFeedbackIcon.SeekBackward
+    return (gestureFeedback?.takeIf { it.icon == icon }?.skipSeconds ?: 0L) * 1_000L
 }
 
 internal fun PlayerScreenRuntime.showHorizontalSeekPreview(previewPositionMs: Long, baselinePositionMs: Long) {
@@ -285,9 +302,15 @@ internal fun PlayerScreenRuntime.seekBy(offsetMs: Long) {
     publishPartyPlayback(positionMs = targetMs)
     controlsVisible = true
     when {
-        offsetMs > 0L -> showSeekFeedback(PlayerSeekDirection.Forward, offsetMs)
+        offsetMs > 0L -> showSeekFeedback(
+            PlayerSeekDirection.Forward,
+            skippedSoFarMs(PlayerSeekDirection.Forward) + offsetMs,
+        )
         offsetMs < 0L -> {
-            showSeekFeedback(PlayerSeekDirection.Backward, abs(offsetMs))
+            showSeekFeedback(
+                PlayerSeekDirection.Backward,
+                skippedSoFarMs(PlayerSeekDirection.Backward) + abs(offsetMs),
+            )
             notifyRewindOccurred(fromPositionMs)
         }
     }
@@ -453,6 +476,7 @@ internal fun PlayerScreenRuntime.activateHoldToSpeed() {
     liveGestureFeedback = GestureFeedbackState(
         message = formatPlaybackSpeedLabel(targetSpeed),
         icon = GestureFeedbackIcon.Speed,
+        isHeld = true,
     )
     hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
 }

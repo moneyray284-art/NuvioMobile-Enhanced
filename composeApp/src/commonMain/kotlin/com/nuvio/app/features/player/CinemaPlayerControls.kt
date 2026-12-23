@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeContent
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +47,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -185,6 +187,9 @@ internal fun CinemaBufferingIndicator() {
     }
 }
 
+/** The end time and two buttons, for as long as they have not been on screen to be measured. */
+private val CinemaTopRightMinWidth = 248.dp
+
 @Composable
 internal fun CinemaPlayerControls(
     title: String,
@@ -205,6 +210,7 @@ internal fun CinemaPlayerControls(
     parentalWarnings: List<ParentalWarning>,
     showParentalGuide: Boolean,
     onParentalGuideAnimationComplete: () -> Unit,
+    advisoryInterrupted: Boolean,
     onInteraction: () -> Unit,
     onLockToggle: () -> Unit,
     onBack: () -> Unit,
@@ -265,6 +271,7 @@ internal fun CinemaPlayerControls(
     val safeHorizontal = horizontalSafePadding + metrics.horizontalPadding
     var moreMenuOpen by remember { mutableStateOf(false) }
     var barTouched by remember { mutableStateOf(false) }
+    var topRightWidthPx by remember { mutableIntStateOf(0) }
     val scrubFade = animateFloatAsState(
         targetValue = if (barTouched && seekPreview != null) 0f else 1f,
         animationSpec = tween(150),
@@ -314,13 +321,32 @@ internal fun CinemaPlayerControls(
         }
         val hasHours = playbackSnapshot.durationMs >= 3_600_000L
 
+        val advisory = rememberCinemaAdvisory(
+            count = parentalWarnings.size,
+            visible = showParentalGuide,
+            interrupted = advisoryInterrupted,
+            onComplete = onParentalGuideAnimationComplete,
+        )
+        // Beside the lock and back buttons and the end time, or under them where there is no room:
+        // on an upright phone, and in a watch party, whose members are shown in the middle.
+        val advisoryUnderButtons = partyActive || isNarrowCinema(maxWidth, maxHeight)
+        if (advisory.isShown) {
+            CinemaAdvisoryShade(
+                state = advisory,
+                besideControls = showPlaybackControls,
+                low = advisoryUnderButtons,
+                height = if (advisoryUnderButtons) toolbarTopInset + CinemaTopButtonSize + 178.dp else CinemaTopShadeHeight,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+
         if (showPlaybackControls) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(156.dp)
+                    .height(CinemaTopShadeHeight)
                     .align(Alignment.TopCenter)
-                    .shadeBehindGlass(topAlpha = 0.52f, bottomAlpha = 0f),
+                    .shadeBehindGlass(topAlpha = CinemaTopShadeAlpha, bottomAlpha = 0f),
             )
             Box(
                 modifier = Modifier
@@ -353,6 +379,7 @@ internal fun CinemaPlayerControls(
                     glassEnabled = glassEnabled,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .cinemaTitleAnchor()
                         .playerScrubFade(scrubFade),
                 ) }
 
@@ -571,6 +598,7 @@ internal fun CinemaPlayerControls(
             }
             CompositionLocalProvider(LocalNativeGlassAlphaState provides combinedTopRightAlpha) {
                 Row(
+                    modifier = Modifier.onSizeChanged { topRightWidthPx = it.width },
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -600,20 +628,22 @@ internal fun CinemaPlayerControls(
             }
         }
 
-        // Kept mounted while HUD visibility changes so the one-shot advisory animation does not restart.
-        ParentalGuideOverlay(
-            warnings = parentalWarnings,
-            isVisible = showParentalGuide,
-            onAnimationComplete = onParentalGuideAnimationComplete,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 20.dp,
-                top = 16.dp,
-            ),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top))
-                .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Horizontal)),
-        )
+        if (advisory.isShown) {
+            val besideWidth = with(LocalDensity.current) { topRightWidthPx.toDp() }
+                .coerceAtLeast(CinemaTopRightMinWidth) + 14.dp
+            val freeWidth = maxWidth - safeHorizontal * 2 - if (advisoryUnderButtons) 0.dp else besideWidth
+            CinemaAdvisoryRow(
+                warnings = parentalWarnings,
+                state = advisory,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(
+                        start = safeHorizontal,
+                        top = toolbarTopInset + if (advisoryUnderButtons) CinemaTopButtonSize + 8.dp else 0.dp,
+                    )
+                    .widthIn(max = freeWidth.coerceAtLeast(0.dp)),
+            )
+        }
     }
 }
 
