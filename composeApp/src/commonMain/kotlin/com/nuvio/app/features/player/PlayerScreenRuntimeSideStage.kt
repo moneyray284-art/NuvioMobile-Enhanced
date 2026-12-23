@@ -3,14 +3,17 @@ package com.nuvio.app.features.player
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContent
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,6 +21,8 @@ import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
 import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import com.nuvio.app.features.party.PartyRepository
+import com.nuvio.app.features.player.seekpreview.SeekPreviewCover
+import com.nuvio.app.features.player.seekpreview.SeekPreviewRequests
 import com.nuvio.app.features.player.skip.internalSkipAction
 import com.nuvio.app.features.player.skip.skipLabel
 import com.nuvio.app.features.ratings.rememberCanRate
@@ -55,9 +60,16 @@ internal fun PlayerScreenRuntime.RenderSideStageInfo(
             },
             isPlaying = playbackSnapshot.isPlaying,
             isLoading = playbackSnapshot.isLoading,
-            positionMs = { playbackSnapshot.positionMs },
-            durationMs = { playbackSnapshot.durationMs },
+            snapshot = { playbackSnapshot },
+            positionMs = { scrubbingPositionMs ?: playbackSnapshot.positionMs },
             onTogglePlayback = { togglePlayback() },
+            onScrubChange = { positionMs ->
+                isScrubbingTimeline = true
+                scrubbingPositionMs = positionMs
+            },
+            onScrubFinished = { positionMs -> finishTimelineDrag(positionMs) },
+            onTimelineTouchChange = { touching -> isTouchingTimeline = touching },
+            chapters = chapters,
             badges = if (shownBadges.badges.isNotEmpty() || shownBadges.qualityPills.isNotEmpty()) {
                 { CinemaBadgeLine(shownBadges) }
             } else {
@@ -66,9 +78,10 @@ internal fun PlayerScreenRuntime.RenderSideStageInfo(
             dock = { maxWidth -> RenderSideStageDock(layout, maxWidth, metrics) },
         )
         Box(Modifier.sideStageRect(layout.video).consumeWindowInsets(WindowInsets.safeContent)) {
+            RenderSideStageSeekPicture()
             SideStageNoticePill(
                 // A message such as the new speed takes its place for a moment.
-                content = sideStageNoticeContent().takeIf { feedback == null },
+                content = sideStageNoticeContent().takeIf { feedback == null && !isScrubbingTimeline },
                 modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
             )
             PlayerGestureOverlay(
@@ -80,6 +93,38 @@ internal fun PlayerScreenRuntime.RenderSideStageInfo(
             )
         }
     }
+}
+
+/** While the time line is dragged the small film itself shows the place, until the video has got there. */
+@Composable
+private fun PlayerScreenRuntime.RenderSideStageSeekPicture() {
+    DisposableEffect(Unit) {
+        onDispose {
+            // The panel went away under the finger, so nobody will let go of the line.
+            if (isScrubbingTimeline) {
+                isScrubbingTimeline = false
+                scrubbingPositionMs = null
+                activeSeekPreview?.endScrub()
+            }
+        }
+    }
+    val preview = activeSeekPreview
+    val durationMs = playbackSnapshot.durationMs
+    if (preview != null && durationMs > 0L) {
+        SeekPreviewRequests(
+            controller = preview,
+            active = isTouchingTimeline,
+            positionMs = (scrubbingPositionMs ?: playbackSnapshot.positionMs).coerceIn(0L, durationMs),
+            durationMs = durationMs,
+        )
+    }
+    SeekPreviewCover(
+        picture = if (isScrubbingTimeline) preview?.frame?.bitmap else seekLanding?.bitmap,
+        resizeMode = PlayerResizeMode.Fit,
+        zoom = 1f,
+        shade = 0f,
+        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(SideStageVideoCorner)),
+    )
 }
 
 @Composable
@@ -175,7 +220,7 @@ private fun PlayerScreenRuntime.RenderSideStageDock(layout: SideStageLayout, max
             clearAutoSubtitleState()
             toggleSubtitlesFromControls()
         },
-        onAudioClick = leaving {
+        onAudioClick = switching(PlayerToolbarButton.AUDIO) {
             refreshTracks()
             showAudioModal = true
         },
@@ -185,7 +230,9 @@ private fun PlayerScreenRuntime.RenderSideStageDock(layout: SideStageLayout, max
         onEpisodesClick = if (isSeries) {
             switching(PlayerToolbarButton.EPISODES) { openEpisodesPanel() }
         } else null,
-        onChaptersClick = if (chapters.isNotEmpty()) leaving { openChaptersPanel() } else null,
+        onChaptersClick = if (chapters.isNotEmpty()) {
+            switching(PlayerToolbarButton.CHAPTERS) { openChaptersPanel() }
+        } else null,
         onNextEpisodeClick = nextEpisodeAction()?.let(::leaving),
         onSpeedClick = { showSpeedPanel = !showSpeedPanel },
         speedPickerVisible = showSpeedPanel,
@@ -203,7 +250,7 @@ private fun PlayerScreenRuntime.RenderSideStageDock(layout: SideStageLayout, max
         onStreamInfoClick = leaving { openStreamInfo() },
         onSubmitIntroClick = submitIntroAction()?.let(::leaving),
         qualityLabel = playerQualityControlLabel(),
-        onQualityClick = leaving { openQualityPanel() },
+        onQualityClick = switching(PlayerToolbarButton.QUALITY) { openQualityPanel() },
         onSwitchEngineClick = if (playerController?.playbackEngine != null) {
             leaving { showSwitchEngineConfirm = true }
         } else null,
@@ -240,11 +287,14 @@ private fun PlayerScreenRuntime.RenderSideStageDock(layout: SideStageLayout, max
     )
 }
 
-/** The button whose panel is beside the film. */
-private fun PlayerScreenRuntime.openSideStageButton(): PlayerToolbarButton? = when {
+/** The button whose panel goes beside the film. */
+internal fun PlayerScreenRuntime.openSideStageButton(): PlayerToolbarButton? = when {
     showSubtitleModal -> PlayerToolbarButton.SUBTITLES
     showSourcesPanel -> PlayerToolbarButton.SOURCES
-    showEpisodesPanel -> PlayerToolbarButton.EPISODES
+    showEpisodesPanel && isSeries -> PlayerToolbarButton.EPISODES
+    showAudioModal -> PlayerToolbarButton.AUDIO
+    showChaptersPanel && chapters.isNotEmpty() -> PlayerToolbarButton.CHAPTERS
+    showQualityPanel -> PlayerToolbarButton.QUALITY
     else -> null
 }
 
@@ -263,6 +313,9 @@ private fun PlayerScreenRuntime.closeSideStagePanel() {
         episodeStreamsPanelState = EpisodeStreamsPanelState()
         PlayerStreamsRepository.clearEpisodeStreams()
     }
+    showAudioModal = false
+    showChaptersPanel = false
+    showQualityPanel = false
     controlsVisible = true
     controlsActivityTick += 1
 }

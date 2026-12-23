@@ -327,7 +327,7 @@ internal fun PlayerControlActions(
     }
     val playerSettings by PlayerSettingsRepository.uiState.collectAsState()
     val toolbarLayout = playerSettings.toolbarLayout.let { saved ->
-        if (dockFit == null) saved else saved.fittedToDock(dockFit.maxWidth) { it in availableActions }
+        if (dockFit == null) saved else saved.fittedToDock(dockFit.maxWidth, dockFit.openButton) { it in availableActions }
     }
     val primaryActions = toolbarLayout.visibleButtons.mapNotNull(availableActions::get)
     val openAction = dockFit?.openButton?.let(availableActions::get)

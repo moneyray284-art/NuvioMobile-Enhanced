@@ -20,6 +20,8 @@ import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.livetv.LiveTvUiState
 import com.nuvio.app.features.p2p.P2pSettingsUiState
 import com.nuvio.app.features.p2p.P2pStreamingState
+import com.nuvio.app.features.player.seekpreview.SeekLanding
+import com.nuvio.app.features.player.seekpreview.SeekPreviewController
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
 import com.nuvio.app.features.player.skip.SkipInterval
 import com.nuvio.app.features.streams.StreamsUiState
@@ -220,6 +222,10 @@ internal class PlayerScreenRuntime(
     var isScrubbingTimeline by mutableStateOf(false)
     var isTouchingTimeline by mutableStateOf(false)
     var scrubbingPositionMs by mutableStateOf<Long?>(null)
+    /** Makes the pictures for the time line; null when they are off or not possible. */
+    var activeSeekPreview by mutableStateOf<SeekPreviewController?>(null)
+    /** The chosen picture, which covers the old frame until the video has got there. */
+    var seekLanding by mutableStateOf<SeekLanding?>(null)
     var abruptEndPositionMs by mutableStateOf<Long?>(null)
     /** Where this playback got to; null until it has opened and reached its start position. */
     var reachedPositionMs: Long? = null

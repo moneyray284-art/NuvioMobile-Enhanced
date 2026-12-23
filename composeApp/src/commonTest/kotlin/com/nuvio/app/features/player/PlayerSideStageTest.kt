@@ -81,6 +81,24 @@ class PlayerSideStageTest {
     }
 
     @Test
+    fun `the button of the open panel is always in the strip`() {
+        val layout = saved.withPlacement(PlayerToolbarButton.QUALITY, PlayerToolbarPlacement.OVERFLOW)
+        val roomy = layout.fittedToDock(500.dp, PlayerToolbarButton.QUALITY) { true }
+        assertEquals((layout.visibleButtons + PlayerToolbarButton.QUALITY).toSet(), roomy.visibleButtons.toSet())
+        val tight = layout.fittedToDock(250.dp, PlayerToolbarButton.QUALITY) { true }
+        assertEquals((layout.visibleButtons.take(4) + PlayerToolbarButton.QUALITY).toSet(), tight.visibleButtons.toSet())
+        assertEquals(5, tight.visibleButtons.size)
+        assertEquals(saved.hiddenButtons, saved.fittedToDock(500.dp, PlayerToolbarButton.RATE) { true }.hiddenButtons)
+    }
+
+    @Test
+    fun `the picture of a chapter is from inside it`() {
+        assertEquals(65_000L, chapterPictureMs(60_000L, 120_000L))
+        assertEquals(62_000L, chapterPictureMs(60_000L, 64_000L))
+        assertEquals(65_000L, chapterPictureMs(60_000L, null))
+    }
+
+    @Test
     fun `a button with nothing to do takes no room`() {
         val movie = saved.fittedToDock(250.dp) { it != PlayerToolbarButton.NEXT_EPISODE && it != PlayerToolbarButton.CHAPTERS }
         assertEquals(saved.visibleButtons, movie.visibleButtons)

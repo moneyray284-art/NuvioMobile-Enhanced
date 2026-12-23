@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.features.player.seekpreview.landingFor
 import com.nuvio.app.features.player.skip.SkipInterval
 import com.nuvio.app.features.player.skip.creditsStartSeconds
 import com.nuvio.app.features.player.skip.internalSkipAction
@@ -130,4 +131,28 @@ internal fun PlayerScreenRuntime.startFromBeginning() {
     scheduleProgressSyncAfterSeek()
     setPlaybackPlaying(true)
     publishPartyPlayback(positionMs = 0L)
+}
+
+/** What letting go of the time line does. */
+internal fun PlayerScreenRuntime.finishTimelineDrag(positionMs: Long) {
+    val targetMs = if (isPartyControlLocked) ownSeekTarget(positionMs) else positionMs
+    if (targetMs == null) {
+        isScrubbingTimeline = false
+        scrubbingPositionMs = null
+        return
+    }
+    seekLanding = activeSeekPreview?.landingFor(targetMs).also { landing ->
+        InAppLogger.info(
+            "Player/SeekPreview",
+            "let go at ${targetMs / 1000}s: " + if (landing != null) {
+                "showing the chosen picture until the video gets there"
+            } else {
+                "no picture close enough to show while it loads"
+            },
+        )
+    }
+    finishTimelineScrub(targetMs)
+    playerController?.seekTo(targetMs)
+    scheduleProgressSyncAfterSeek()
+    publishPartyPlayback(positionMs = targetMs)
 }

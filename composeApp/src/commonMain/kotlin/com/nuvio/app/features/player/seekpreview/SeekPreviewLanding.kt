@@ -78,12 +78,22 @@ internal fun SeekPreviewLandingCover(
     resizeMode: PlayerResizeMode,
     zoom: Float,
     modifier: Modifier = Modifier,
+) = SeekPreviewCover(picture = landing?.bitmap, resizeMode = resizeMode, zoom = zoom, shade = 0.25f, modifier = modifier)
+
+/** Lays [picture] over the video while there is one, darkened by [shade] for buttons on top of it. */
+@Composable
+internal fun SeekPreviewCover(
+    picture: ImageBitmap?,
+    resizeMode: PlayerResizeMode,
+    zoom: Float,
+    shade: Float,
+    modifier: Modifier = Modifier,
 ) {
     // Keep the last picture while fading out, so it doesn't vanish before the fade ends.
     var lastBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-    if (landing != null) lastBitmap = landing.bitmap
+    if (picture != null) lastBitmap = picture
     AnimatedVisibility(
-        visible = landing != null,
+        visible = picture != null,
         enter = fadeIn(tween(120)),
         exit = fadeOut(tween(220)),
         modifier = modifier,
@@ -113,7 +123,7 @@ internal fun SeekPreviewLandingCover(
                         },
                 )
             }
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+            if (shade > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = shade)))
         }
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,8 @@ class SideStageDockTest {
     private val upright = checkNotNull(sideStageLayout(390.dp, 844.dp, 0.dp, 0.dp, 59.dp, 34.dp, 16f / 9f))
     private var openButton by mutableStateOf<PlayerToolbarButton?>(PlayerToolbarButton.SOURCES)
     private val taps = mutableListOf<String>()
+    private var scrubbed by mutableStateOf<Long?>(null)
+    private var letGoAt: Long? = null
 
     @Before
     fun setUp() {
@@ -84,9 +87,11 @@ class SideStageDockTest {
                         subtitle = "S1E4 · The Fourth One",
                         isPlaying = true,
                         isLoading = false,
-                        positionMs = { 60_000L },
-                        durationMs = { 600_000L },
+                        snapshot = { PlayerPlaybackSnapshot(durationMs = 600_000L) },
+                        positionMs = { scrubbed ?: 60_000L },
                         onTogglePlayback = {},
+                        onScrubChange = { scrubbed = it },
+                        onScrubFinished = { letGoAt = it },
                         badges = { Box(Modifier.testTag("badges").size(200.dp, 25.dp)) },
                         dock = { maxWidth ->
                             Box(Modifier.testTag("dock")) {
@@ -150,6 +155,46 @@ class SideStageDockTest {
         compose.onNodeWithText("Audio").performClick()
         assertEquals("audio", taps.last())
         compose.onNodeWithText("Quality").assertDoesNotExist()
+    }
+
+    @Test
+    fun theOpenPanelsButtonIsInTheStripAlsoWhenItsPlaceIsUnderTheDots() {
+        openButton = PlayerToolbarButton.AUDIO
+        save(
+            bar = listOf(PlayerToolbarButton.SOURCES, PlayerToolbarButton.SUBTITLES),
+            dots = listOf(PlayerToolbarButton.AUDIO, PlayerToolbarButton.QUALITY),
+        )
+        show(sideways)
+        button("Audio").performClick()
+        assertEquals(listOf("audio"), taps)
+
+        openButton = PlayerToolbarButton.SOURCES
+        compose.waitForIdle()
+        button("Audio").assertDoesNotExist()
+    }
+
+    @Test
+    fun theTimeLineCanBeDragged() {
+        save(bar = listOf(PlayerToolbarButton.SOURCES))
+        show(sideways)
+        compose.onNodeWithText("01:00").assertExists()
+
+        val line = button("Playback position")
+        line.performTouchInput {
+            down(center.copy(x = width * 0.1f))
+            moveTo(center)
+            moveTo(center.copy(x = width * 0.75f))
+        }
+        compose.waitForIdle()
+        assertEquals(null, letGoAt)
+        compose.onNodeWithText("01:00").assertDoesNotExist()
+        line.performTouchInput { up() }
+        compose.waitForIdle()
+        val end = checkNotNull(letGoAt)
+        // Three quarters of the ten minutes, less the first bit of movement that only starts the drag.
+        assertTrue(end in 380_000L..450_000L, "$end")
+        assertEquals(end, scrubbed)
+        line.getUnclippedBoundsInRoot().assertWithin(sideways.info)
     }
 
     @Test

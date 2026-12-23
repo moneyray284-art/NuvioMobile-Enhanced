@@ -7,18 +7,18 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -51,10 +52,8 @@ import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
-import com.nuvio.app.core.ui.accentBrush
 import com.nuvio.app.core.ui.glass.PanelArtwork
 import com.nuvio.app.core.ui.glass.panelArtwork
-import com.nuvio.app.core.ui.themePalette
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_play
 import nuvio.composeapp.generated.resources.compose_action_pause
@@ -204,14 +203,21 @@ private val DockButtonStep = 38.dp
 /** The three dots, the line before them and the padding. */
 private val DockEnds = 53.dp
 
-/** Bar buttons that do not fit [maxWidth] go under the three dots. Hidden ones stay hidden. */
+/**
+ * Bar buttons that do not fit [maxWidth] go under the three dots. Hidden ones stay hidden. The [open] panel's
+ * button is in the strip while it is open, so that there is always one that shows what is open and closes it.
+ */
 internal fun PlayerToolbarLayout.fittedToDock(
     maxWidth: Dp,
+    open: PlayerToolbarButton? = null,
     isAvailable: (PlayerToolbarButton) -> Boolean,
 ): PlayerToolbarLayout {
     val capacity = ((maxWidth - DockEnds) / DockButtonStep).toInt().coerceAtLeast(0)
-    return visibleButtons.filter(isAvailable).drop(capacity)
-        .fold(this) { layout, button -> layout.withPlacement(button, PlayerToolbarPlacement.OVERFLOW) }
+    val shown = if (open != null && open in overflowButtons) withPlacement(open, PlayerToolbarPlacement.BAR) else this
+    val buttons = shown.visibleButtons.filter(isAvailable)
+    val others = buttons.filter { it != open }
+    return others.drop((capacity - (buttons.size - others.size)).coerceAtLeast(0))
+        .fold(shown) { layout, button -> layout.withPlacement(button, PlayerToolbarPlacement.OVERFLOW) }
 }
 
 private val InfoGap = 4.dp
@@ -231,10 +237,14 @@ internal fun SideStageInfo(
     subtitle: String?,
     isPlaying: Boolean,
     isLoading: Boolean,
+    snapshot: () -> PlayerPlaybackSnapshot,
     positionMs: () -> Long,
-    durationMs: () -> Long,
     onTogglePlayback: () -> Unit,
+    onScrubChange: (Long) -> Unit,
+    onScrubFinished: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onTimelineTouchChange: (Boolean) -> Unit = {},
+    chapters: List<PlayerChapter> = emptyList(),
     badges: (@Composable () -> Unit)? = null,
     dock: (@Composable (maxWidth: Dp) -> Unit)? = null,
 ) {
@@ -245,7 +255,19 @@ internal fun SideStageInfo(
             { SideStageTitle(title, subtitle) },
             { dock?.invoke(dockMaxWidth) },
             { badges?.invoke() },
-            { SideStagePlayRow(isPlaying, isLoading, positionMs, durationMs, onTogglePlayback) },
+            {
+                SideStagePlayRow(isPlaying, isLoading, onTogglePlayback) {
+                    SideStageProgress(
+                        snapshot = snapshot,
+                        positionMs = positionMs,
+                        onScrubChange = onScrubChange,
+                        onScrubFinished = onScrubFinished,
+                        onTouchChange = onTimelineTouchChange,
+                        chapters = chapters,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            },
         ),
         modifier = modifier.sideStageRect(layout.info),
     ) { (titles, docks, badgeLines, playRows), constraints ->
@@ -307,12 +329,12 @@ private fun SideStageTitle(title: String, subtitle: String?) {
 private fun SideStagePlayRow(
     isPlaying: Boolean,
     isLoading: Boolean,
-    positionMs: () -> Long,
-    durationMs: () -> Long,
     onTogglePlayback: () -> Unit,
+    progress: @Composable RowScope.() -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        // A finger that just misses the thin line must not close the panel, as a tap beside it does.
+        modifier = Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures {} },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -338,26 +360,41 @@ private fun SideStagePlayRow(
                 )
             }
         }
-        SideStageProgress(positionMs = positionMs, durationMs = durationMs, modifier = Modifier.weight(1f))
+        progress()
     }
 }
 
 /** Reads the position itself, so that only this row is drawn again while the film plays. */
 @Composable
-private fun SideStageProgress(positionMs: () -> Long, durationMs: () -> Long, modifier: Modifier = Modifier) {
-    val duration = durationMs()
+private fun SideStageProgress(
+    snapshot: () -> PlayerPlaybackSnapshot,
+    positionMs: () -> Long,
+    onScrubChange: (Long) -> Unit,
+    onScrubFinished: (Long) -> Unit,
+    onTouchChange: (Boolean) -> Unit,
+    chapters: List<PlayerChapter>,
+    modifier: Modifier = Modifier,
+) {
+    val current = snapshot()
+    val duration = current.durationMs
     if (duration <= 0L) return
     val position = positionMs().coerceIn(0L, duration)
-    val shape = RoundedCornerShape(2.dp)
-    val played = MaterialTheme.themePalette.accentBrush()
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SideStageTime(formatPlaybackTime(position))
-        Box(Modifier.weight(1f).height(4.dp).clip(shape).background(Color.White.copy(alpha = 0.28f))) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(position / duration.toFloat()).background(played))
+        Box(Modifier.weight(1f)) {
+            PlayerTimeline(
+                snapshot = current,
+                displayedPositionMs = position,
+                onScrubChange = onScrubChange,
+                onScrubFinished = onScrubFinished,
+                onTouchChange = onTouchChange,
+                chapters = chapters,
+                cinemaStyle = true,
+            )
         }
         SideStageTime("-" + formatPlaybackTime(duration - position))
     }

@@ -66,7 +66,9 @@ class PlayerSideStageUiTest {
                         isPlaying = true,
                         isLoading = false,
                         positionMs = { 60_000L },
-                        durationMs = { 600_000L },
+                        snapshot = { PlayerPlaybackSnapshot(durationMs = 600_000L) },
+                        onScrubChange = {},
+                        onScrubFinished = {},
                         onTogglePlayback = { playPauseTaps++ },
                     )
                 }

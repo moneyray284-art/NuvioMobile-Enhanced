@@ -303,7 +303,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         isIos &&
             playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
             playerSettingsUiState.cinemaSideStageEnabled &&
-            (showSourcesPanel || (showEpisodesPanel && isSeries) || showSubtitleModal) &&
+            openSideStageButton() != null &&
             initialLoadCompleted &&
             errorMessage == null &&
             !creditsPipActive &&
@@ -1045,7 +1045,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val playerTitleLogo = if (isLiveTvPlayback) null else logo
     val showPlayerTitleLogo = playerSettingsUiState.showPlayerTitleLogo && !isLiveTvPlayback
     val cinemaPickerOpen = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA && (
-        showSubtitleModal || showAudioModal || showVideoSettingsModal || showSourcesPanel ||
+        sideStageActive || showSubtitleModal || showAudioModal || showVideoSettingsModal || showSourcesPanel ||
             showEpisodesPanel || showQualityPanel || showStreamInfoModal || showUserRatingSheet ||
             showLiveChannelsPanel || showSubmitIntroModal || isPartyPanelOverVideo
         )
@@ -1100,8 +1100,10 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     }
     // After letting go of the seek bar, the chosen picture covers the old frame until the video
     // has really got there (the stream can take a second or two to load the new spot).
-    var seekLanding by remember(seekPreview) {
-        mutableStateOf<com.nuvio.app.features.player.seekpreview.SeekLanding?>(null)
+    DisposableEffect(seekPreview) {
+        activeSeekPreview = seekPreview
+        seekLanding = null
+        onDispose { if (activeSeekPreview === seekPreview) activeSeekPreview = null }
     }
     LaunchedEffect(seekLanding) {
         val landing = seekLanding ?: return@LaunchedEffect
@@ -1347,28 +1349,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 isScrubbingTimeline = true
                 scrubbingPositionMs = positionMs
             },
-            onScrubFinished = { positionMs ->
-                val targetMs = if (isPartyControlLocked) ownSeekTarget(positionMs) else positionMs
-                if (targetMs == null) {
-                    isScrubbingTimeline = false
-                    scrubbingPositionMs = null
-                } else {
-                    seekLanding = seekPreview?.landingFor(targetMs).also { landing ->
-                        InAppLogger.info(
-                            "Player/SeekPreview",
-                            "let go at ${targetMs / 1000}s: " + if (landing != null) {
-                                "showing the chosen picture until the video gets there"
-                            } else {
-                                "no picture close enough to show while it loads"
-                            },
-                        )
-                    }
-                    finishTimelineScrub(targetMs)
-                    playerController?.seekTo(targetMs)
-                    scheduleProgressSyncAfterSeek()
-                    publishPartyPlayback(positionMs = targetMs)
-                }
-            },
+            onScrubFinished = { positionMs -> finishTimelineDrag(positionMs) },
             horizontalSafePadding = horizontalSafePadding,
             modifier = modifier,
             seekPreview = seekPreview,
@@ -1639,17 +1620,19 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
     val watchProgressByVideoId = remember(watchProgressUiState.entries, parentMetaId) {
         watchProgressUiState.byVideoIdForContent(parentMetaId)
     }
+    val besideFilm = LocalPlayerSideStage.current != null
     PlayerChaptersPanel(
         visible = showChaptersPanel && chapters.isNotEmpty(),
         chapters = chapters,
         positionMs = displayedPositionMs,
         durationMs = snapshotDurationMs,
-        onChapterSelected = { selectChapter(it) },
+        onChapterSelected = { selectChapter(it, keepPanelOpen = besideFilm) },
         onDismiss = {
             showChaptersPanel = false
             controlsVisible = true
         },
         cinemaDenseSurface = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
+        seekPreview = activeSeekPreview,
     )
     PlayerDiscTitlesPanel(
         visible = showDiscTitlesPanel && snapshotDiscTitles.size > 1,
@@ -1682,9 +1665,15 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
                 persistAudioPreference(audioTracks.firstOrNull { it.index == index })
                 playerController?.selectAudioTrack(index)
             }
-            scope.launch {
-                kotlinx.coroutines.delay(200)
-                showAudioModal = false
+            if (besideFilm) {
+                // The list stays, to hear the tracks one after the other. A server restarts the stream, and the
+                // film then goes back to full size, so its list closes at once.
+                if (serverAudioTracks.isNotEmpty()) showAudioModal = false
+            } else {
+                scope.launch {
+                    kotlinx.coroutines.delay(200)
+                    showAudioModal = false
+                }
             }
         },
         onAudioModalDismissed = { showAudioModal = false },
