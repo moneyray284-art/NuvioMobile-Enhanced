@@ -2992,9 +2992,12 @@
     <string name="settings_playback_cinema_badges_max_description">Limit how many badges appear in priority order.</string>
     <string name="settings_playback_cinema_badges_max_all">All</string>
     <string name="player_content_advisory">Content Advisory</string>
-    <string name="player_cast_episode_info">Cast &amp; Episode Info</string>
-    <string name="player_resume_playback">Resume Playback</string>
-    <string name="player_show_controls">Show Controls</string>
+    <string name="player_paused_carry_on">Carry on</string>
+    <string name="player_paused_restart">Start again</string>
+    <string name="player_paused_keep_place">Keep my place</string>
+    <string name="player_paused_restart_question">Start from the beginning?</string>
+    <string name="player_paused_restart_detail">You are %1$s in and would lose your place.</string>
+    <string name="player_paused_next_question">Play the next episode now?</string>
     <string name="compose_player_episode_code">S%1$d E%2$d</string>
     <string name="compose_player_more_actions">More controls</string>
     <string name="compose_player_fewer_actions">Fewer controls</string>

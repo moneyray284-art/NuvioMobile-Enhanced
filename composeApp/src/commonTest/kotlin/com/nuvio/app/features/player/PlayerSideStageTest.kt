@@ -66,4 +66,41 @@ class PlayerSideStageTest {
         assertNull(upright(320.dp, 480.dp))
         assertNull(sideways(1.dp, 1.dp))
     }
+
+    private val saved = PlayerToolbarLayout.Default
+        .withPlacement(PlayerToolbarButton.SOURCES, PlayerToolbarPlacement.BAR)
+        .withPlacement(PlayerToolbarButton.AUDIO, PlayerToolbarPlacement.BAR)
+        .withPlacement(PlayerToolbarButton.RATE, PlayerToolbarPlacement.HIDDEN)
+
+    @Test
+    fun `buttons that do not fit go under the three dots`() {
+        val fitted = saved.fittedToDock(250.dp) { true }
+        assertEquals(saved.visibleButtons.take(5), fitted.visibleButtons)
+        assertEquals((saved.visibleButtons.drop(5) + saved.overflowButtons).toSet(), fitted.overflowButtons.toSet())
+        assertEquals(listOf(PlayerToolbarButton.RATE), fitted.hiddenButtons)
+    }
+
+    @Test
+    fun `a button with nothing to do takes no room`() {
+        val movie = saved.fittedToDock(250.dp) { it != PlayerToolbarButton.NEXT_EPISODE && it != PlayerToolbarButton.CHAPTERS }
+        assertEquals(saved.visibleButtons, movie.visibleButtons)
+    }
+
+    @Test
+    fun `with room for every button the saved layout is kept`() {
+        assertEquals(saved, saved.fittedToDock(500.dp) { true })
+        assertEquals(emptyList(), saved.fittedToDock(20.dp) { true }.visibleButtons)
+    }
+
+    @Test
+    fun `what is about to happen by itself comes before skipping`() {
+        fun notice(still: Boolean = false, counting: Boolean = false, offered: Boolean = false, skip: Boolean = false) =
+            sideStageNotice(still, counting, offered, skip)
+
+        assertNull(notice())
+        assertEquals(SideStageNotice.SKIP, notice(skip = true, offered = true))
+        assertEquals(SideStageNotice.NEXT_EPISODE, notice(skip = true, counting = true, offered = true))
+        assertEquals(SideStageNotice.NEXT_EPISODE, notice(offered = true))
+        assertEquals(SideStageNotice.STILL_WATCHING, notice(still = true, counting = true, skip = true))
+    }
 }

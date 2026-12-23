@@ -600,7 +600,6 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         playerSettingsUiState.playerLayoutMode,
         isPanelOpenBesidesParty,
         isPartyPanelOverVideo,
-        showCinemaInfoOverlay,
         errorMessage,
     ) {
         if (
@@ -613,7 +612,7 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
             showSpeedPanel ||
             showToolbarCustomizer ||
             (playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
-                (isPanelOpenBesidesParty || isPartyPanelOverVideo || showCinemaInfoOverlay)) ||
+                (isPanelOpenBesidesParty || isPartyPanelOverVideo)) ||
             errorMessage != null
         ) {
             return@LaunchedEffect
@@ -638,7 +637,6 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         isScrubbingTimeline,
         isTouchingTimeline,
         isAnyOverlayVisible,
-        showCinemaInfoOverlay,
         showParentalGuide,
         gestureFeedback != null,
         liveGestureFeedback != null,
@@ -654,7 +652,6 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
             isScrubbingTimeline ||
             isTouchingTimeline ||
             isAnyOverlayVisible ||
-            showCinemaInfoOverlay ||
             showParentalGuide ||
             gestureFeedback != null ||
             liveGestureFeedback != null ||

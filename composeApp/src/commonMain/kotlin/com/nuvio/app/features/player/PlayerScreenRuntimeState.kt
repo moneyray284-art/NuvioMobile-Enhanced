@@ -346,10 +346,11 @@ internal class PlayerScreenRuntime(
     var showStreamInfoModal by mutableStateOf(false)
     var showUserRatingSheet by mutableStateOf(false)
     var showStreamInfo by mutableStateOf(false)
-    var showCinemaInfoOverlay by mutableStateOf(false)
     var cinemaPauseIdleVisible by mutableStateOf(false)
     var cinemaMoreMenuOpen by mutableStateOf(false)
     var cinemaPopoverDismissTick by mutableIntStateOf(0)
+    /** What the Cinema controls show, for the line below the small film. */
+    var cinemaShownBadges by mutableStateOf(CinemaResolvedBadges(emptyList(), emptyList()))
     var showPartyPanel by mutableStateOf(false)
     var showPartyChat by mutableStateOf(false)
     /** The party panel sits beside the video instead of on top of it. */
@@ -363,7 +364,7 @@ internal class PlayerScreenRuntime(
             showStreamInfo || showSourcesPanel || showEpisodesPanel || showSubmitIntroModal ||
             // Fork panels
             showChaptersPanel || showQualityPanel || showSpeedPanel || showLiveChannelsPanel ||
-            showDiscTitlesPanel || showStreamInfoModal || showUserRatingSheet || cinemaMoreMenuOpen || showCinemaInfoOverlay
+            showDiscTitlesPanel || showStreamInfoModal || showUserRatingSheet || cinemaMoreMenuOpen
     var partyBehind by mutableStateOf(false)
     var partyBehindMs by mutableStateOf<Long?>(null)
     var partyRateNudge: Float? = null
@@ -432,7 +433,6 @@ internal class PlayerScreenRuntime(
             showLiveChannelsPanel ||
             showSubmitIntroModal ||
             showParentalGuide ||
-            showCinemaInfoOverlay ||
             cinemaMoreMenuOpen ||
             episodeStreamsPanelState.showStreams
 

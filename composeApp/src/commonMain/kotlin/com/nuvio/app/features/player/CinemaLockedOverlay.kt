@@ -1,0 +1,111 @@
+package com.nuvio.app.features.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.glass.shadeBehindGlass
+import com.nuvio.app.core.ui.nuvioTypeScale
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.compose_player_tap_to_unlock
+import org.jetbrains.compose.resources.stringResource
+
+private val LockedInk = Color(0xFF090B10)
+
+/** The locked Cinema player: unlocking and the time line share one row, so the picture stays clear. */
+@Composable
+internal fun CinemaLockedOverlay(
+    playbackSnapshot: PlayerPlaybackSnapshot,
+    displayedPositionMs: Long,
+    metrics: PlayerLayoutMetrics,
+    horizontalSafePadding: Dp,
+    showRemainingTime: Boolean,
+    onUnlock: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(160.dp)
+                .shadeBehindGlass(topAlpha = 0f, bottomAlpha = 0.6f),
+        )
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(playerTimelineBottomInsets(metrics))
+                .padding(horizontal = horizontalSafePadding + metrics.horizontalPadding)
+                .padding(bottom = 8.dp)
+                .fillMaxWidth()
+                .height(56.dp)
+                .playerLiquidGlass(shape = CircleShape)
+                .padding(start = 5.dp, end = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(46.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable(role = Role.Button, onClick = onUnlock)
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Lock, contentDescription = null, tint = LockedInk, modifier = Modifier.size(18.dp))
+                Text(
+                    text = stringResource(Res.string.compose_player_tap_to_unlock),
+                    style = MaterialTheme.nuvioTypeScale.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+                    color = LockedInk,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            Box(Modifier.weight(1f)) {
+                PlayerTimeline(
+                    snapshot = playbackSnapshot,
+                    displayedPositionMs = displayedPositionMs,
+                    onScrubChange = {},
+                    onScrubFinished = {},
+                    enabled = false,
+                    cinemaStyle = true,
+                )
+            }
+            Text(
+                text = if (showRemainingTime) {
+                    "-" + formatPlaybackTime((playbackSnapshot.durationMs - displayedPositionMs).coerceAtLeast(0L))
+                } else {
+                    formatPlaybackTime(displayedPositionMs)
+                },
+                style = MaterialTheme.nuvioTypeScale.labelSm.copy(fontFeatureSettings = "tnum"),
+                color = Color.White.copy(alpha = 0.86f),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}

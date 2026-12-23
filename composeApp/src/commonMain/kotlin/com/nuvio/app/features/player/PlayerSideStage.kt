@@ -40,17 +40,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
+import com.nuvio.app.core.ui.accentBrush
 import com.nuvio.app.core.ui.glass.PanelArtwork
 import com.nuvio.app.core.ui.glass.panelArtwork
+import com.nuvio.app.core.ui.themePalette
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_play
 import nuvio.composeapp.generated.resources.compose_action_pause
@@ -63,6 +67,8 @@ private val StageMargin = 12.dp
 private val StageGap = 16.dp
 private val StageInfoGap = 10.dp
 private val StageInfoHeight = 96.dp
+/** Room for the buttons and the badges on lines of their own. */
+private val StageInfoMaxHeight = 168.dp
 private val StageMinVideoWidth = 180.dp
 private val StageMinPanelWidth = 300.dp
 private val StageMaxPanelWidth = 520.dp
@@ -116,10 +122,11 @@ internal fun sideStageLayout(
         val videoHeight = (columnWidth / aspect).coerceAtMost(maxVideoHeight)
         val videoWidth = videoHeight * aspect
         val x = start + (columnWidth - videoWidth) / 2f
-        val y = top + (usableHeight - videoHeight - infoTotal) / 2f
+        val infoHeight = (usableHeight - videoHeight - StageInfoGap).coerceIn(StageInfoHeight, StageInfoMaxHeight)
+        val y = top + (usableHeight - videoHeight - StageInfoGap - infoHeight) / 2f
         return SideStageLayout(
             video = SideStageRect(x, y, videoWidth, videoHeight),
-            info = SideStageRect(x, y + videoHeight + StageInfoGap, videoWidth, StageInfoHeight),
+            info = SideStageRect(x, y + videoHeight + StageInfoGap, videoWidth, infoHeight),
             panel = SideStageRect(start + columnWidth + StageGap, top, panelWidth, usableHeight),
         )
     }
@@ -187,7 +194,36 @@ internal fun Modifier.sideStagePanelSurface(shape: Shape): Modifier =
 internal fun Modifier.sideStageRect(rect: SideStageRect): Modifier =
     offset(x = rect.x, y = rect.y).size(width = rect.width, height = rect.height)
 
-/** The title, play/pause and the time below the small film. */
+/** The buttons of the strip below the small film, and the one whose panel is open. */
+@Immutable
+internal data class CinemaDockFit(val maxWidth: Dp, val openButton: PlayerToolbarButton?)
+
+internal val SideStageMoreMenuLift = 48.dp
+
+private val DockButtonStep = 38.dp
+/** The three dots, the line before them and the padding. */
+private val DockEnds = 53.dp
+
+/** Bar buttons that do not fit [maxWidth] go under the three dots. Hidden ones stay hidden. */
+internal fun PlayerToolbarLayout.fittedToDock(
+    maxWidth: Dp,
+    isAvailable: (PlayerToolbarButton) -> Boolean,
+): PlayerToolbarLayout {
+    val capacity = ((maxWidth - DockEnds) / DockButtonStep).toInt().coerceAtLeast(0)
+    return visibleButtons.filter(isAvailable).drop(capacity)
+        .fold(this) { layout, button -> layout.withPlacement(button, PlayerToolbarPlacement.OVERFLOW) }
+}
+
+private val InfoGap = 4.dp
+private val InfoTitleMinWidth = 104.dp
+private val InfoTitleWidthBesideDock = 160.dp
+private val InfoDockGap = 12.dp
+private val InfoStackedHeight = 140.dp
+
+/**
+ * The title, the badges, the buttons, play/pause and the time below the small film. The buttons sit next to
+ * a title that leaves room for them, else at the bottom. Badges have their own line, or none without the height.
+ */
 @Composable
 internal fun SideStageInfo(
     layout: SideStageLayout,
@@ -199,11 +235,54 @@ internal fun SideStageInfo(
     durationMs: () -> Long,
     onTogglePlayback: () -> Unit,
     modifier: Modifier = Modifier,
+    badges: (@Composable () -> Unit)? = null,
+    dock: (@Composable (maxWidth: Dp) -> Unit)? = null,
 ) {
-    Column(
+    val canStack = layout.info.height >= InfoStackedHeight
+    val dockMaxWidth = if (canStack) layout.info.width else layout.info.width - InfoTitleMinWidth - InfoDockGap
+    Layout(
+        contents = listOf(
+            { SideStageTitle(title, subtitle) },
+            { dock?.invoke(dockMaxWidth) },
+            { badges?.invoke() },
+            { SideStagePlayRow(isPlaying, isLoading, positionMs, durationMs, onTogglePlayback) },
+        ),
         modifier = modifier.sideStageRect(layout.info),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
+    ) { (titles, docks, badgeLines, playRows), constraints ->
+        val width = constraints.maxWidth
+        val gap = InfoGap.roundToPx()
+        val dockGap = InfoDockGap.roundToPx()
+        val loose = Constraints(maxWidth = width)
+        val dockItem = docks.firstOrNull()?.measure(loose.copy(maxWidth = dockMaxWidth.roundToPx().coerceIn(0, width)))
+        val playRow = playRows.first().measure(loose)
+        val titleWidth = titles.first().maxIntrinsicWidth(constraints.maxHeight)
+            .coerceAtMost(InfoTitleWidthBesideDock.roundToPx())
+        val beside = dockItem != null && (!canStack || titleWidth + dockGap + dockItem.width <= width)
+        val titleItem = titles.first().measure(
+            if (beside) loose.copy(maxWidth = (width - dockGap - dockItem!!.width).coerceAtLeast(0)) else loose,
+        )
+        val firstRow = if (beside) maxOf(titleItem.height, dockItem!!.height) else titleItem.height
+        val dockLine = if (dockItem != null && !beside) dockItem.height + gap else 0
+        val badgeLine = badgeLines.firstOrNull()?.measure(loose)
+            ?.takeIf { firstRow + dockLine + playRow.height + gap + it.height + gap <= constraints.maxHeight }
+
+        layout(width, constraints.maxHeight) {
+            titleItem.placeRelative(0, (firstRow - titleItem.height) / 2)
+            if (beside) dockItem!!.placeRelative(width - dockItem.width, (firstRow - dockItem.height) / 2)
+            var y = firstRow + gap
+            if (badgeLine != null) {
+                badgeLine.placeRelative(0, y)
+                y += badgeLine.height + gap
+            }
+            playRow.placeRelative(0, y)
+            if (dockItem != null && !beside) dockItem.placeRelative(0, y + playRow.height + gap)
+        }
+    }
+}
+
+@Composable
+private fun SideStageTitle(title: String, subtitle: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = title,
             color = Color.White,
@@ -221,35 +300,45 @@ internal fun SideStageInfo(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    }
+}
+
+@Composable
+private fun SideStagePlayRow(
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    positionMs: () -> Long,
+    durationMs: () -> Long,
+    onTogglePlayback: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                // Lines the icon up with the title; the touch area reaches past it.
+                .offset(x = (-12).dp)
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onTogglePlayback),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    // Lines the icon up with the title; the touch area reaches past it.
-                    .offset(x = (-12).dp)
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onTogglePlayback),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isLoading) {
-                    NuvioLoadingIndicator(modifier = Modifier.size(22.dp))
-                } else {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(
-                            if (isPlaying) Res.string.compose_action_pause else Res.string.action_play,
-                        ),
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
+            if (isLoading) {
+                NuvioLoadingIndicator(modifier = Modifier.size(22.dp))
+            } else {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(
+                        if (isPlaying) Res.string.compose_action_pause else Res.string.action_play,
+                    ),
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp),
+                )
             }
-            SideStageProgress(positionMs = positionMs, durationMs = durationMs, modifier = Modifier.weight(1f))
         }
+        SideStageProgress(positionMs = positionMs, durationMs = durationMs, modifier = Modifier.weight(1f))
     }
 }
 
@@ -260,6 +349,7 @@ private fun SideStageProgress(positionMs: () -> Long, durationMs: () -> Long, mo
     if (duration <= 0L) return
     val position = positionMs().coerceIn(0L, duration)
     val shape = RoundedCornerShape(2.dp)
+    val played = MaterialTheme.themePalette.accentBrush()
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -267,7 +357,7 @@ private fun SideStageProgress(positionMs: () -> Long, durationMs: () -> Long, mo
     ) {
         SideStageTime(formatPlaybackTime(position))
         Box(Modifier.weight(1f).height(4.dp).clip(shape).background(Color.White.copy(alpha = 0.28f))) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(position / duration.toFloat()).background(Color.White))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(position / duration.toFloat()).background(played))
         }
         SideStageTime("-" + formatPlaybackTime(duration - position))
     }

@@ -157,6 +157,7 @@ internal fun CinemaMoreMenuPopup(
     isCasting: Boolean,
     maxWidth: Dp,
     maxHeight: Dp,
+    lift: Dp = CinemaMoreMenuLift,
     onInteraction: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -212,7 +213,7 @@ internal fun CinemaMoreMenuPopup(
     if (!showZoomBar && rows.isEmpty() && !showSpeedInDock && utilityIcons.isEmpty()) return
 
     val density = LocalDensity.current
-    val liftPx = with(density) { CinemaMoreMenuLift.roundToPx() }
+    val liftPx = with(density) { lift.roundToPx() }
     val enterOffsetPx = with(density) { 8.dp.toPx() }
 
     Popup(

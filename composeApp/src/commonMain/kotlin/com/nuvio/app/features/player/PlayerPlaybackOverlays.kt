@@ -38,6 +38,7 @@ import com.nuvio.app.features.player.skip.SkipInterval
 internal fun BoxScope.PlayerPlaybackOverlays(
     playerControlsLocked: Boolean,
     useLegacyLayout: Boolean,
+    useCinemaLayout: Boolean = false,
     lockedOverlayVisible: Boolean,
     showRemainingTime: Boolean = false,
     playbackSnapshot: PlayerPlaybackSnapshot,
@@ -131,16 +132,27 @@ internal fun BoxScope.PlayerPlaybackOverlays(
             if (state == EnterExitState.Visible) 1f else 0f
         }
         CompositionLocalProvider(LocalNativeGlassAlphaState provides lockedOverlayGlassAlpha) {
-            LockedPlayerOverlay(
-                playbackSnapshot = playbackSnapshot,
-                displayedPositionMs = displayedPositionMs,
-                metrics = metrics,
-                horizontalSafePadding = horizontalSafePadding,
-                onUnlock = onUnlock,
-                useLegacyLayout = useLegacyLayout,
-                showRemainingTime = showRemainingTime,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (useCinemaLayout) {
+                CinemaLockedOverlay(
+                    playbackSnapshot = playbackSnapshot,
+                    displayedPositionMs = displayedPositionMs,
+                    metrics = metrics,
+                    horizontalSafePadding = horizontalSafePadding,
+                    showRemainingTime = showRemainingTime,
+                    onUnlock = onUnlock,
+                )
+            } else {
+                LockedPlayerOverlay(
+                    playbackSnapshot = playbackSnapshot,
+                    displayedPositionMs = displayedPositionMs,
+                    metrics = metrics,
+                    horizontalSafePadding = horizontalSafePadding,
+                    onUnlock = onUnlock,
+                    useLegacyLayout = useLegacyLayout,
+                    showRemainingTime = showRemainingTime,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 

@@ -16,7 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,12 +24,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,7 +37,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.FastForward
@@ -62,7 +57,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
-import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import com.nuvio.app.core.ui.glass.isLiquidGlassSupported
 import com.nuvio.app.core.ui.glass.shadeBehindGlass
 import androidx.compose.runtime.mutableStateOf
@@ -81,48 +75,30 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
-import com.nuvio.app.core.ui.accentBrush
 import com.nuvio.app.core.ui.nuvio
-import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.nuvioTypeScale
-import com.nuvio.app.core.ui.themePalette
 import com.nuvio.app.features.livetv.formatLiveTvEpgTime
-import com.nuvio.app.features.details.MetaPerson
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.compose_player_close
 import nuvio.composeapp.generated.resources.compose_player_ends_at
 import nuvio.composeapp.generated.resources.compose_player_episode_code_full
 import nuvio.composeapp.generated.resources.compose_player_lock_controls
 import nuvio.composeapp.generated.resources.compose_player_seek_back_seconds
 import nuvio.composeapp.generated.resources.compose_player_seek_forward_seconds
-import nuvio.composeapp.generated.resources.compose_player_show_elapsed_time
-import nuvio.composeapp.generated.resources.compose_player_show_remaining_time
-import nuvio.composeapp.generated.resources.compose_player_tap_to_unlock
 import nuvio.composeapp.generated.resources.compose_player_unlock_controls
 import nuvio.composeapp.generated.resources.mini_player_pause
 import nuvio.composeapp.generated.resources.mini_player_play
-import nuvio.composeapp.generated.resources.player_cast
-import nuvio.composeapp.generated.resources.player_resume_playback
-import nuvio.composeapp.generated.resources.player_show_controls
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -209,175 +185,6 @@ internal fun CinemaBufferingIndicator() {
 }
 
 @Composable
-internal fun CinemaPauseIdleOverlay(
-    title: String,
-    titleLogo: String?,
-    showTitleLogo: Boolean,
-    isEpisode: Boolean,
-    seasonNumber: Int?,
-    episodeNumber: Int?,
-    episodeTitle: String?,
-    detailsLine: String?,
-    synopsis: String?,
-    qualityPills: List<String> = emptyList(),
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var logoLoadError by remember(titleLogo) { mutableStateOf(false) }
-    val interactionSource = remember { MutableInteractionSource() }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onDismiss,
-            ),
-    ) {
-        val compactHeight = maxHeight < 420.dp
-        val safeInsets = WindowInsets.safeContent.asPaddingValues()
-        val layoutDirection = LocalLayoutDirection.current
-        val safeLeft = safeInsets.calculateLeftPadding(layoutDirection)
-        val safeRight = safeInsets.calculateRightPadding(layoutDirection)
-        val safeBottom = safeInsets.calculateBottomPadding()
-        val contentMaxWidth = minOf(560.dp, (maxWidth - safeLeft - safeRight - 48.dp).coerceAtLeast(0.dp) * 0.78f)
-
-        // Theater-dark ambient full-frame dim so idle pause is clearly distinct from active pause.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f)),
-        )
-
-        // Smooth multi-stop bottom vignette anchoring Pure Cinema Slate metadata.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(if (compactHeight) 210.dp else 250.dp)
-                .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.45f to Color.Black.copy(alpha = 0.50f),
-                        1.0f to Color.Black.copy(alpha = 0.92f),
-                    ),
-                ),
-        )
-
-        val eyebrowParts = buildList {
-            if (isEpisode && seasonNumber != null && episodeNumber != null) {
-                add("S$seasonNumber E$episodeNumber")
-            }
-            if (isEpisode) {
-                val resolvedEpTitle = localizedEpisodeTitle(episodeTitle, episodeNumber)
-                    ?: episodeTitle?.takeIf { it.isNotBlank() }
-                resolvedEpTitle?.let(::add)
-            } else {
-                detailsLine?.takeIf(String::isNotBlank)?.let(::add)
-            }
-        }
-        val eyebrowText = eyebrowParts.joinToString(" · ")
-        val badgesText = qualityPills
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .joinToString(" · ")
-
-        // Bottom-start editorial stack: Eyebrow + Badges, Title Logo/Text, Responsive Synopsis
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(
-                    start = safeLeft + 24.dp,
-                    end = safeRight + 24.dp,
-                    bottom = safeBottom + if (compactHeight) 22.dp else 28.dp,
-                )
-                .widthIn(max = contentMaxWidth),
-            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 4.dp else 6.dp),
-        ) {
-            if (eyebrowText.isNotEmpty() || badgesText.isNotEmpty()) {
-                val headerAnnotated = buildAnnotatedString {
-                    if (eyebrowText.isNotEmpty()) {
-                        withStyle(
-                            SpanStyle(
-                                color = Color.White.copy(alpha = 0.74f),
-                                fontWeight = FontWeight.Medium,
-                            ),
-                        ) {
-                            append(eyebrowText.uppercase())
-                        }
-                    }
-                    if (eyebrowText.isNotEmpty() && badgesText.isNotEmpty()) {
-                        withStyle(SpanStyle(color = Color.White.copy(alpha = 0.35f))) {
-                            append("  ·  ")
-                        }
-                    }
-                    if (badgesText.isNotEmpty()) {
-                        withStyle(
-                            SpanStyle(
-                                color = Color.White.copy(alpha = 0.58f),
-                                fontWeight = FontWeight.Medium,
-                            ),
-                        ) {
-                            append(badgesText.uppercase())
-                        }
-                    }
-                }
-                Text(
-                    text = headerAnnotated,
-                    style = MaterialTheme.nuvioTypeScale.labelSm.copy(
-                        fontSize = 11.5.sp,
-                        letterSpacing = 0.8.sp,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            val logoUrl = titleLogo?.takeIf { showTitleLogo && it.isNotBlank() }
-            if (logoUrl != null && !logoLoadError) {
-                AsyncImage(
-                    model = logoUrl,
-                    contentDescription = title,
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.BottomStart,
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .height(if (compactHeight) 36.dp else 46.dp)
-                        .widthIn(max = 320.dp),
-                    onError = { logoLoadError = true },
-                )
-            } else {
-                Text(
-                    text = title.uppercase(),
-                    style = MaterialTheme.nuvioTypeScale.titleLg.copy(
-                        fontSize = if (compactHeight) 22.sp else 26.sp,
-                        fontWeight = FontWeight.Light,
-                        letterSpacing = 2.4.sp,
-                    ),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            synopsis?.takeIf(String::isNotBlank)?.let { text ->
-                Text(
-                    text = text,
-                    style = MaterialTheme.nuvioTypeScale.bodyMd.copy(
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.sp,
-                    ),
-                    color = Color.White.copy(alpha = 0.74f),
-                    maxLines = if (compactHeight) 1 else 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun CinemaPlayerControls(
     title: String,
     titleLogo: String?,
@@ -386,10 +193,6 @@ internal fun CinemaPlayerControls(
     seasonNumber: Int?,
     episodeNumber: Int?,
     episodeTitle: String?,
-    synopsis: String?,
-    detailsLine: String?,
-    castPeople: List<MetaPerson>,
-    metadataKey: String,
     qualityPills: List<String>,
     playbackSnapshot: PlayerPlaybackSnapshot,
     displayedPositionMs: Long,
@@ -407,7 +210,6 @@ internal fun CinemaPlayerControls(
     onPartyClick: (() -> Unit)?,
     partyActive: Boolean,
     onTogglePlayback: () -> Unit,
-    onResumePlayback: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
     skipBackwardSeconds: Int,
@@ -452,13 +254,9 @@ internal fun CinemaPlayerControls(
     horizontalSafePadding: Dp,
     seekPreview: com.nuvio.app.features.player.seekpreview.SeekPreviewController?,
     onTimelineTouchChange: (Boolean) -> Unit,
-    onWake: () -> Unit,
     cinemaPopoverDismissTick: Int,
     onMoreMenuOpenChange: (Boolean) -> Unit,
     badges: List<com.nuvio.app.features.streams.StreamBadge>,
-    infoOverlayVisible: Boolean,
-    onInfoOverlayOpen: () -> Unit,
-    onInfoOverlayDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val settings by PlayerSettingsRepository.uiState.collectAsState()
@@ -471,8 +269,8 @@ internal fun CinemaPlayerControls(
         animationSpec = tween(150),
         label = "cinemaScrubFadeAlpha",
     )
-    LaunchedEffect(showPlaybackControls, infoOverlayVisible) {
-        if (!showPlaybackControls || infoOverlayVisible) {
+    LaunchedEffect(showPlaybackControls) {
+        if (!showPlaybackControls) {
             if (moreMenuOpen) {
                 moreMenuOpen = false
                 onMoreMenuOpenChange(false)
@@ -515,7 +313,7 @@ internal fun CinemaPlayerControls(
         }
         val hasHours = playbackSnapshot.durationMs >= 3_600_000L
 
-        if (showPlaybackControls && !infoOverlayVisible) {
+        if (showPlaybackControls) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -552,11 +350,6 @@ internal fun CinemaPlayerControls(
                     qualityPills = qualityPills,
                     badges = badges,
                     glassEnabled = glassEnabled,
-                    titleTapEnabled = showPlaybackControls && !infoOverlayVisible,
-                    onTitleClick = {
-                        onInteraction()
-                        onInfoOverlayOpen()
-                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .playerScrubFade(scrubFade),
@@ -746,42 +539,10 @@ internal fun CinemaPlayerControls(
                         partyActive = partyActive,
                         onDiscTitlesClick = onDiscTitlesClick,
                         onContentAdvisoryClick = onContentAdvisoryClick,
-                        onCinemaInfoClick = onInfoOverlayOpen,
                         cinemaPopoverMaxWidth = cinemaPopoverMaxWidth,
                         cinemaPopoverMaxHeight = cinemaPopoverMaxHeight,
                     )
                 }
-            }
-        }
-
-        if (infoOverlayVisible) {
-            // Synopsis overlay paints a full-screen dark gradient above the video surface and
-            // holds horizontally/vertically scrollable cast chips, so suppress native iOS glass
-            // regions inside it to avoid unclipped glass pills leaking behind the gradient.
-            CompositionLocalProvider(LocalNativeGlassSurfaceHost provides null) {
-                CinemaSynopsisOverlay(
-                    title = title,
-                    titleLogo = titleLogo,
-                    showTitleLogo = showTitleLogo,
-                    seasonNumber = seasonNumber,
-                    episodeNumber = episodeNumber,
-                    episodeTitle = episodeTitle,
-                    detailsLine = detailsLine,
-                    synopsis = synopsis,
-                    castPeople = castPeople,
-                    metadataKey = metadataKey,
-                    onResume = {
-                        onInfoOverlayDismiss()
-                        onResumePlayback()
-                        onWake()
-                    },
-                    onShowControls = {
-                        onInfoOverlayDismiss()
-                        onWake()
-                    },
-                    onDismiss = onInfoOverlayDismiss,
-                    safeHorizontalPadding = safeHorizontal,
-                )
             }
         }
 
@@ -868,15 +629,12 @@ private fun CinemaTitleAndMetadata(
     qualityPills: List<String>,
     badges: List<com.nuvio.app.features.streams.StreamBadge>,
     glassEnabled: Boolean,
-    titleTapEnabled: Boolean,
-    onTitleClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(
             modifier = Modifier
-                .align(Alignment.Start)
-                .then(if (titleTapEnabled) Modifier.clickable(onClick = onTitleClick) else Modifier),
+                .align(Alignment.Start),
         ) {
             PlayerTitleArtwork(
                 title = title,
@@ -906,29 +664,42 @@ private fun CinemaTitleAndMetadata(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (qualityPills.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                qualityPills.forEach { label ->
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .then(if (glassEnabled) Modifier.background(Color.White.copy(alpha = 0.15f)) else Modifier)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
+        if (qualityPills.isNotEmpty()) CinemaQualityPills(qualityPills, glassEnabled)
         if (badges.isNotEmpty()) {
             PlayerBadges(badges = badges, modifier = Modifier.padding(top = 2.dp))
         }
+    }
+}
+
+@Composable
+private fun CinemaQualityPills(qualityPills: List<String>, glassEnabled: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        qualityPills.forEach { label ->
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .then(if (glassEnabled) Modifier.background(Color.White.copy(alpha = 0.15f)) else Modifier)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** The same badges as over the video, for the line below the small film. */
+@Composable
+internal fun CinemaBadgeLine(resolved: CinemaResolvedBadges) {
+    if (resolved.qualityPills.isNotEmpty()) {
+        CinemaQualityPills(resolved.qualityPills, LocalPlayerControlGlassEnabled.current)
+    } else {
+        PlayerBadges(badges = resolved.badges)
     }
 }
 
@@ -1059,222 +830,6 @@ private fun Modifier.cinemaPlayerEndTimeAnchor(): Modifier = onGloballyPositione
     val position = coordinates.positionInRoot()
     PlayerEndTimeAnchor.topFromBottomPx = root.size.height - position.y
     PlayerEndTimeAnchor.endFromRightPx = root.size.width - (position.x + coordinates.size.width)
-}
-
-@Composable
-private fun CinemaSynopsisOverlay(
-    title: String,
-    titleLogo: String?,
-    showTitleLogo: Boolean,
-    seasonNumber: Int?,
-    episodeNumber: Int?,
-    episodeTitle: String?,
-    detailsLine: String?,
-    synopsis: String?,
-    castPeople: List<MetaPerson>,
-    metadataKey: String,
-    onResume: () -> Unit,
-    onShowControls: () -> Unit,
-    onDismiss: () -> Unit,
-    safeHorizontalPadding: Dp,
-) {
-    PlatformBackHandler(enabled = true, onBack = onDismiss)
-    val glassEnabled = LocalPlayerControlGlassEnabled.current
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.62f), Color.Black.copy(alpha = 0.9f)),
-                ),
-            )
-            .clickable(onClick = onDismiss),
-    ) {
-        val safeTop = WindowInsets.safeContent.asPaddingValues().calculateTopPadding()
-        val contentScrollState = rememberScrollState()
-        val castScrollState = rememberScrollState()
-        LaunchedEffect(metadataKey) {
-            contentScrollState.scrollTo(0)
-            castScrollState.scrollTo(0)
-        }
-        val contentMaxHeight = (maxHeight - safeTop - 24.dp).coerceAtLeast(0.dp)
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .heightIn(max = contentMaxHeight)
-                .verticalScroll(contentScrollState)
-                .padding(horizontal = safeHorizontalPadding, vertical = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            PlayerTitleArtwork(
-                title = title,
-                logoUrl = titleLogo,
-                showLogo = showTitleLogo,
-                textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                textColor = Color.White,
-                maxLines = 1,
-                maxLogoHeight = 68.dp,
-                maxLogoWidth = 440.dp,
-            )
-            val episodeLine = if (seasonNumber != null && episodeNumber != null) {
-                val code = stringResource(Res.string.compose_player_episode_code_full, seasonNumber, episodeNumber)
-                val localizedTitle = localizedEpisodeTitle(episodeTitle, episodeNumber)
-                if (localizedTitle.isNullOrBlank()) code else "$code · $localizedTitle"
-            } else {
-                episodeTitle.orEmpty()
-            }
-            val metadata = listOfNotNull(episodeLine.takeIf { it.isNotBlank() }, detailsLine).joinToString(" · ")
-            if (metadata.isNotBlank()) {
-                Text(text = metadata, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.88f))
-            }
-            if (!synopsis.isNullOrBlank()) {
-                Text(
-                    text = synopsis,
-                    style = MaterialTheme.nuvioTypeScale.bodyLg.copy(lineHeight = 24.sp),
-                    color = Color.White.copy(alpha = 0.9f),
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (castPeople.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(Res.string.player_cast),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White.copy(alpha = 0.82f),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(castScrollState),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        castPeople.take(15).forEach { person ->
-                            CinemaCastAvatarChip(
-                                person = person,
-                                glassEnabled = glassEnabled,
-                            )
-                        }
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CinemaSynopsisAction(stringResource(Res.string.player_resume_playback), onResume, emphasized = true)
-                CinemaSynopsisAction(stringResource(Res.string.player_show_controls), onShowControls, emphasized = false)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CinemaCastAvatarChip(
-    person: MetaPerson,
-    glassEnabled: Boolean,
-) {
-    var portraitFailed by remember(person.photo) { mutableStateOf(false) }
-    val interactionSource = remember { MutableInteractionSource() }
-    val roleText = person.role?.trim()?.takeIf(String::isNotBlank)
-
-    Row(
-        modifier = Modifier
-            .then(
-                if (glassEnabled) {
-                    Modifier.playerLiquidGlass(
-                        shape = CircleShape,
-                        refractionHeight = 6.dp,
-                        refractionAmount = 8.dp,
-                    )
-                } else {
-                    Modifier
-                        .clip(CircleShape)
-                        .background(Color(0xD91A1B20))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                },
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {},
-            )
-            .padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.14f))
-                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = person.name.cinemaCastInitials(),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                maxLines = 1,
-            )
-            val photo = person.photo?.takeIf(String::isNotBlank)
-            if (photo != null && !portraitFailed) {
-                AsyncImage(
-                    model = photo,
-                    contentDescription = person.name,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    onError = { portraitFailed = true },
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.widthIn(max = 180.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Text(
-                text = person.name,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (roleText != null) {
-                Text(
-                    text = roleText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-private fun String.cinemaCastInitials(): String = trim()
-    .split(Regex("\\s+"))
-    .mapNotNull { it.firstOrNull()?.uppercase() }
-    .take(2)
-    .joinToString("")
-    .ifBlank { "?" }
-
-@Composable
-private fun CinemaSynopsisAction(
-    label: String,
-    onClick: () -> Unit,
-    emphasized: Boolean,
-) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-        color = if (emphasized) Color.Black else Color.White,
-        modifier = Modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(if (emphasized) Color.White else Color.White.copy(alpha = 0.14f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-    )
 }
 
 internal fun cinemaPlaybackQualityPills(
