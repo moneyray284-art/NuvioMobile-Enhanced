@@ -33,6 +33,7 @@
     <string name="profile_insights_stat_upcoming_caption">Títulos salvos com lançamento previsto</string>
 
     <string name="profile_insights_collection_count">%1$d títulos</string>
+    <string name="profile_insights_collection_count_single">1 título</string>
     <string name="profile_insights_days_hours">%1$d d %2$d h</string>
     <string name="profile_insights_days">%1$d d</string>
     <string name="profile_insights_hours">%1$d h</string>
@@ -41,12 +42,16 @@
     <string name="profile_insights_taste_dna_title">Perfil de preferências</string>
     <string name="profile_insights_taste_subtitle">Com base nos gêneros e tipos de conteúdo que você assistiu</string>
     <string name="profile_insights_taste_empty">Aprendendo suas preferências</string>
+    <string name="profile_insights_taste_headline">%1$s, depois %2$s</string>
+    <string name="profile_insights_taste_basis">Com base em %1$s</string>
+    <string name="profile_insights_taste_mostly">Principalmente %1$s</string>
+    <string name="profile_insights_taste_fact_week">assistidos esta semana</string>
+    <string name="profile_insights_taste_fact_progress">em andamento</string>
+    <string name="profile_insights_taste_fact_saved">salvos</string>
     <string name="profile_insights_taste_balance_title">Equilíbrio</string>
     <string name="profile_insights_type_movie">Filmes</string>
     <string name="profile_insights_type_series">Séries</string>
-    <string name="profile_insights_genre_others">Outros</string>
-    <string name="profile_insights_genre_chart_description">Distribuição por gênero: %1$s</string>
-    <string name="profile_insights_type_watch_time_split">Tempo assistido: %1$d% filmes · %2$d% séries</string>
+    <string name="profile_insights_type_title_split">Títulos: %1$d% filmes · %2$d% séries</string>
     <string name="profile_insights_genre_partial">Com base em %1$d de %2$d títulos até o momento</string>
     <string name="profile_insights_details_progress">Carregando detalhes dos títulos · %1$d de %2$d</string>
     <string name="profile_insights_genre_failures">Não foi possível carregar os gêneros de %1$d títulos</string>
@@ -65,13 +70,4 @@
     <string name="profile_insights_taste_balance_series">Preferência por séries</string>
     <string name="profile_insights_taste_balance_balanced">Equilibrado</string>
 
-    <string name="profile_insights_taste_chip_learning">Em análise</string>
-    <string name="profile_insights_taste_chip_movie">Fã de filmes</string>
-    <string name="profile_insights_taste_chip_series">Fã de séries</string>
-    <string name="profile_insights_taste_chip_balanced">Espectador eclético</string>
-    <string name="profile_insights_taste_chip_binge">Maratonista</string>
-    <string name="profile_insights_taste_chip_active">Muito ativo</string>
-    <string name="profile_insights_taste_chip_collector">Colecionador</string>
-    <string name="profile_insights_taste_chip_radar">De olho nos lançamentos</string>
-    <string name="profile_insights_taste_chip_completionist">Completista</string>
 </resources>

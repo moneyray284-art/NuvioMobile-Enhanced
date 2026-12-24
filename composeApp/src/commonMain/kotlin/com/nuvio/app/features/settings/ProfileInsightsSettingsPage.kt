@@ -23,21 +23,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,7 +46,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Edit
@@ -62,10 +56,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
@@ -84,13 +76,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -101,17 +87,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.format.resolveReleaseInfoForDisplay
-import com.nuvio.app.core.ui.platformPhysicalTopInset
-import com.nuvio.app.core.ui.NuvioPrimaryButton
 import com.nuvio.app.core.ui.NuvioSurfaceCard
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.accentBrush
-import com.nuvio.app.core.ui.gradientMask
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.themePalette
 import coil3.compose.AsyncImage
@@ -131,7 +113,6 @@ import com.nuvio.app.features.library.warmLibraryReleaseSchedule
 import com.nuvio.app.features.profiles.AvatarCatalogItem
 import com.nuvio.app.features.profiles.AvatarRepository
 import com.nuvio.app.features.profiles.NuvioProfile
-import com.nuvio.app.features.profiles.ProfileBackgroundBackdrop
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.profiles.parseHexColor
 import com.nuvio.app.features.profiles.profileAvatarImageUrl
@@ -416,7 +397,12 @@ private fun ProfileInsightsBody(
                 title = stringResource(Res.string.profile_insights_section_taste),
                 isTablet = isTablet,
             ) {
-                ProfileTasteCard(stats = stats, factsProgress = factsProgress)
+                ProfileTasteCard(
+                    stats = stats,
+                    titlesByKey = activeCore?.tasteItemsByKey.orEmpty(),
+                    factsProgress = factsProgress,
+                    onGenreClick = { selectedInsightCollection = it },
+                )
             }
         }
     }
@@ -1215,74 +1201,62 @@ private fun ProfileInsightPosterTile(
 @Composable
 private fun ProfileTasteCard(
     stats: ProfileInsightsStats,
+    titlesByKey: Map<String, ProfileInsightPosterItem>,
     factsProgress: ProfileTitleFactsProgress? = null,
+    onGenreClick: (ProfileInsightCollection) -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
+    val genres = stats.tasteGenres.take(PROFILE_TASTE_MAX_GENRES)
     val fallbackType = when (stats.topType) {
         "movie" -> stringResource(Res.string.profile_insights_type_movie)
         "series" -> stringResource(Res.string.profile_insights_type_series)
         null -> null
         else -> stats.topType.fallbackDisplayLabel()
     }
-    val topSignal = stats.topGenre ?: fallbackType ?: stringResource(Res.string.profile_insights_taste_empty)
+    val headline = when {
+        genres.size > 1 -> stringResource(
+            Res.string.profile_insights_taste_headline,
+            genres[0].label,
+            genres[1].label,
+        )
+        genres.size == 1 -> genres[0].label
+        else -> fallbackType ?: stringResource(Res.string.profile_insights_taste_empty)
+    }
+    val basis = if (genres.isEmpty()) {
+        stringResource(Res.string.profile_insights_taste_subtitle)
+    } else {
+        stringResource(
+            Res.string.profile_insights_taste_basis,
+            profileTitlesAndTimeLabel(stats.tasteTitleCount, stats.tasteWatchedMs),
+        )
+    }
 
     NuvioSurfaceCard {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .background(
-                            brush = MaterialTheme.themePalette.accentBrush(alpha = tokens.opacity.pressed),
-                            shape = RoundedCornerShape(18.dp),
-                        ),
-                    color = Color.Transparent,
-                    shape = RoundedCornerShape(18.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.gradientMask(MaterialTheme.themePalette.accentBrush()),
-                            tint = tokens.colors.accent,
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Text(
-                        text = stringResource(Res.string.profile_insights_taste_dna_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = tokens.colors.textMuted,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = topSignal,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = tokens.colors.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(Res.string.profile_insights_taste_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = tokens.colors.textMuted,
-                    )
-                }
-            }
-            if (stats.tasteSegments.isNotEmpty()) {
-                ProfileTasteGenreDonut(segments = stats.tasteSegments)
-                if (factsProgress != null && factsProgress.genresPending) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = stringResource(Res.string.profile_insights_taste_dna_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = tokens.colors.textMuted,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = tokens.colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = basis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = tokens.colors.textMuted,
+                )
+                if (genres.isNotEmpty() && factsProgress != null && factsProgress.genresPending) {
                     Text(
                         text = stringResource(
                             Res.string.profile_insights_genre_partial,
@@ -1290,291 +1264,89 @@ private fun ProfileTasteCard(
                             factsProgress.genreTotal,
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.nuvio.colors.textMuted,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
+                        color = tokens.colors.textMuted,
                     )
                 }
             }
-            ProfileTasteBalanceBar(stats = stats)
-            if (stats.dnaChips.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    stats.dnaChips.chunked(2).forEach { rowChips ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            rowChips.forEach { chip ->
-                                ProfileTasteDnaChip(
-                                    text = chip.localizedLabel(),
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            repeat(2 - rowChips.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
+            if (genres.isNotEmpty()) {
+                val cards = genres.map { genre ->
+                    val titles = genre.titleKeys.mapNotNull(titlesByKey::get)
+                    ProfileTasteSwipeCard(
+                        genre = genre.label,
+                        percent = genre.share.profilePercentLabel(),
+                        summary = profileTitlesAndTimeLabel(genre.titleKeys.size, genre.watchedMs),
+                        reason = titles.firstOrNull()
+                            ?.takeIf { genre.titleKeys.size > 1 }
+                            ?.title
+                            .profileDisplayName(titles.firstOrNull()?.lookupId)
+                            ?.let { title -> stringResource(Res.string.profile_insights_taste_mostly, title) },
+                        titles = titles,
+                    )
                 }
+                ProfileTasteSwipeRow(
+                    cards = cards,
+                    edgePadding = tokens.spacing.cardPadding,
+                    onCardClick = { card ->
+                        if (card.titles.isNotEmpty()) {
+                            onGenreClick(
+                                ProfileInsightCollection(title = card.genre, subtitle = "", items = card.titles),
+                            )
+                        }
+                    },
+                )
             }
+            ProfileTasteBalanceBar(stats = stats)
+            ProfileTasteFacts(stats = stats)
         }
     }
 }
 
-private const val PROFILE_TASTE_DONUT_MAX_GENRES = 7
-
-private val ProfileTasteDonutPalette = listOf(
-    Color(0xFFFF6384), // rose
-    Color(0xFFFF9F40), // orange
-    Color(0xFFFFCD56), // yellow
-    Color(0xFF4BC0C0), // teal
-    Color(0xFF36A2EB), // blue
-    Color(0xFF9966FF), // violet
-    Color(0xFFE879F9), // pink
-)
-private val ProfileTasteDonutOthersColor = Color(0xFF8A8A96)
-
-private class ProfileTasteDonutSlice(
-    val label: String,
-    val share: Float,
-    val color: Color,
-    val isOthers: Boolean = false,
-)
+private const val PROFILE_TASTE_MAX_GENRES = 6
 
 private fun Float.profilePercentLabel(): String = "${(this * 100f).roundToInt().coerceIn(1, 100)}%"
 
 @Composable
-private fun ProfileTasteGenreDonut(segments: List<ProfileTasteSegment>) {
-    val othersLabel = stringResource(Res.string.profile_insights_genre_others)
-    val topSegments = segments.take(PROFILE_TASTE_DONUT_MAX_GENRES)
-    val otherSegments = segments.drop(PROFILE_TASTE_DONUT_MAX_GENRES)
-    val slices = remember(segments, othersLabel) {
-        buildList {
-            topSegments.forEachIndexed { index, segment ->
-                add(
-                    ProfileTasteDonutSlice(
-                        label = segment.label,
-                        share = segment.share,
-                        color = ProfileTasteDonutPalette[index % ProfileTasteDonutPalette.size],
-                    ),
-                )
-            }
-            val othersShare = otherSegments.sumOf { it.share.toDouble() }.toFloat()
-            if (othersShare > 0f) {
-                add(
-                    ProfileTasteDonutSlice(
-                        label = othersLabel,
-                        share = othersShare,
-                        color = ProfileTasteDonutOthersColor,
-                        isOthers = true,
-                    ),
-                )
-            }
-        }
+private fun profileTitlesAndTimeLabel(titleCount: Int, watchedMs: Long): String {
+    val titles = if (titleCount == 1) {
+        stringResource(Res.string.profile_insights_collection_count_single)
+    } else {
+        stringResource(Res.string.profile_insights_collection_count, titleCount)
     }
-    var othersExpanded by remember { mutableStateOf(false) }
-    val chartDescription = stringResource(
-        Res.string.profile_insights_genre_chart_description,
-        slices.joinToString(", ") { "${it.label} ${it.share.profilePercentLabel()}" },
-    )
-
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val wide = maxWidth >= 560.dp
-        val donutSize = if (wide) 220.dp else 188.dp
-        val donut: @Composable () -> Unit = {
-            ProfileTasteDonutCanvas(
-                slices = slices,
-                topLabel = topSegments.firstOrNull()?.label,
-                topShare = topSegments.firstOrNull()?.share,
-                modifier = Modifier
-                    .size(donutSize)
-                    .semantics { contentDescription = chartDescription },
-            )
-        }
-        val legend: @Composable (Modifier) -> Unit = { modifier ->
-            ProfileTasteDonutLegend(
-                slices = slices,
-                otherSegments = otherSegments,
-                othersExpanded = othersExpanded,
-                onToggleOthers = { othersExpanded = !othersExpanded },
-                columns = 2,
-                modifier = modifier,
-            )
-        }
-        if (wide) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                donut()
-                legend(Modifier.weight(1f))
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                donut()
-                legend(Modifier.fillMaxWidth())
-            }
-        }
+    return if (watchedMs >= ProfileInsightsMinuteMs) {
+        "$titles · ${profileInsightDurationLabel(watchedMs)}"
+    } else {
+        titles
     }
 }
 
 @Composable
-private fun ProfileTasteDonutCanvas(
-    slices: List<ProfileTasteDonutSlice>,
-    topLabel: String?,
-    topShare: Float?,
-    modifier: Modifier = Modifier,
-) {
+private fun ProfileTasteFacts(stats: ProfileInsightsStats) {
     val tokens = MaterialTheme.nuvio
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = size.minDimension * 0.18f
-            val inset = strokeWidth / 2f
-            val arcSize = androidx.compose.ui.geometry.Size(
-                size.minDimension - strokeWidth,
-                size.minDimension - strokeWidth,
-            )
-            val total = slices.sumOf { it.share.toDouble() }.toFloat().takeIf { it > 0f } ?: return@Canvas
-            val gapDegrees = if (slices.size > 1) 1.6f else 0f
-            var startAngle = -90f
-            slices.forEach { slice ->
-                val sweep = slice.share / total * 360f
-                val drawnSweep = (sweep - gapDegrees).coerceAtLeast(0.5f)
-                drawArc(
-                    color = slice.color,
-                    startAngle = startAngle + gapDegrees / 2f,
-                    sweepAngle = drawnSweep,
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Butt),
-                )
-                startAngle += sweep
-            }
-        }
-        if (topLabel != null && topShare != null) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(horizontal = 40.dp),
-            ) {
+    val facts = listOf(
+        stats.recentActivityCount to stringResource(Res.string.profile_insights_taste_fact_week),
+        stats.continueCount to stringResource(Res.string.profile_insights_taste_fact_progress),
+        stats.libraryCount to stringResource(Res.string.profile_insights_taste_fact_saved),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        facts.forEach { (count, label) ->
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = topShare.profilePercentLabel(),
+                    text = count.toString(),
                     style = MaterialTheme.typography.titleLarge,
                     color = tokens.colors.textPrimary,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
                 Text(
-                    text = topLabel,
-                    style = MaterialTheme.typography.labelMedium,
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
                     color = tokens.colors.textMuted,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProfileTasteDonutLegend(
-    slices: List<ProfileTasteDonutSlice>,
-    otherSegments: List<ProfileTasteSegment>,
-    othersExpanded: Boolean,
-    onToggleOthers: () -> Unit,
-    columns: Int,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = MaterialTheme.nuvio
-    Column(
-        modifier = modifier.animateContentSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        slices.chunked(columns).forEach { rowSlices ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                rowSlices.forEach { slice ->
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .then(
-                                if (slice.isOthers) Modifier.clickable(onClick = onToggleOthers) else Modifier,
-                            )
-                            .padding(vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(slice.color),
-                        )
-                        Text(
-                            text = if (slice.isOthers) {
-                                "${slice.label} ${if (othersExpanded) "▴" else "▾"}"
-                            } else {
-                                slice.label
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = tokens.colors.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = slice.share.profilePercentLabel(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tokens.colors.textMuted,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                repeat(columns - rowSlices.size) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-        }
-        if (othersExpanded && otherSegments.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(tokens.colors.borderSubtle.copy(alpha = 0.35f))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                otherSegments.forEach { segment ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = segment.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tokens.colors.textMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = segment.share.profilePercentLabel(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tokens.colors.textMuted,
-                            maxLines = 1,
-                        )
-                    }
-                }
             }
         }
     }
@@ -1582,7 +1354,9 @@ private fun ProfileTasteDonutLegend(
 
 @Composable
 private fun ProfileTasteBalanceBar(stats: ProfileInsightsStats) {
+    if (stats.typeBalanceLabel == ProfileTasteBalanceLabel.Learning) return
     val tokens = MaterialTheme.nuvio
+    val moviePercent = (stats.movieShare * 100f).roundToInt().coerceIn(0, 100)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1630,63 +1404,29 @@ private fun ProfileTasteBalanceBar(stats: ProfileInsightsStats) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = stringResource(Res.string.profile_insights_type_movie),
+                text = "${stringResource(Res.string.profile_insights_type_movie)} · $moviePercent%",
                 style = MaterialTheme.typography.labelSmall,
                 color = tokens.colors.textMuted,
             )
             Text(
-                text = stringResource(Res.string.profile_insights_type_series),
+                text = "${stringResource(Res.string.profile_insights_type_series)} · ${100 - moviePercent}%",
                 style = MaterialTheme.typography.labelSmall,
                 color = tokens.colors.textMuted,
             )
         }
-        stats.movieWatchTimeShare?.let { movieTimeShare ->
-            val moviePercent = (movieTimeShare * 100f).roundToInt().coerceIn(0, 100)
+        stats.movieTitleShare?.let { titleShare ->
+            val titlePercent = (titleShare * 100f).roundToInt().coerceIn(0, 100)
             Text(
                 text = stringResource(
-                    Res.string.profile_insights_type_watch_time_split,
-                    moviePercent,
-                    100 - moviePercent,
+                    Res.string.profile_insights_type_title_split,
+                    titlePercent,
+                    100 - titlePercent,
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = tokens.colors.textMuted,
                 maxLines = 1,
             )
         }
-    }
-}
-
-@Composable
-private fun ProfileTasteDnaChip(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = MaterialTheme.nuvio
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(MaterialTheme.themePalette.accentBrush(alpha = tokens.opacity.pressed))
-            .border(1.dp, MaterialTheme.themePalette.accentBrush(alpha = 0.22f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.AutoAwesome,
-            contentDescription = null,
-            modifier = Modifier
-                .size(14.dp)
-                .gradientMask(MaterialTheme.themePalette.accentBrush()),
-            tint = tokens.colors.accent,
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = tokens.colors.textPrimary,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -1719,25 +1459,73 @@ private class ProfileInsightsCore(
     private val libraryGenresByKey: Map<String, List<String>>,
     private val progressDurationByKey: Map<String, Long>,
     private val watchedDurationRefs: List<ProfileWatchedDurationRef>,
+    private val lastActivityByTitleKey: Map<String, Long>,
+    private val titleIdentities: List<ProfileTasteIdentity>,
+    val tasteItemsByKey: Map<String, ProfileInsightPosterItem>,
     val hydrationRequest: ProfileTitleHydrationRequest,
 ) {
     suspend fun resolveStats(facts: Map<String, ProfileTitleFacts>): ProfileInsightsStats {
-        val watchTime = profileWatchTimeSplit(
-            progressDurationByKey = progressDurationByKey,
-            watchedDurationRefs = watchedDurationRefs,
-            facts = facts,
+        val imdbIdentities = facts.mapNotNull { (key, title) ->
+            val (kind, id) = key.profileSplitTitleKey() ?: return@mapNotNull null
+            val imdbId = title.imdbId ?: return@mapNotNull null
+            ProfileTasteIdentity(key, profileTasteIdAliases(kind = kind, id = id, imdbId = imdbId))
+        }
+        val canonicalKeys = profileTasteCanonicalKeys(
+            typeBalance.titleKeys.map { key -> ProfileTasteIdentity(key, emptySet()) } +
+                titleIdentities +
+                imdbIdentities,
+        )
+        val durationByActivityKey = mergeProfileTasteDurations(
+            durationByActivityKey = profileWatchedDurations(
+                progressDurationByKey = progressDurationByKey,
+                watchedDurationRefs = watchedDurationRefs,
+                facts = facts,
+            ),
+            canonicalKeys = canonicalKeys,
         )
         currentCoroutineContext().ensureActive()
-        val segments = buildProfileWatchedTitleGenreSegments(
-            titleKeys = typeBalance.titleKeys,
-            libraryGenresByKey = libraryGenresByKey,
-            facts = facts,
-        )
+        val watchedMsByTitle = HashMap<String, Long>()
+        durationByActivityKey.forEach { (activityKey, durationMs) ->
+            val titleKey = activityKey.profileTasteTitleKeyOfActivity()
+            watchedMsByTitle[titleKey] = (watchedMsByTitle[titleKey] ?: 0L) + durationMs
+        }
+        val movieMs = watchedMsByTitle.filterKeys { key -> key.startsWith("movie:") }.values.sum()
+        val totalMs = watchedMsByTitle.values.sum()
+
+        val titles = typeBalance.titleKeys
+            .groupBy { key -> canonicalKeys[key] ?: key }
+            .map { (canonical, keys) ->
+                ProfileTasteTitle(
+                    // The key a poster is known for, which need not be the one the time is kept under.
+                    key = keys.firstOrNull { key -> tasteItemsByKey[key]?.imageUrl != null } ?: keys.first(),
+                    genres = keys
+                        .mapNotNull { key -> libraryGenresByKey[key] ?: facts[key]?.genres }
+                        .maxByOrNull { genres -> genres.size }
+                        .orEmpty(),
+                    watchedMs = watchedMsByTitle[canonical] ?: 0L,
+                    lastWatchedEpochMs = keys.maxOf { key -> lastActivityByTitleKey[key] ?: 0L },
+                    finishedSeries = keys.any(typeBalance.finishedSeriesKeys::contains),
+                )
+            }
+        val counted = titles.filter { title -> title.genres.isNotEmpty() }
+        val genres = buildProfileTasteGenres(titles = counted, nowEpochMs = WatchedClock.nowEpochMs())
+        val movieTitleShare = titles.takeIf { it.isNotEmpty() }?.let { all ->
+            all.count { title -> title.key.startsWith("movie:") }.toFloat() / all.size
+        }
+        val movieShare = if (totalMs > 0L) movieMs.toFloat() / totalMs else movieTitleShare ?: 0.5f
         return baseStats.copy(
-            trackedDurationMs = watchTime.totalMs,
-            movieWatchTimeShare = watchTime.movieShare,
-            tasteSegments = segments,
-            topGenre = segments.firstOrNull()?.label,
+            trackedDurationMs = totalMs,
+            tasteGenres = genres,
+            tasteTitleCount = counted.size,
+            tasteWatchedMs = counted.sumOf(ProfileTasteTitle::watchedMs),
+            movieShare = movieShare,
+            movieTitleShare = movieTitleShare,
+            typeBalanceLabel = when {
+                titles.isEmpty() -> ProfileTasteBalanceLabel.Learning
+                movieShare >= 0.62f -> ProfileTasteBalanceLabel.MovieLeaning
+                movieShare <= 0.38f -> ProfileTasteBalanceLabel.SeriesLeaning
+                else -> ProfileTasteBalanceLabel.Balanced
+            },
         )
     }
 }
@@ -1830,8 +1618,6 @@ private suspend fun buildProfileInsightsCore(
         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
     )
     currentCoroutineContext().ensureActive()
-    val movieSeriesTotal = typeBalance.titleTotal
-    val movieShare = typeBalance.movieShare
     val libraryGenresByKey = profileLibraryGenresByKey(libraryItems)
     val lastActivityByTitleKey = profileLastActivityByTitleKey(watchedItems, progressEntries)
     val watchedDurationRefs = profileWatchedDurationRefs(watchedItems)
@@ -1856,27 +1642,9 @@ private suspend fun buildProfileInsightsCore(
         trackedDurationMs = 0L,
         recentActivityCount = recentActivityCount,
         upcomingCount = upcomingLibraryCount,
-        topGenre = null,
         topType = normalizedTypes
             .mapNotNull(String::profileNormalizedType)
             .profileMostCommonValue(),
-        tasteSegments = emptyList(),
-        movieShare = movieShare,
-        typeBalanceLabel = when {
-            movieSeriesTotal == 0 -> ProfileTasteBalanceLabel.Learning
-            movieShare >= 0.62f -> ProfileTasteBalanceLabel.MovieLeaning
-            movieShare <= 0.38f -> ProfileTasteBalanceLabel.SeriesLeaning
-            else -> ProfileTasteBalanceLabel.Balanced
-        },
-        dnaChips = buildProfileTasteDnaChips(
-            libraryCount = libraryItems.size,
-            continueCount = continueEntries.size,
-            completedCount = watchedMovieItems.size + completedContentItems.size,
-            recentActivityCount = recentActivityCount,
-            upcomingCount = upcomingLibraryCount,
-            movieShare = movieShare,
-            movieSeriesTotal = movieSeriesTotal,
-        ),
     )
 
     return ProfileInsightsCore(
@@ -1897,6 +1665,9 @@ private suspend fun buildProfileInsightsCore(
         libraryGenresByKey = libraryGenresByKey,
         progressDurationByKey = profileProgressDurationByActivityKey(progressEntries),
         watchedDurationRefs = watchedDurationRefs,
+        lastActivityByTitleKey = lastActivityByTitleKey,
+        titleIdentities = profileTitleIdentities(libraryItems, watchedItems),
+        tasteItemsByKey = profileTasteItemsByKey(watchedBuckets, progressEntries),
         hydrationRequest = ProfileTitleHydrationRequest(
             seedKeys = trackedTitleKeys,
             genreTitleKeys = typeBalance.titleKeys,
@@ -2038,12 +1809,7 @@ private fun emptyProfileInsightsStats(): ProfileInsightsStats =
         trackedDurationMs = 0L,
         recentActivityCount = 0,
         upcomingCount = 0,
-        topGenre = null,
         topType = null,
-        tasteSegments = emptyList(),
-        movieShare = 0.5f,
-        typeBalanceLabel = ProfileTasteBalanceLabel.Learning,
-        dnaChips = listOf(ProfileTasteDnaChip.Learning),
     )
 
 private fun emptyProfileInsightCollections(
@@ -2327,35 +2093,17 @@ private fun ProfileWatchedDurationRef.estimatedDurationMs(facts: ProfileTitleFac
     return minutes * ProfileInsightsMinuteMs
 }
 
-private class ProfileWatchTimeSplit(
-    val movieMs: Long,
-    val seriesMs: Long,
-) {
-    val totalMs: Long get() = movieMs + seriesMs
-
-    val movieShare: Float?
-        get() = if (totalMs > 0L) movieMs.toFloat() / totalMs.toFloat() else null
-}
-
-private fun profileWatchTimeSplit(
+private fun profileWatchedDurations(
     progressDurationByKey: Map<String, Long>,
     watchedDurationRefs: List<ProfileWatchedDurationRef>,
     facts: Map<String, ProfileTitleFacts>,
-): ProfileWatchTimeSplit {
+): Map<String, Long> {
     val durationByKey = HashMap(progressDurationByKey)
     watchedDurationRefs.forEach { ref ->
         val durationMs = ref.estimatedDurationMs(facts[ref.titleKey])
         if (durationMs > (durationByKey[ref.activityKey] ?: 0L)) durationByKey[ref.activityKey] = durationMs
     }
-    var movieMs = 0L
-    var seriesMs = 0L
-    durationByKey.forEach { (key, durationMs) ->
-        when (key.substringBefore(':')) {
-            "movie" -> movieMs += durationMs
-            "series" -> seriesMs += durationMs
-        }
-    }
-    return ProfileWatchTimeSplit(movieMs = movieMs, seriesMs = seriesMs)
+    return durationByKey
 }
 
 private fun buildProfileTypeBalance(
@@ -2404,6 +2152,7 @@ private fun buildProfileTypeBalance(
     return ProfileTypeBalance(
         movieTitleIds = watchedMovieIds.toSet(),
         seriesTitleIds = engagedSeriesIds.toSet(),
+        finishedSeriesIds = completedSeriesIds.toSet(),
     )
 }
 
@@ -2412,17 +2161,12 @@ private const val PROFILE_SERIES_MIN_ENGAGED_EPISODES = 2
 private data class ProfileTypeBalance(
     val movieTitleIds: Set<String>,
     val seriesTitleIds: Set<String>,
+    val finishedSeriesIds: Set<String>,
 ) {
-    val movieTitleCount: Int get() = movieTitleIds.size
-    val seriesTitleCount: Int get() = seriesTitleIds.size
-
-    val titleTotal: Int get() = movieTitleCount + seriesTitleCount
-
-    val movieShare: Float
-        get() = if (titleTotal > 0) movieTitleCount.toFloat() / titleTotal.toFloat() else 0.5f
-
     val titleKeys: List<String> =
         movieTitleIds.map { id -> "movie:$id" } + seriesTitleIds.map { id -> "series:$id" }
+
+    val finishedSeriesKeys: Set<String> = finishedSeriesIds.mapTo(HashSet()) { id -> "series:$id" }
 }
 
 private fun WatchProgressEntry.profileArtworkUrl(): String? =
@@ -2430,13 +2174,13 @@ private fun WatchProgressEntry.profileArtworkUrl(): String? =
         ?: background?.takeIf { it.isNotBlank() }
         ?: episodeThumbnail?.takeIf { it.isNotBlank() }
 
-private data class ProfilePosterMetadata(
+internal data class ProfilePosterMetadata(
     val artwork: String?,
     val releaseInfo: String?,
     val title: String?,
 )
 
-private suspend fun profileFetchPosterMetadata(type: String?, id: String?): ProfilePosterMetadata {
+internal suspend fun profileFetchPosterMetadata(type: String?, id: String?): ProfilePosterMetadata {
     var artwork: String? = null
     var releaseInfo: String? = null
     var title: String? = null
@@ -2474,7 +2218,7 @@ private fun String.looksLikeProfileContentId(id: String?): Boolean {
 private fun String?.profileDisplayName(id: String?): String? =
     this?.trim()?.takeIf { it.isNotBlank() && !it.looksLikeProfileContentId(id) }
 
-private fun MetaDetails?.profileMetaArtworkUrl(): String? =
+internal fun MetaDetails?.profileMetaArtworkUrl(): String? =
     this?.poster?.trim()?.takeIf { it.isNotBlank() }
         ?: this?.background?.trim()?.takeIf { it.isNotBlank() }
 
@@ -2550,7 +2294,7 @@ private fun profileFallbackDurationMs(kind: String?, isEpisode: Boolean): Long =
     else -> 0L
 }
 
-private fun profileCachedMeta(type: String?, id: String?): MetaDetails? {
+internal fun profileCachedMeta(type: String?, id: String?): MetaDetails? {
     for ((lookupType, lookupId) in profileMetaLookupCandidates(type, id)) {
         MetaDetailsRepository.peek(type = lookupType, id = lookupId)?.let { return it }
     }
@@ -2605,41 +2349,65 @@ private fun profileLibraryGenresByKey(libraryItems: List<LibraryItem>): Map<Stri
         }
         .toMap()
 
-private fun buildProfileWatchedTitleGenreSegments(
-    titleKeys: List<String>,
-    libraryGenresByKey: Map<String, List<String>>,
-    facts: Map<String, ProfileTitleFacts>,
-): List<ProfileTasteSegment> {
-    val counts = HashMap<String, Int>()
-    titleKeys.forEach { key ->
-        val genres = libraryGenresByKey[key]
-            ?: facts[key]?.genres?.takeIf { it.isNotEmpty() }
-            ?: return@forEach
-        genres.forEach { genre -> counts[genre] = (counts[genre] ?: 0) + 1 }
+private fun profileTitleIdentities(
+    libraryItems: List<LibraryItem>,
+    watchedItems: List<WatchedItem>,
+): List<ProfileTasteIdentity> = buildList {
+    watchedItems.forEach { item ->
+        val kind = item.type.profileCompletedContentKind() ?: return@forEach
+        if (kind != "movie" || item.season != null || item.episode != null) return@forEach
+        val nameAlias = profileTasteMovieNameAlias(item.name, item.releaseInfo) ?: return@forEach
+        add(ProfileTasteIdentity("$kind:${item.id.trim()}", setOf(nameAlias)))
     }
-
-    val total = counts.values.sum().coerceAtLeast(1)
-    return counts.toList()
-        .sortedByDescending { (_, count) -> count }
-        .map { (genre, count) ->
-            ProfileTasteSegment(label = genre, share = count.toFloat() / total.toFloat())
-        }
+    libraryItems.forEach { item ->
+        val kind = item.type.profileCompletedContentKind() ?: return@forEach
+        val aliases = profileTasteIdAliases(
+            kind = kind,
+            id = item.id.trim(),
+            imdbId = item.imdbId,
+            tmdbId = item.tmdbId,
+            traktId = item.traktId,
+        )
+        if (aliases.isNotEmpty()) add(ProfileTasteIdentity("$kind:${item.id.trim()}", aliases))
+    }
 }
 
-private val profileGenreAliases = mapOf(
-    "sci-fi" to "Science Fiction",
-    "sci fi" to "Science Fiction",
-    "scifi" to "Science Fiction",
-    "science-fiction" to "Science Fiction",
-    "science fiction" to "Science Fiction",
-)
-
-private fun List<String>.profileCleanGenres(): List<String> =
-    flatMap { genre -> genre.split('&') }
-        .map { genre -> genre.trim() }
-        .filter { genre -> genre.isNotBlank() }
-        .map { genre -> profileGenreAliases[genre.lowercase()] ?: genre }
-        .distinctBy { genre -> genre.lowercase() }
+/** The poster and name of every title that can stand behind a genre. */
+private fun profileTasteItemsByKey(
+    watchedBuckets: ProfileWatchedContentBuckets,
+    progressEntries: List<WatchProgressEntry>,
+): Map<String, ProfileInsightPosterItem> = buildMap {
+    progressEntries.sortedBy(WatchProgressEntry::lastUpdatedEpochMs).forEach { entry ->
+        val kind = entry.parentMetaType.profileCompletedContentKind() ?: return@forEach
+        val id = entry.parentMetaId.trim().takeIf { it.isNotBlank() } ?: return@forEach
+        put(
+            "$kind:$id",
+            ProfileInsightPosterItem(
+                id = "taste:$kind:$id",
+                title = entry.title.trim().takeIf { it.isNotBlank() } ?: id,
+                imageUrl = entry.profileArtworkUrl(),
+                lookupType = kind,
+                lookupId = id,
+            ),
+        )
+    }
+    val watched = watchedBuckets.watchedMovieItems + watchedBuckets.completedItems + watchedBuckets.ongoingSeriesItems
+    watched.forEach { item ->
+        val id = item.id.trim()
+        val key = "${item.kind}:$id"
+        put(
+            key,
+            ProfileInsightPosterItem(
+                id = "taste:$key",
+                title = item.title,
+                releaseInfo = item.releaseInfo,
+                imageUrl = item.imageUrl ?: get(key)?.imageUrl,
+                lookupType = item.kind,
+                lookupId = id,
+            ),
+        )
+    }
+}
 
 private class ProfileTitleFacts(
     val genres: List<String>,
@@ -2647,6 +2415,7 @@ private class ProfileTitleFacts(
     val episodeRuntimeMinutes: Map<Long, Int>,
     val resolvedAtEpochMs: Long,
     val partial: Boolean = false,
+    val imdbId: String? = null,
 )
 
 private fun profileEpisodeKey(season: Int, episode: Int): Long =
@@ -2674,6 +2443,7 @@ private fun MetaDetails.toProfileTitleFacts(
         },
         resolvedAtEpochMs = resolvedAtEpochMs,
         partial = partial,
+        imdbId = imdbId?.trim()?.takeIf { it.isNotBlank() },
     )
 
 private fun String.profileSplitTitleKey(): Pair<String, String>? {
@@ -2700,6 +2470,7 @@ private data class StoredProfileTitle(
     @SerialName("e") val episodeRuntimes: List<Int> = emptyList(),
     @SerialName("a") val resolvedAtEpochMs: Long = 0L,
     @SerialName("p") val partial: Boolean = false,
+    @SerialName("i") val imdbId: String? = null,
 )
 
 private const val PROFILE_TITLE_FACTS_STORAGE_VERSION = 1
@@ -2717,6 +2488,7 @@ private fun ProfileTitleFacts.toStored(): StoredProfileTitle =
         },
         resolvedAtEpochMs = resolvedAtEpochMs,
         partial = partial,
+        imdbId = imdbId?.trim()?.takeIf { it.isNotBlank() },
     )
 
 private fun StoredProfileTitle.toFacts(): ProfileTitleFacts =
@@ -2732,6 +2504,7 @@ private fun StoredProfileTitle.toFacts(): ProfileTitleFacts =
         },
         resolvedAtEpochMs = resolvedAtEpochMs,
         partial = partial,
+        imdbId = imdbId?.trim()?.takeIf { it.isNotBlank() },
     )
 
 private object ProfileTitleFactsStore {
@@ -2872,7 +2645,8 @@ private object ProfileTitleFactsStore {
         val pending = mutableMapOf<String, ProfileTitleFacts>()
         keys.forEachIndexed { index, key ->
             if (index > 0 && index % SEED_YIELD_INTERVAL == 0) yield()
-            if (!_facts.value[key].isStale(now)) return@forEachIndexed
+            val stored = _facts.value[key]
+            if (stored != null && (!stored.partial || !stored.isStale(now))) return@forEachIndexed
             val (kind, id) = key.profileSplitTitleKey() ?: return@forEachIndexed
             profileCachedMeta(kind, id)?.let { meta -> pending[key] = meta.toProfileTitleFacts(now, partial = true) }
         }
@@ -3280,28 +3054,6 @@ private fun ProfileInsightsRefreshStatusRow(
     }
 }
 
-private fun buildProfileTasteDnaChips(
-    libraryCount: Int,
-    continueCount: Int,
-    completedCount: Int,
-    recentActivityCount: Int,
-    upcomingCount: Int,
-    movieShare: Float,
-    movieSeriesTotal: Int,
-): List<ProfileTasteDnaChip> = buildList {
-    when {
-        movieSeriesTotal == 0 -> add(ProfileTasteDnaChip.Learning)
-        movieShare >= 0.62f -> add(ProfileTasteDnaChip.MovieLeaning)
-        movieShare <= 0.38f -> add(ProfileTasteDnaChip.SeriesLeaning)
-        else -> add(ProfileTasteDnaChip.Balanced)
-    }
-    if (continueCount >= 3) add(ProfileTasteDnaChip.BingeReady)
-    if (recentActivityCount >= 5) add(ProfileTasteDnaChip.HighActivity)
-    if (libraryCount >= 12) add(ProfileTasteDnaChip.Collector)
-    if (upcomingCount > 0) add(ProfileTasteDnaChip.RadarWatcher)
-    if (completedCount >= 10) add(ProfileTasteDnaChip.Completionist)
-}.distinct().take(4)
-
 private fun LibraryItem.profileReleaseIsoDate(): String? =
     releaseInfo.profileExtractIsoDate()
 
@@ -3439,13 +3191,14 @@ private data class ProfileInsightsStats(
     val upcomingCount: Int,
     val watchedMovieCount: Int = 0,
     val episodesWatchedCount: Int = 0,
-    val topGenre: String?,
     val topType: String?,
-    val tasteSegments: List<ProfileTasteSegment>,
-    val movieShare: Float,
-    val movieWatchTimeShare: Float? = null,
-    val typeBalanceLabel: ProfileTasteBalanceLabel,
-    val dnaChips: List<ProfileTasteDnaChip>,
+    val tasteGenres: List<ProfileTasteGenre> = emptyList(),
+    val tasteTitleCount: Int = 0,
+    val tasteWatchedMs: Long = 0L,
+    /** The movies' part of the time watched, or of the titles while no time is known. */
+    val movieShare: Float = 0.5f,
+    val movieTitleShare: Float? = null,
+    val typeBalanceLabel: ProfileTasteBalanceLabel = ProfileTasteBalanceLabel.Learning,
 )
 
 
@@ -3477,7 +3230,7 @@ private data class ProfileInsightCollection(
     val items: List<ProfileInsightPosterItem>,
 )
 
-private data class ProfileInsightPosterItem(
+internal data class ProfileInsightPosterItem(
     val id: String,
     val title: String,
     val secondaryText: String? = null,
@@ -3496,28 +3249,11 @@ private data class ProfileCompletedContentItem(
     val markedAtEpochMs: Long,
 )
 
-private data class ProfileTasteSegment(
-    val label: String,
-    val share: Float,
-)
-
 private enum class ProfileTasteBalanceLabel {
     Learning,
     MovieLeaning,
     SeriesLeaning,
     Balanced,
-}
-
-private enum class ProfileTasteDnaChip {
-    Learning,
-    MovieLeaning,
-    SeriesLeaning,
-    Balanced,
-    BingeReady,
-    HighActivity,
-    Collector,
-    RadarWatcher,
-    Completionist,
 }
 
 @Composable
@@ -3527,20 +3263,6 @@ private fun ProfileTasteBalanceLabel.localizedLabel(): String =
         ProfileTasteBalanceLabel.MovieLeaning -> stringResource(Res.string.profile_insights_taste_balance_movie)
         ProfileTasteBalanceLabel.SeriesLeaning -> stringResource(Res.string.profile_insights_taste_balance_series)
         ProfileTasteBalanceLabel.Balanced -> stringResource(Res.string.profile_insights_taste_balance_balanced)
-    }
-
-@Composable
-private fun ProfileTasteDnaChip.localizedLabel(): String =
-    when (this) {
-        ProfileTasteDnaChip.Learning -> stringResource(Res.string.profile_insights_taste_chip_learning)
-        ProfileTasteDnaChip.MovieLeaning -> stringResource(Res.string.profile_insights_taste_chip_movie)
-        ProfileTasteDnaChip.SeriesLeaning -> stringResource(Res.string.profile_insights_taste_chip_series)
-        ProfileTasteDnaChip.Balanced -> stringResource(Res.string.profile_insights_taste_chip_balanced)
-        ProfileTasteDnaChip.BingeReady -> stringResource(Res.string.profile_insights_taste_chip_binge)
-        ProfileTasteDnaChip.HighActivity -> stringResource(Res.string.profile_insights_taste_chip_active)
-        ProfileTasteDnaChip.Collector -> stringResource(Res.string.profile_insights_taste_chip_collector)
-        ProfileTasteDnaChip.RadarWatcher -> stringResource(Res.string.profile_insights_taste_chip_radar)
-        ProfileTasteDnaChip.Completionist -> stringResource(Res.string.profile_insights_taste_chip_completionist)
     }
 
 private const val ProfileInsightsMinuteMs = 60_000L

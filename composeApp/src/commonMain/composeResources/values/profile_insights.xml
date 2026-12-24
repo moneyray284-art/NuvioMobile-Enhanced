@@ -33,6 +33,7 @@
     <string name="profile_insights_stat_upcoming_caption">Saved titles with upcoming release dates</string>
 
     <string name="profile_insights_collection_count">%1$d titles</string>
+    <string name="profile_insights_collection_count_single">1 title</string>
     <string name="profile_insights_days_hours">%1$dd %2$dh</string>
     <string name="profile_insights_days">%1$dd</string>
     <string name="profile_insights_hours">%1$d h</string>
@@ -41,12 +42,16 @@
     <string name="profile_insights_taste_dna_title">Taste DNA</string>
     <string name="profile_insights_taste_subtitle">Based on the genres and content types you have watched</string>
     <string name="profile_insights_taste_empty">Still learning</string>
+    <string name="profile_insights_taste_headline">%1$s, then %2$s</string>
+    <string name="profile_insights_taste_basis">From %1$s</string>
+    <string name="profile_insights_taste_mostly">Mostly %1$s</string>
+    <string name="profile_insights_taste_fact_week">watched this week</string>
+    <string name="profile_insights_taste_fact_progress">in progress</string>
+    <string name="profile_insights_taste_fact_saved">saved</string>
     <string name="profile_insights_taste_balance_title">Movie and series balance</string>
     <string name="profile_insights_type_movie">Movies</string>
     <string name="profile_insights_type_series">Series</string>
-    <string name="profile_insights_genre_others">Others</string>
-    <string name="profile_insights_genre_chart_description">Genre breakdown: %1$s</string>
-    <string name="profile_insights_type_watch_time_split">Watch time: %1$d% movies · %2$d% series</string>
+    <string name="profile_insights_type_title_split">Titles: %1$d% movies · %2$d% series</string>
     <string name="profile_insights_genre_partial">Based on %1$d of %2$d titles so far</string>
     <string name="profile_insights_details_progress">Loading title details · %1$d of %2$d</string>
     <string name="profile_insights_genre_failures">%1$d titles couldn't load genres</string>
@@ -65,14 +70,5 @@
     <string name="profile_insights_taste_balance_series">Series leaning</string>
     <string name="profile_insights_taste_balance_balanced">Balanced</string>
 
-    <string name="profile_insights_taste_chip_learning">Learning</string>
-    <string name="profile_insights_taste_chip_movie">Movie fan</string>
-    <string name="profile_insights_taste_chip_series">Series fan</string>
-    <string name="profile_insights_taste_chip_balanced">Balanced viewer</string>
-    <string name="profile_insights_taste_chip_binge">Binge ready</string>
-    <string name="profile_insights_taste_chip_active">Highly active</string>
-    <string name="profile_insights_taste_chip_collector">Collector</string>
-    <string name="profile_insights_taste_chip_radar">Release radar</string>
-    <string name="profile_insights_taste_chip_completionist">Completionist</string>
     <string name="profile_insights_details_progress_paused">Loading title details · %1$d of %2$d · continues in %3$d min</string>
 </resources>
