@@ -28,7 +28,10 @@ import com.nuvio.app.features.watched.StoredWatchedPayload
 import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watched.WatchedStorage
+import com.nuvio.app.features.watchprogress.WatchProgressCodec
+import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import com.nuvio.app.features.watchprogress.WatchProgressStorage
 import kotlinx.serialization.json.Json
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -62,20 +65,35 @@ class ProfileTastePageTest {
         )
     }
 
+    private fun progress(episode: Int, percent: Float) = WatchProgressEntry(
+        contentType = "series", parentMetaId = "tt102", parentMetaType = "series",
+        videoId = "tt102:1:$episode", title = "Low Tide", seasonNumber = 1, episodeNumber = episode,
+        lastPositionMs = (percent * 30_000L).toLong(), durationMs = 3_000_000L,
+        lastUpdatedEpochMs = now - day, progressPercent = percent, isCompleted = percent >= 100f,
+    )
+
     @BeforeTest
-    fun fillHistory() {
+    fun fillHistory() = fillHistory(emptyList(), emptyList(), emptyList())
+
+    private fun fillHistory(
+        moreWatched: List<WatchedItem>,
+        moreSaved: List<LibraryItem>,
+        moreProgress: List<WatchProgressEntry>,
+    ) {
         val context = RuntimeEnvironment.getApplication()
         ThemeSettingsStorage.initialize(context)
         ThemeSettingsRepository.clearLocalState()
         ThemeSettingsRepository.ensureLoaded()
         WatchedStorage.initialize(context)
         LibraryStorage.initialize(context)
+        WatchProgressStorage.initialize(context)
         ProfileTitleFactsStorage.initialize(context)
         clear()
 
         val profile = ProfileRepository.activeProfileId
         val watched = series("tt100", "Harbour Nine", episodes = 20, daysAgo = 2) +
             series("tt101", "Paper Kingdoms", episodes = 2, daysAgo = 300) +
+            moreWatched +
             listOf(
                 movie("tt200", "Night Ferry", "2023", daysAgo = 3),
                 movie("tmdb:900", "Night Ferry", "2023", daysAgo = 3),
@@ -97,7 +115,7 @@ class ProfileTastePageTest {
                             id = "trakt:55", type = "movie", name = "Kleines Wetter", imdbId = "tt202",
                             genres = listOf("drama", "romance"), savedAtEpochMs = now,
                         ),
-                    ),
+                    ) + moreSaved,
                 ),
             ),
         )
@@ -115,8 +133,13 @@ class ProfileTastePageTest {
                 ).joinToString(",")
             }}}""",
         )
+        WatchProgressStorage.savePayload(
+            profile,
+            WatchProgressCodec.encodeEntries(moreProgress),
+        )
         WatchedRepository.ensureLoaded()
         LibraryRepository.ensureLoaded()
+        WatchProgressRepository.ensureLoaded()
     }
 
     @AfterTest
@@ -124,9 +147,10 @@ class ProfileTastePageTest {
         WatchedRepository.clearLocalState()
         LibraryRepository.clearLocalState()
         WatchProgressRepository.clearLocalState()
+        clearProfileInsightsSnapshot()
     }
 
-    private fun show() {
+    private fun show(titles: Int = 5) {
         compose.setContent {
             NuvioTheme {
                 LazyColumn(Modifier.fillMaxSize()) {
@@ -140,7 +164,8 @@ class ProfileTastePageTest {
             }
         }
         compose.waitUntilAtLeastOneExists(hasText("Taste DNA"), 10_000)
-        compose.waitUntilAtLeastOneExists(hasText("Crime, then", substring = true), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("From $titles titles", substring = true), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText(", then", substring = true), 10_000)
     }
 
     @Test
@@ -154,6 +179,38 @@ class ProfileTastePageTest {
         compose.onAllNodesWithText("Mostly Harbour Nine").onFirst().performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasText("2 titles"), 5_000)
         compose.onAllNodesWithText("Night Ferry").onFirst().assertExists()
+    }
+
+    @Test
+    fun theWeekCountsWhatWasReallyFinishedAndOnlyOnce() {
+        fillHistory(
+            // Played one after the other, and kept under two ids by two services.
+            moreWatched = listOf("tt102", "tmdb:77").flatMap { id ->
+                series(id, "Low Tide", episodes = 7, daysAgo = 1).mapIndexed { index, episode ->
+                    episode.copy(markedAtEpochMs = episode.markedAtEpochMs + index * 60_000L)
+                }
+            } + WatchedItem(id = "tt100", type = "series", name = "Harbour Nine", markedAtEpochMs = now - 2 * day),
+            moreSaved = listOf(
+                LibraryItem(
+                    id = "tt102", type = "series", name = "Low Tide", tmdbId = 77,
+                    genres = listOf("Romance"), savedAtEpochMs = now,
+                ),
+            ),
+            moreProgress = listOf(progress(episode = 8, percent = 100f), progress(episode = 9, percent = 3f)),
+        )
+        show(titles = 6)
+        // Eight of Low Tide, one of which only its playback knows, and Night Ferry. The twenty episodes
+        // of Harbour Nine were marked in one go, and the last one of Low Tide was only started.
+        compose.onNodeWithText("watched this week").assertExists()
+        compose.waitUntilExactlyOneExists(hasText("9"), 10_000)
+    }
+
+    @Test
+    fun theLoadingLineGoesWhenNothingMoreCanBeFound() {
+        show()
+        // No service knows the title kept as trakt:55.
+        compose.waitUntilDoesNotExist(hasText("Loading title details", substring = true), 10_000)
+        compose.waitUntilDoesNotExist(hasText("so far", substring = true), 10_000)
     }
 
     @Test
