@@ -77,7 +77,6 @@ class ProfileTasteScoringTest {
             title("series:2", "Crime", hours = 10.0),
         )
         assertEquals(0.5f, genres.share("Animation"), 0.001f)
-        assertEquals(400 * hour, genres.first { it.label == "Animation" }.watchedMs)
     }
 
     @Test
@@ -95,7 +94,6 @@ class ProfileTasteScoringTest {
             title("series:2", "Crime", hours = 8.0),
         )
         assertEquals(0.5f, genres.share("Mystery"), 0.001f)
-        assertEquals(0L, genres.first { it.label == "Mystery" }.watchedMs)
     }
 
     @Test
@@ -174,6 +172,30 @@ class ProfileTasteScoringTest {
         assertEquals(
             mapOf("series:tt9:1:1" to 45L, "series:tt9:1:2" to 50L, "movie:tt3:-1:-1" to 90L),
             merged,
+        )
+    }
+
+    @Test
+    fun `an episode kept under two ids is counted once`() {
+        val keys = setOf("series:tt9:1:1", "series:tmdb:1:1:1", "series:tmdb:1:1:2", "movie:tt3:-1:-1")
+        assertEquals(4, profileCanonicalActivityCount(keys, emptyMap()))
+        assertEquals(
+            3,
+            profileCanonicalActivityCount(keys, mapOf("series:tt9" to "series:tt9", "series:tmdb:1" to "series:tt9")),
+        )
+    }
+
+    @Test
+    fun `episodes marked together were not watched one by one`() {
+        assertEquals(
+            setOf("series:tt1:1:3", "series:tt2:1:1", "movie:tt3:-1:-1"),
+            listOf(
+                "series:tt1:1:1" to 500L,
+                "series:tt1:1:2" to 500L,
+                "series:tt1:1:3" to 900L,
+                "series:tt2:1:1" to 500L,
+                "movie:tt3:-1:-1" to 500L,
+            ).profileKeysWatchedOneByOne(),
         )
     }
 

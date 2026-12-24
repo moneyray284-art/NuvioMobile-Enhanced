@@ -118,6 +118,7 @@ import com.nuvio.app.features.profiles.parseHexColor
 import com.nuvio.app.features.profiles.profileAvatarImageUrl
 import com.nuvio.app.features.watched.WatchedClock
 import com.nuvio.app.features.watched.WatchedItem
+import com.nuvio.app.features.watched.isEpisode
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watched.WatchedUiState
 import com.nuvio.app.features.watched.watchedItemKey
@@ -137,6 +138,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -145,6 +147,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -325,8 +328,12 @@ private fun ProfileInsightsBody(
             key in failedFactKeys && titleFacts[key]?.genres.isNullOrEmpty()
         } ?: 0
     }
-    val factsProgress = remember(hydrationRequest, failedFactKeys, titleFacts) {
-        hydrationRequest?.let { request -> profileTitleFactsProgress(request, titleFacts, failedFactKeys) }
+    val isLoadingFacts by ProfileTitleFactsStore.isLoading.collectAsStateWithLifecycle(false)
+    val factsProgress = remember(hydrationRequest, failedFactKeys, titleFacts, isLoadingFacts) {
+        // Nothing can be found for some titles. Once nobody is looking any more, nothing is loading either.
+        hydrationRequest
+            ?.takeIf { isLoadingFacts }
+            ?.let { request -> profileTitleFactsProgress(request, titleFacts, failedFactKeys) }
     }
     val emptyCollections = remember(
         continueTitle,
@@ -1274,7 +1281,7 @@ private fun ProfileTasteCard(
                     ProfileTasteSwipeCard(
                         genre = genre.label,
                         percent = genre.share.profilePercentLabel(),
-                        summary = profileTitlesAndTimeLabel(genre.titleKeys.size, genre.watchedMs),
+                        summary = profileTitleCountLabel(genre.titleKeys.size),
                         reason = titles.firstOrNull()
                             ?.takeIf { genre.titleKeys.size > 1 }
                             ?.title
@@ -1306,12 +1313,16 @@ private const val PROFILE_TASTE_MAX_GENRES = 6
 private fun Float.profilePercentLabel(): String = "${(this * 100f).roundToInt().coerceIn(1, 100)}%"
 
 @Composable
-private fun profileTitlesAndTimeLabel(titleCount: Int, watchedMs: Long): String {
-    val titles = if (titleCount == 1) {
+private fun profileTitleCountLabel(titleCount: Int): String =
+    if (titleCount == 1) {
         stringResource(Res.string.profile_insights_collection_count_single)
     } else {
         stringResource(Res.string.profile_insights_collection_count, titleCount)
     }
+
+@Composable
+private fun profileTitlesAndTimeLabel(titleCount: Int, watchedMs: Long): String {
+    val titles = profileTitleCountLabel(titleCount)
     return if (watchedMs >= ProfileInsightsMinuteMs) {
         "$titles · ${profileInsightDurationLabel(watchedMs)}"
     } else {
@@ -1461,6 +1472,7 @@ private class ProfileInsightsCore(
     private val watchedDurationRefs: List<ProfileWatchedDurationRef>,
     private val lastActivityByTitleKey: Map<String, Long>,
     private val titleIdentities: List<ProfileTasteIdentity>,
+    private val recentActivityKeys: Set<String>,
     val tasteItemsByKey: Map<String, ProfileInsightPosterItem>,
     val hydrationRequest: ProfileTitleHydrationRequest,
 ) {
@@ -1515,6 +1527,7 @@ private class ProfileInsightsCore(
         val movieShare = if (totalMs > 0L) movieMs.toFloat() / totalMs else movieTitleShare ?: 0.5f
         return baseStats.copy(
             trackedDurationMs = totalMs,
+            recentActivityCount = profileCanonicalActivityCount(recentActivityKeys, canonicalKeys),
             tasteGenres = genres,
             tasteTitleCount = counted.size,
             tasteWatchedMs = counted.sumOf(ProfileTasteTitle::watchedMs),
@@ -1556,7 +1569,16 @@ private object ProfileInsightsSnapshotCache {
         statsSource = source
         stats = resolved
     }
+
+    fun clear() {
+        core = null
+        statsSource = null
+        stats = null
+    }
 }
+
+/** Forgets the numbers the page would open with. */
+internal fun clearProfileInsightsSnapshot() = ProfileInsightsSnapshotCache.clear()
 
 private class ProfileInsightsCoreInputs(
     val progressEntries: List<WatchProgressEntry>,
@@ -1622,7 +1644,7 @@ private suspend fun buildProfileInsightsCore(
     val lastActivityByTitleKey = profileLastActivityByTitleKey(watchedItems, progressEntries)
     val watchedDurationRefs = profileWatchedDurationRefs(watchedItems)
     val trackedTitleKeys = (typeBalance.titleKeys + watchedDurationRefs.map { ref -> ref.titleKey }).distinct()
-    val recentActivityCount = profileRecentActivityCount(
+    val recentActivityKeys = profileRecentActivityKeys(
         watchedItems = watchedItems,
         progressEntries = progressEntries,
         recentCutoff = recentCutoff,
@@ -1640,7 +1662,7 @@ private suspend fun buildProfileInsightsCore(
         ongoingSeriesCount = ongoingSeriesItems.size,
         libraryCount = libraryItems.size,
         trackedDurationMs = 0L,
-        recentActivityCount = recentActivityCount,
+        recentActivityCount = 0,
         upcomingCount = upcomingLibraryCount,
         topType = normalizedTypes
             .mapNotNull(String::profileNormalizedType)
@@ -1667,6 +1689,7 @@ private suspend fun buildProfileInsightsCore(
         watchedDurationRefs = watchedDurationRefs,
         lastActivityByTitleKey = lastActivityByTitleKey,
         titleIdentities = profileTitleIdentities(libraryItems, watchedItems),
+        recentActivityKeys = recentActivityKeys,
         tasteItemsByKey = profileTasteItemsByKey(watchedBuckets, progressEntries),
         hydrationRequest = ProfileTitleHydrationRequest(
             seedKeys = trackedTitleKeys,
@@ -2246,22 +2269,25 @@ private fun profileMetaLookupCandidates(type: String?, id: String?): List<Pair<S
     return typeCandidates.map { candidateType -> candidateType to cleanId }
 }
 
-private fun profileRecentActivityCount(
+/** The movies and episodes finished since [recentCutoff]. One that was only started is not watched yet. */
+private fun profileRecentActivityKeys(
     watchedItems: List<WatchedItem>,
     progressEntries: List<WatchProgressEntry>,
     recentCutoff: Long,
-): Int = buildSet {
+): Set<String> = buildSet {
     watchedItems
-        .asSequence()
         .filter { item -> item.markedAtEpochMs >= recentCutoff }
-        .mapNotNull(WatchedItem::profileActivityKey)
+        // The mark a whole series gets is not one more thing watched.
+        .filter { item -> item.isEpisode || item.type.profileCompletedContentKind() == "movie" }
+        .mapNotNull { item -> item.profileActivityKey()?.let { key -> key to item.markedAtEpochMs } }
+        .profileKeysWatchedOneByOne()
         .forEach(::add)
     progressEntries
         .asSequence()
-        .filter { entry -> entry.lastUpdatedEpochMs >= recentCutoff }
+        .filter { entry -> entry.isEffectivelyCompleted && entry.lastUpdatedEpochMs >= recentCutoff }
         .mapNotNull(WatchProgressEntry::profileActivityKey)
         .forEach(::add)
-}.size
+}
 
 private fun WatchedItem.profileActivityKey(): String? {
     if (!isProfileTrackableActivity()) return null
@@ -2534,6 +2560,13 @@ private object ProfileTitleFactsStore {
     private val _resumeAtEpochMs = MutableStateFlow<Long?>(null)
     val resumeAtEpochMs: StateFlow<Long?> = _resumeAtEpochMs.asStateFlow()
 
+    private val activeHydrations = MutableStateFlow(0)
+
+    /** Details are being fetched, or will be once a pause is over. */
+    val isLoading: Flow<Boolean> = combine(activeHydrations, _resumeAtEpochMs) { active, resumeAt ->
+        active > 0 || resumeAt != null
+    }.distinctUntilChanged()
+
     private fun fetchBudgetPerWindow(): Int =
         if (DownloadNetworkGuard.isOnWifi()) FETCH_BUDGET_PER_WINDOW_WIFI else FETCH_BUDGET_PER_WINDOW_CELLULAR
 
@@ -2629,9 +2662,14 @@ private object ProfileTitleFactsStore {
 
     suspend fun hydrate(request: ProfileTitleHydrationRequest) {
         lastRequest = request
-        ensureLoaded()
-        seedFromMetaCache(request.seedKeys)
-        fetchMissingFacts(request.fetchTargetKeys)
+        activeHydrations.update { it + 1 }
+        try {
+            ensureLoaded()
+            seedFromMetaCache(request.seedKeys)
+            fetchMissingFacts(request.fetchTargetKeys)
+        } finally {
+            activeHydrations.update { it - 1 }
+        }
     }
 
     private fun ProfileTitleFacts?.isStale(now: Long): Boolean =

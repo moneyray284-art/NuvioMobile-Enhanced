@@ -15,7 +15,6 @@ internal data class ProfileTasteTitle(
 internal data class ProfileTasteGenre(
     val label: String,
     val share: Float,
-    val watchedMs: Long,
     /** The titles behind this genre, the ones that shaped it most first. */
     val titleKeys: List<String>,
 )
@@ -87,7 +86,6 @@ internal fun buildProfileTasteGenres(
 ): List<ProfileTasteGenre> {
     class Tally(val label: String) {
         var score = 0.0
-        var watchedMs = 0L
         val titles = mutableListOf<Pair<String, Double>>()
     }
 
@@ -105,7 +103,6 @@ internal fun buildProfileTasteGenres(
         genres.forEach { (key, label) ->
             val tally = tallies.getOrPut(key) { Tally(label) }
             tally.score += worth * weights.getValue(key) / totalWeight
-            tally.watchedMs += title.watchedMs.coerceAtLeast(0L)
             tally.titles += title.key to reason
         }
     }
@@ -117,7 +114,6 @@ internal fun buildProfileTasteGenres(
             ProfileTasteGenre(
                 label = tally.label,
                 share = (tally.score / total).toFloat(),
-                watchedMs = tally.watchedMs,
                 titleKeys = tally.titles.sortedByDescending { it.second }.map { it.first },
             )
         }
@@ -191,6 +187,27 @@ private val tasteYear = Regex("\\b(?:19|20)\\d{2}\\b")
 internal fun String.profileTasteTitleKeyOfActivity(): String =
     substringBeforeLast(':').substringBeforeLast(':')
 
+/**
+ * Leaves out the episodes that were marked together. Marking a season gives all of its episodes the
+ * same time, and so does a service that only knows when the show was last watched. Episodes that were
+ * played never end at the same moment.
+ */
+internal fun List<Pair<String, Long>>.profileKeysWatchedOneByOne(): Set<String> =
+    groupBy { (key, watchedAt) -> key.profileTasteTitleKeyOfActivity() to watchedAt }
+        .values
+        .mapNotNullTo(mutableSetOf()) { together -> together.map { (key, _) -> key }.distinct().singleOrNull() }
+
+/** How many movies and episodes [activityKeys] stand for, when each may be stored under several ids of its title. */
+internal fun profileCanonicalActivityCount(
+    activityKeys: Set<String>,
+    canonicalKeys: Map<String, String>,
+): Int = activityKeys.mapTo(HashSet()) { key -> key.profileCanonicalActivityKey(canonicalKeys) }.size
+
+private fun String.profileCanonicalActivityKey(canonicalKeys: Map<String, String>): String {
+    val titleKey = profileTasteTitleKeyOfActivity()
+    return (canonicalKeys[titleKey] ?: titleKey) + removePrefix(titleKey)
+}
+
 /** Moves the time watched onto one key per real title, without counting the same episode twice. */
 internal fun mergeProfileTasteDurations(
     durationByActivityKey: Map<String, Long>,
@@ -198,9 +215,7 @@ internal fun mergeProfileTasteDurations(
 ): Map<String, Long> {
     val merged = HashMap<String, Long>()
     durationByActivityKey.forEach { (activityKey, durationMs) ->
-        val titleKey = activityKey.profileTasteTitleKeyOfActivity()
-        val canonical = canonicalKeys[titleKey] ?: titleKey
-        val key = canonical + activityKey.removePrefix(titleKey)
+        val key = activityKey.profileCanonicalActivityKey(canonicalKeys)
         merged[key] = maxOf(merged[key] ?: 0L, durationMs)
     }
     return merged
