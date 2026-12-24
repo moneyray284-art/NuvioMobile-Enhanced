@@ -419,13 +419,18 @@ private fun CinemaLevelBar(feedback: GestureFeedbackState, isBrightness: Boolean
     }
     val flash = remember(isBrightness) { Animatable(0f) }
     var previous by remember(isBrightness) { mutableIntStateOf(percent) }
+    var flashes by remember(isBrightness) { mutableIntStateOf(0) }
     LaunchedEffect(percent) {
         val crossedHalf = (previous < 50 && percent >= 50) || (previous > 50 && percent <= 50)
         val reachedFull = previous < 100 && percent == 100
         previous = percent
         if (!crossedHalf && !reachedFull) return@LaunchedEffect
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        if (!isKinetic) return@LaunchedEffect
+        if (isKinetic) flashes++
+    }
+    // On its own, so the next step of a finger that moves on does not stop it halfway.
+    LaunchedEffect(flashes) {
+        if (flashes == 0) return@LaunchedEffect
         flash.snapTo(1f)
         flash.animateTo(0f, tween(durationMillis = 450, easing = FastOutSlowInEasing))
     }

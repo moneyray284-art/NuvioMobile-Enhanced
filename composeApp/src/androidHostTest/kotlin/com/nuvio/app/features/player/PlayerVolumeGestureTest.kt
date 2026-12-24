@@ -130,6 +130,19 @@ class PlayerVolumeGestureTest {
     }
 
     @Test
+    fun turningBackAtEitherEndOfTheBrightnessReactsAtOnce() {
+        brightness = 0.9f
+        setContent()
+        touch { down(Offset(width * 0.1f, height * 0.95f)); drag(-0.6f); drag(0.1f); up() }
+        compose.runOnIdle { assertTrue(brightness in 0.85f..0.92f, "brightness was $brightness") }
+        brightness = 0.5f
+        touch { down(Offset(width * 0.1f, height * 0.05f)); drag(0.9f) }
+        compose.runOnIdle { assertEquals(0f, brightness) }
+        touch { drag(-0.1f); up() }
+        compose.runOnIdle { assertTrue(brightness in 0.08f..0.15f, "brightness was $brightness") }
+    }
+
+    @Test
     fun theVolumeButtonsEndTheBoost() {
         system = 1f
         setContent()
