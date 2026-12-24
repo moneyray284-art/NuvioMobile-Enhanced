@@ -101,10 +101,7 @@ object TmdbMetadataService {
     ): List<MetaPerson> = withContext(Dispatchers.Default) {
         val settings = TmdbSettingsRepository.snapshot()
         if (!settings.enabled || !settings.useCredits) return@withContext emptyList()
-        val mediaType = normalizeMetaType(itemType)
-        if (mediaType != "movie" && (mediaType != "tv" || season == null || episode == null)) {
-            return@withContext emptyList()
-        }
+        val mediaType = playingCastMediaType(itemType, season, episode) ?: return@withContext emptyList()
         val tmdbId = TmdbService.ensureTmdbId(itemId, mediaType, fallbackImdbId = imdbId)
             ?: return@withContext emptyList()
         val language = normalizeTmdbLanguage(settings.language)
@@ -1629,6 +1626,13 @@ internal data class TmdbEpisodeEnrichment(
     val voteAverage: Double? = null,
     val imdbVoteAverage: Double? = null,
 )
+
+/** Under what TMDB has the cast of what is playing. Whatever has episodes is a show there, anime as well. */
+internal fun playingCastMediaType(type: String, season: Int?, episode: Int?): String? = when {
+    TmdbService.normalizeMediaType(type) == "movie" -> "movie"
+    season != null && episode != null -> "tv"
+    else -> null
+}
 
 private fun normalizeMetaType(type: String): String =
     when (type.trim().lowercase()) {

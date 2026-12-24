@@ -1022,11 +1022,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     // Live TV channel artwork is not a title logo; retain the program title text instead.
     val playerTitleLogo = if (isLiveTvPlayback) null else logo
     val showPlayerTitleLogo = playerSettingsUiState.showPlayerTitleLogo && !isLiveTvPlayback
-    val cinemaPickerOpen = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA && (
-        sideStageActive || showSubtitleModal || showAudioModal || showVideoSettingsModal || showSourcesPanel ||
-            showEpisodesPanel || showQualityPanel || showStreamInfoModal || showUserRatingSheet ||
-            showLiveChannelsPanel || showSubmitIntroModal || isPartyPanelOverVideo
-        )
+    val cinemaPickerOpen = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
+        (sideStageActive || isPickerOverFilm)
     val cinemaPauseIdleEligible = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
         playerSettingsUiState.pauseOverlayEnabled &&
         !playbackSnapshot.isPlaying &&

@@ -5,8 +5,10 @@ import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsUiState
+import com.nuvio.app.features.details.MetaPerson
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.player.skip.NextEpisodeThresholdMode
 import com.nuvio.app.features.player.skip.PlayerNextEpisodeRules
@@ -359,6 +361,57 @@ class PlayerAutoPlayTest {
     }
 
     @Test
+    fun thePausedScreenDoesNotShowAfterTheEnd() {
+        val runtime = startRuntime(PlayerSettingsUiState(
+            pauseOverlayEnabled = true,
+            skipIntroEnabled = false,
+            streamAutoPlayNextEpisodeEnabled = false,
+        ))
+        compose.runOnIdle {
+            runtime.controlsVisible = false
+            runtime.updatePlaybackSnapshot(nearEnd)
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle {
+            assertTrue(runtime.pausedOverlayVisible)
+            runtime.updatePlaybackSnapshot(nearEnd.copy(positionMs = nearEnd.durationMs, isEnded = true))
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle { assertFalse(runtime.pausedOverlayVisible) }
+    }
+
+    @Test
+    fun theControlsStayAwayBehindTheCastTheChaptersAndTheDiscTitles() {
+        val runtime = startRuntime()
+        compose.runOnIdle {
+            assertFalse(runtime.isPickerOverFilm)
+            runtime.openCastPanel()
+            assertTrue(runtime.isPickerOverFilm)
+            runtime.showCastPanel = false
+
+            // Neither opens a panel when it has nothing to list.
+            runtime.showChaptersPanel = true
+            runtime.showDiscTitlesPanel = true
+            assertFalse(runtime.isPickerOverFilm)
+            runtime.chapters = listOf(PlayerChapter(startMs = 0L, title = "Tide out"))
+            assertTrue(runtime.isPickerOverFilm)
+        }
+    }
+
+    @Test
+    fun filesInTheCloudHaveNoCast() {
+        val runtime = runtime()
+        val withCast = checkNotNull(runtime.metaUiState.meta).copy(cast = listOf(MetaPerson("Mara Linden")))
+        runtime.metaUiState = MetaDetailsUiState(meta = withCast)
+        runtime.playerMetaRequestKey = playbackMetadataRequestKey(runtime.parentMetaType, runtime.parentMetaId, runtime.activeVideoId)
+        assertTrue(runtime.isCastListAvailable)
+        runtime.args = runtime.args.copy(contentType = CloudLibraryContentType, parentMetaType = CloudLibraryContentType)
+        assertFalse(runtime.isCastListAvailable)
+    }
+
+    @Test
     fun incompleteMetadataJumpsToTheNextListedEpisode() {
         val next = PlayerNextEpisodeRules.resolveNextEpisode(
             videos = listOf(episodes[0], episodes[3], episodes[4]),
@@ -370,6 +423,7 @@ class PlayerAutoPlayTest {
 
     private fun startRuntime(settings: PlayerSettingsUiState? = null): PlayerScreenRuntime {
         WatchProgressStorage.initialize(RuntimeEnvironment.getApplication())
+        SubtitleDevicePreferencesStorage.initialize(RuntimeEnvironment.getApplication())
         WatchProgressRepository.clearLocalState()
         val runtime = runtime()
         if (settings != null) runtime.playerSettingsUiState = settings

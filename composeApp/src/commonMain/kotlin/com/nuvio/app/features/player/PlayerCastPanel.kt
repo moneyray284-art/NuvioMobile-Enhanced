@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nuvio.app.features.details.MetaPerson
 import com.nuvio.app.features.tmdb.TmdbMetadataService
+import com.nuvio.app.features.tmdb.TmdbService
 import kotlinx.coroutines.withTimeoutOrNull
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_close
@@ -56,7 +57,7 @@ internal data class PlayerCastRequest(
     val episode: Int? = null,
 ) {
     val isMovie: Boolean
-        get() = type.equals("movie", ignoreCase = true)
+        get() = TmdbService.normalizeMediaType(type) == "movie"
 }
 
 /** After this long the list that came with the title is shown instead. */
@@ -81,8 +82,8 @@ internal fun PlayerCastPanel(
 ) {
     var found by remember(request) { mutableStateOf<List<MetaPerson>?>(null) }
     LaunchedEffect(visible, request) {
+        // Nothing found can also mean no connection, so it is tried again. What was shown stays until then.
         if (visible && found.isNullOrEmpty()) {
-            found = null
             found = withTimeoutOrNull(CastLoadTimeoutMs) { loadCast(request) }.orEmpty()
         }
     }
@@ -163,14 +164,15 @@ private fun CastRow(member: MetaPerson) {
     }
 }
 
-/** The photo, or the first letters of the name when there is none. */
+/** The photo, or the first letters of the name when there is none or it does not load. */
 @Composable
 private fun CastFace(photo: String?, name: String) {
+    var failed by remember(photo) { mutableStateOf(false) }
     Box(
         modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
-        if (photo.isNullOrBlank()) {
+        if (photo.isNullOrBlank() || failed) {
             Text(
                 text = name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() },
                 color = Color.White.copy(alpha = 0.76f),
@@ -181,6 +183,7 @@ private fun CastFace(photo: String?, name: String) {
                 model = photo,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                onError = { failed = true },
                 modifier = Modifier.fillMaxSize(),
             )
         }

@@ -30,6 +30,15 @@ class TmdbMetadataServiceTest {
     }
 
     @Test
+    fun `the cast of an anime episode is looked up as that of a show`() {
+        assertEquals("tv", playingCastMediaType("anime", 1, 3))
+        assertEquals("tv", playingCastMediaType("series", 1, 3))
+        assertEquals("movie", playingCastMediaType("Movie", null, null))
+        assertNull(playingCastMediaType("anime", null, null))
+        assertNull(playingCastMediaType("series", 1, null))
+    }
+
+    @Test
     fun `buildStandaloneMeta maps tmdb enrichment without addon meta`() {
         val enrichment = TmdbEnrichment(
             localizedTitle = "TMDB Movie",

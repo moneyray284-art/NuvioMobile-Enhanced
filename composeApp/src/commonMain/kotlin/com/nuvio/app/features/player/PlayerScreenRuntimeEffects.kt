@@ -632,6 +632,7 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         playerSettingsUiState.pauseOverlayEnabled,
         snapshotSignals.isPlaying,
         snapshotSignals.isLoading,
+        snapshotSignals.isEnded,
         snapshotSignals.durationMs,
         controlsVisible,
         controlsActivityTick,
@@ -648,6 +649,7 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         if (!playerSettingsUiState.pauseOverlayEnabled ||
             playbackSnapshot.isPlaying ||
             playbackSnapshot.isLoading ||
+            playbackSnapshot.isEnded ||
             playbackSnapshot.durationMs <= 0L ||
             controlsVisible ||
             isScrubbingTimeline ||

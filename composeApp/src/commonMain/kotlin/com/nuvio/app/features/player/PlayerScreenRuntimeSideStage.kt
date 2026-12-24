@@ -382,6 +382,13 @@ internal fun PlayerScreenRuntime.openSideStageButton(): PlayerToolbarButton? = w
 private val PlayerScreenRuntime.isDiscTitlesPanelOpen: Boolean
     get() = showDiscTitlesPanel && playbackSnapshot.discTitles.size > 1
 
+/** Any panel that lies over the full film in Cinema. The controls stay away behind it. */
+internal val PlayerScreenRuntime.isPickerOverFilm: Boolean
+    get() = showSubtitleModal || showAudioModal || showVideoSettingsModal || showSourcesPanel ||
+        showEpisodesPanel || showQualityPanel || showStreamInfoModal || showUserRatingSheet ||
+        showLiveChannelsPanel || showSubmitIntroModal || isPartyPanelOverVideo ||
+        showCastPanel || (showChaptersPanel && chapters.isNotEmpty()) || isDiscTitlesPanelOpen
+
 /** Any panel the film moves aside for, except the party. */
 internal fun PlayerScreenRuntime.isStagePanelOpen(): Boolean =
     openSideStageButton() != null || isDiscTitlesPanelOpen || isMoreMenuBesideFilm

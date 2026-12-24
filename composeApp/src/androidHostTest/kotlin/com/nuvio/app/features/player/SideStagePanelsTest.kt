@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -18,6 +21,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
@@ -35,6 +39,7 @@ import com.nuvio.app.features.tracking.TrackingExternalIds
 import com.nuvio.app.features.tracking.TrackingMediaKind
 import com.nuvio.app.features.tracking.TrackingRatingScope
 import com.nuvio.app.features.tracking.TrackingRatingTarget
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -161,6 +166,53 @@ class SideStagePanelsTest {
         showCastPanel(episode, emptyList())
         listOf("Cast", "Paul Whitcomb").forEach(::assertInPanel)
         compose.onNodeWithText("In this episode").assertDoesNotExist()
+    }
+
+    @Test
+    fun theCastListStaysWhileItIsLookedUpAgain() {
+        val open = mutableStateOf(true)
+        val asked = mutableListOf<CompletableDeferred<List<MetaPerson>>>()
+        show {
+            PlayerCastPanel(
+                visible = open.value,
+                request = episode,
+                titleCast = showCast,
+                onDismiss = {},
+                cinemaDenseSurface = true,
+                loadCast = { CompletableDeferred<List<MetaPerson>>().also { asked += it }.await() },
+            )
+        }
+        asked.single().complete(emptyList())
+        compose.waitForIdle()
+        assertInPanel("Paul Whitcomb")
+
+        open.value = false
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        open.value = true
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertEquals(2, asked.size)
+        assertInPanel("Paul Whitcomb")
+
+        asked.last().complete(listOf(MetaPerson("Mara Linden", "Ingrid Vale")))
+        compose.waitForIdle()
+        listOf("In this episode", "Mara Linden").forEach(::assertInPanel)
+    }
+
+    @Test
+    fun aFaceThatDoesNotLoadHasTheFirstLettersOfTheName() {
+        showCastPanel(episode, listOf(MetaPerson("Mara Linden", "Ingrid Vale", photo = "nothing://loads/this")))
+        compose.waitUntil(5_000) { hasLettersBeside("Mara Linden") }
+    }
+
+    /** Whether something bright is drawn in the middle of the face, which only the letters are. */
+    private fun hasLettersBeside(name: String): Boolean {
+        val words = compose.onNodeWithText(name).getUnclippedBoundsInRoot()
+        val screen = compose.onRoot().captureToImage().toPixelMap()
+        val centre = words.left.value.toInt() - 12 - 24
+        val top = words.top.value.toInt()
+        return (centre - 14..centre + 14).any { x -> (top..top + 40).any { y -> screen[x, y].let { it.red > 0.6f && it.blue > 0.6f } } }
     }
 
     @Test
