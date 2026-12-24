@@ -490,19 +490,6 @@ class MetalLayer: CAMetalLayer {
         }
     }
 
-    /// Used instead of `contentsGravity` while set, whatever the renderer asks for. Only for the main thread.
-    var heldContentsGravity: CALayerContentsGravity? {
-        didSet {
-            propertyLock.lock()
-            let gravity = heldContentsGravity ?? desiredContentsGravity ?? .resize
-            propertyLock.unlock()
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            setSuperContentsGravity(gravity)
-            CATransaction.commit()
-        }
-    }
-
     override var contentsGravity: CALayerContentsGravity {
         get { return super.contentsGravity }
         set {
@@ -521,7 +508,7 @@ class MetalLayer: CAMetalLayer {
                 self.propertyLock.lock()
                 let isCurrent = self.contentsGravityGeneration == generation
                 self.propertyLock.unlock()
-                if isCurrent, self.heldContentsGravity == nil { self.setSuperContentsGravity(newValue) }
+                if isCurrent { self.setSuperContentsGravity(newValue) }
             }
         }
     }

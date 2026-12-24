@@ -172,8 +172,14 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func syncVideoSurfaceLayout(width: Double, height: Double) {
         playerVC?.syncVideoSurfaceLayout(size: CGSize(width: width, height: height))
     }
-    func setVideoSurfaceGliding(gliding: Bool, fillsSurface: Bool) {
-        playerVC?.setVideoSurfaceGliding(gliding, fillsSurface: fillsSurface)
+    func setSmallFilm(x: Double, y: Double, width: Double, height: Double, red: Double, green: Double, blue: Double) {
+        hostVC?.setSmallFilm(
+            CGRect(x: x, y: y, width: width, height: height),
+            behind: UIColor(red: red, green: green, blue: blue, alpha: 1)
+        )
+    }
+    func clearSmallFilm() {
+        hostVC?.setSmallFilm(nil, behind: .black)
     }
 
     // Audio tracks
@@ -487,10 +493,10 @@ final class MPVPlayerViewController: UIViewController {
     private var lastAppliedDrawableSize: CGSize = .zero
     private var externallyManagedViewSize: CGSize?
     private var pendingSurfaceLayoutWorkItems: [DispatchWorkItem] = []
-    /// Set while the surface moves to another size: whether the picture covers it, or fits into it.
-    private var glideFillsSurface: Bool?
-    private var filtersBeforeGlide: (magnification: CALayerContentsFilter, minification: CALayerContentsFilter)?
-    private var pictureShapeWorkItem: DispatchWorkItem?
+    /// The size of the whole screen while the film has only a part of it. mpv goes on drawing for that size and only
+    /// the layer is scaled. A new size for mpv would show a wrong picture until its next frame.
+    private var smallFilmScreenSize: CGSize?
+    private var filtersOfFullFilm: (magnification: CALayerContentsFilter, minification: CALayerContentsFilter)?
     private var pendingLoadRequest: PendingLoadRequest?
     private var startupSubtitles: [PluginSubtitle] = []
     /// mpv's sub-add needs a loaded file. An add-on subtitle selected before that (Nuvio restores
@@ -910,16 +916,15 @@ final class MPVPlayerViewController: UIViewController {
         guard isViewLoaded else { return }
         if let size, size.width > 1, size.height > 1 {
             externallyManagedViewSize = size
-            // On the way Compose moves the view together with the frame it draws. The size comes in before
-            // that frame, so using it here would put the picture ahead of its space, with black next to it.
-            if glideFillsSurface != nil { return }
+            // This is the size of the whole screen. The host puts the small film in its place.
+            if smallFilmScreenSize != nil { return }
             applyExternallyManagedViewSize(size)
         }
         view.setNeedsLayout()
         view.layoutIfNeeded()
         layoutPlayerSurfaces()
 
-        if scheduleDeferredPasses, glideFillsSurface == nil {
+        if scheduleDeferredPasses, smallFilmScreenSize == nil {
             scheduleDeferredSurfaceLayoutPasses()
         }
     }
@@ -937,59 +942,34 @@ final class MPVPlayerViewController: UIViewController {
         }
     }
 
-    /// mpv keeps its size on the way, because a new swapchain for every step would stutter. Only the layer
-    /// is scaled. At the end mpv gets the new size once.
-    func setVideoSurfaceGliding(_ gliding: Bool, fillsSurface: Bool) {
+    /// Shows the film in `frame`, a part of a screen of `screenSize`, or in all of it again.
+    func placeFilm(_ frame: CGRect, smallOn screenSize: CGSize?) {
         guard isViewLoaded else { return }
-        if gliding {
-            if glideFillsSurface == nil {
+        if (screenSize == nil) != (smallFilmScreenSize == nil) {
+            if screenSize != nil {
                 pendingSurfaceLayoutWorkItems.forEach { $0.cancel() }
                 pendingSurfaceLayoutWorkItems.removeAll(keepingCapacity: true)
-                releasePictureShape()
-                filtersBeforeGlide = (metalLayer.magnificationFilter, metalLayer.minificationFilter)
+                filtersOfFullFilm = (metalLayer.magnificationFilter, metalLayer.minificationFilter)
                 metalLayer.magnificationFilter = .linear
                 metalLayer.minificationFilter = .linear
+            } else if let filters = filtersOfFullFilm {
+                metalLayer.magnificationFilter = filters.magnification
+                metalLayer.minificationFilter = filters.minification
+                filtersOfFullFilm = nil
             }
-            glideFillsSurface = fillsSurface
-            layoutPlayerSurfaces()
-        } else if let fills = glideFillsSurface {
-            glideFillsSurface = nil
-            if let filtersBeforeGlide {
-                metalLayer.magnificationFilter = filtersBeforeGlide.magnification
-                metalLayer.minificationFilter = filtersBeforeGlide.minification
-            }
-            filtersBeforeGlide = nil
-            // The last picture of the old size stays in shape until the first one of the new size.
-            metalLayer.heldContentsGravity = fills ? .resizeAspectFill : .resizeAspect
-            let release = DispatchWorkItem { [weak self] in self?.releasePictureShape() }
-            pictureShapeWorkItem = release
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: release)
-            syncVideoSurfaceLayoutNow(scheduleDeferredPasses: true)
+            smallFilmScreenSize = screenSize
+            applySubtitleMargins()
         }
+        smallFilmScreenSize = screenSize
+        if view.frame != frame { view.frame = frame }
+        layoutPlayerSurfaces()
     }
 
-    private func releasePictureShape() {
-        pictureShapeWorkItem?.cancel()
-        pictureShapeWorkItem = nil
-        metalLayer.heldContentsGravity = nil
-    }
+    var isFilmSmall: Bool { smallFilmScreenSize != nil }
 
-    /// Scales the picture mpv has already drawn, in the middle of the space it has now.
-    private func layoutGlidingSurface(in bounds: CGRect, fillsSurface: Bool) {
-        let drawn = metalLayer.bounds.size
-        guard drawn.width > 1, drawn.height > 1, bounds.width > 1, bounds.height > 1 else { return }
-        let horizontal = bounds.width / drawn.width
-        let vertical = bounds.height / drawn.height
-        let scale = fillsSurface ? max(horizontal, vertical) : min(horizontal, vertical)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        metalLayer.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
-        metalLayer.position = CGPoint(
-            x: (bounds.width - drawn.width * scale) / 2,
-            y: (bounds.height - drawn.height * scale) / 2
-        )
-        pictureInPictureController?.displayLayer.frame = bounds
-        CATransaction.commit()
+    /// The bars above and below the picture are not part of the small film, so no subtitle may stand there.
+    private func applySubtitleMargins() {
+        setStringProperty("sub-use-margins", smallFilmScreenSize == nil ? "yes" : "no")
     }
 
     private func applyExternallyManagedViewSize(_ size: CGSize) {
@@ -1053,26 +1033,28 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     private func layoutPlayerSurfaces() {
-        if let glideFillsSurface {
-            layoutGlidingSurface(in: view.bounds, fillsSurface: glideFillsSurface)
-            return
-        }
-        let bounds = CGRect(origin: .zero, size: externallyManagedViewSize ?? view.bounds.size)
-        guard bounds.width > 1, bounds.height > 1 else { return }
+        let space = smallFilmScreenSize == nil ? (externallyManagedViewSize ?? view.bounds.size) : view.bounds.size
+        let size = smallFilmScreenSize ?? space
+        guard size.width > 1, size.height > 1, space.width > 1, space.height > 1 else { return }
 
         let scale = renderScale()
         let drawableSize = CGSize(
-            width: (bounds.width * scale).rounded(.toNearestOrAwayFromZero),
-            height: (bounds.height * scale).rounded(.toNearestOrAwayFromZero)
+            width: (size.width * scale).rounded(.toNearestOrAwayFromZero),
+            height: (size.height * scale).rounded(.toNearestOrAwayFromZero)
         )
+        // The small film has the shape of the picture. Whatever bars mpv draws around that lie outside.
+        let shown = smallFilmScreenSize == nil ? 1 : max(space.width / size.width, space.height / size.height)
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         metalLayer.contentsScale = scale
-        metalLayer.setAffineTransform(.identity)
-        metalLayer.position = .zero
-        metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
-        pictureInPictureController?.displayLayer.frame = bounds
+        metalLayer.setAffineTransform(shown == 1 ? .identity : CGAffineTransform(scaleX: shown, y: shown))
+        metalLayer.position = CGPoint(
+            x: (space.width - size.width * shown) / 2,
+            y: (space.height - size.height * shown) / 2
+        )
+        metalLayer.bounds = CGRect(origin: .zero, size: size)
+        pictureInPictureController?.displayLayer.frame = CGRect(origin: .zero, size: space)
         metalLayer.preferredDrawableSize = drawableSize
         let drawableSizeChanged = drawableSize != lastAppliedDrawableSize || metalLayer.drawableSize != drawableSize
         if drawableSizeChanged {
@@ -2037,6 +2019,7 @@ final class MPVPlayerViewController: UIViewController {
         if let audioOutput = lastAudioOutput { setStringProperty("ao", audioOutput) }
         if let mode = lastResizeMode { setResize(mode) }
         if let zoom = lastVideoZoom { setVideoZoom(zoom) }
+        if smallFilmScreenSize != nil { applySubtitleMargins() }
         if let delay = lastSubtitleDelayMs { setSubtitleDelayMs(delay) }
         if let style = lastSubtitleStyle {
             applySubtitleStyle(
@@ -3735,6 +3718,8 @@ final class MPVPlayerViewController: UIViewController {
 final class PlayerHostViewController: UIViewController {
     private var player: MPVPlayerViewController?
     private let glassOverlay = PlayerGlassOverlayView()
+    /// The film's place while it has only a part of the screen. This view always has all of it.
+    private var smallFilm: CGRect?
 
     init(player: MPVPlayerViewController) {
         self.player = player
@@ -3763,14 +3748,30 @@ final class PlayerHostViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if let playerView = player?.viewIfLoaded, playerView.superview === view, playerView.frame != view.bounds {
-            playerView.frame = view.bounds
-        }
+        placeFilm()
         if glassOverlay.superview === view {
             if glassOverlay.frame != view.bounds {
                 glassOverlay.frame = view.bounds
             }
             view.bringSubviewToFront(glassOverlay)
+        }
+    }
+
+    func setSmallFilm(_ frame: CGRect?, behind color: UIColor) {
+        guard smallFilm != frame || view.backgroundColor != color else { return }
+        smallFilm = frame
+        view.backgroundColor = color
+        placeFilm()
+    }
+
+    private func placeFilm() {
+        guard let player, let playerView = player.viewIfLoaded, playerView.superview === view else { return }
+        if let smallFilm {
+            // One pixel further than what is drawn around the film, so that nothing shows between the two.
+            let pixel = 1 / max(traitCollection.displayScale, 1)
+            player.placeFilm(smallFilm.insetBy(dx: -pixel, dy: -pixel), smallOn: view.bounds.size)
+        } else if playerView.frame != view.bounds || player.isFilmSmall {
+            player.placeFilm(view.bounds, smallOn: nil)
         }
     }
 

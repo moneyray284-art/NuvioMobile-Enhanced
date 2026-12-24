@@ -67,8 +67,9 @@ interface NuvioPlayerBridge {
     fun setEmbeddedPreviewMode(enabled: Boolean)
     fun setResizeMode(mode: Int) // 0=Fit, 1=Fill, 2=Zoom
     fun syncVideoSurfaceLayout(width: Double, height: Double)
-    /** While gliding the last picture is only scaled. The video gets its new size at the end. */
-    fun setVideoSurfaceGliding(gliding: Boolean, fillsSurface: Boolean)
+    /** Shows the film in a part of the view. mpv goes on drawing for all of it. The color lies behind the film. */
+    fun setSmallFilm(x: Double, y: Double, width: Double, height: Double, red: Double, green: Double, blue: Double)
+    fun clearSmallFilm()
     fun getAudioTrackCount(): Int
     fun getAudioTrackIndex(at: Int): Int
     fun getAudioTrackId(at: Int): String

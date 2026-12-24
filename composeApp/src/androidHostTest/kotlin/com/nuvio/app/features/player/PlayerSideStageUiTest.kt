@@ -38,6 +38,8 @@ class PlayerSideStageUiTest {
 
     private lateinit var view: View
     private val stage = checkNotNull(sideStageLayout(844.dp, 390.dp, 59.dp, 59.dp, 0.dp, 21.dp, 16f / 9f))
+    private val glide =
+        nextFilmGlide(null, stage.video, SideStageRect(0.dp, 0.dp, 844.dp, 390.dp), canGlide = true)
     private var playPauseTaps = 0
     private var dismissals = 0
 
@@ -49,8 +51,9 @@ class PlayerSideStageUiTest {
             view = LocalView.current
             MaterialTheme {
                 Box(Modifier.size(844.dp, 390.dp)) {
-                    SideStageBackdrop(visible = true, artwork = artwork, modifier = Modifier.fillMaxSize())
-                    Box(Modifier.sideStageRect(stage.video).background(Color.Red))
+                    // The film's own view is larger than its place. What is drawn around it covers the rest.
+                    Box(Modifier.fillMaxSize().background(Color.Red))
+                    SideStageBackdrop(glide = glide, artwork = artwork, modifier = Modifier.fillMaxSize())
                     CompositionLocalProvider(
                         LocalPlayerPanelArtwork provides artwork,
                         LocalPlayerSideStage provides stage,
@@ -90,6 +93,9 @@ class PlayerSideStageUiTest {
         openStage()
 
         assertEquals(Color.Red, stage.video.center())
+        assertEquals(Color.Red, pixel(stage.video.x.value + 6f, stage.video.y.value + 6f))
+        val corner = pixel(stage.video.x.value + 1f, stage.video.y.value + 1f)
+        assertTrue(corner.red < 0.2f && corner.green > 0.4f, "The corner of the film is not round, was $corner")
         val around = pixel(844f - 20f, 195f)
         val panel = stage.panel.center()
         assertEquals(0.5f, around.green, 0.02f)
