@@ -48,4 +48,18 @@ class PlayerToolbarLayoutTest {
         assertEquals(PlayerControlBarAlignment.RIGHT, legacyHiddenDecoded.alignment)
         assertTrue(PlayerToolbarButton.RESIZE in legacyHiddenDecoded.hiddenButtons)
     }
+
+    @Test
+    fun theCastButtonJoinsASavedLayoutAndCanBeMovedLikeTheOthers() {
+        val saved = PlayerToolbarLayout.decode("sources:v,audio:o,rate:h;v2;align=right")
+        assertTrue(PlayerToolbarButton.CAST in saved.overflowButtons)
+        assertEquals(listOf(PlayerToolbarButton.SOURCES), saved.visibleButtons.take(1))
+
+        val inBar = saved.withPlacement(PlayerToolbarButton.CAST, PlayerToolbarPlacement.BAR)
+            .let { it.moved(it.entries.indexOfFirst { entry -> entry.button == PlayerToolbarButton.CAST }, 0) }
+        assertEquals(PlayerToolbarButton.CAST, PlayerToolbarLayout.decode(inBar.encode()).visibleButtons.first())
+
+        val hidden = inBar.withPlacement(PlayerToolbarButton.CAST, PlayerToolbarPlacement.HIDDEN)
+        assertTrue(PlayerToolbarButton.CAST in PlayerToolbarLayout.decode(hidden.encode()).hiddenButtons)
+    }
 }

@@ -169,6 +169,7 @@ internal fun PlayerControlsShell(
     isPortraitPlayback: Boolean = false,
     onInfoClick: (() -> Unit)? = null,
     onRateClick: (() -> Unit)? = null,
+    onCastListClick: (() -> Unit)? = null,
     userRating: Int? = null,
     onSourcesClick: (() -> Unit)? = null,
     onEpisodesClick: (() -> Unit)? = null,
@@ -298,6 +299,7 @@ internal fun PlayerControlsShell(
             isPortraitPlayback = isPortraitPlayback,
             onInfoClick = onInfoClick,
             onRateClick = onRateClick,
+            onCastListClick = onCastListClick,
             userRating = userRating,
             onSourcesClick = onSourcesClick,
             onEpisodesClick = onEpisodesClick,
@@ -617,6 +619,7 @@ internal fun PlayerControlsShell(
                         onSwitchEngineClick = onSwitchEngineClick,
                         onInfoClick = onInfoClick,
                         onRateClick = onRateClick,
+                        onCastListClick = onCastListClick,
                         userRating = userRating,
                         onInteraction = onInteraction,
                     )

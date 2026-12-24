@@ -330,6 +330,7 @@ private fun PlayerScreenRuntime.RenderSideStageDock(maxWidth: Dp, metrics: Playe
         } else null,
         onInfoClick = switching(PlayerToolbarButton.PLAYBACK_INFO) { openPlaybackInfo() },
         onRateClick = if (canRate) switching(PlayerToolbarButton.RATE) { showUserRatingSheet = true } else null,
+        onCastListClick = if (isCastListAvailable) switching(PlayerToolbarButton.CAST) { openCastPanel() } else null,
         userRating = userRating,
         onInteraction = { controlsActivityTick += 1 },
         cinemaLayout = true,
@@ -367,6 +368,7 @@ internal fun PlayerScreenRuntime.openSideStageButton(): PlayerToolbarButton? = w
     showEpisodesPanel && isSeries -> PlayerToolbarButton.EPISODES
     showAudioModal -> PlayerToolbarButton.AUDIO
     showChaptersPanel && chapters.isNotEmpty() -> PlayerToolbarButton.CHAPTERS
+    showCastPanel -> PlayerToolbarButton.CAST
     showQualityPanel -> PlayerToolbarButton.QUALITY
     showVideoSettingsModal -> PlayerToolbarButton.VIDEO_SETTINGS
     showStreamInfoModal -> PlayerToolbarButton.PLAYBACK_INFO
@@ -426,6 +428,7 @@ private fun PlayerScreenRuntime.closeOpenPanels() {
     }
     showAudioModal = false
     showChaptersPanel = false
+    showCastPanel = false
     showQualityPanel = false
     showVideoSettingsModal = false
     showStreamInfoModal = false

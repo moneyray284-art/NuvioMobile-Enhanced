@@ -1272,6 +1272,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             onRateClick = if (canRate) {
                 { showUserRatingSheet = true }
             } else null,
+            onCastListClick = if (isCastListAvailable) ::openCastPanel else null,
             userRating = userRating,
             onVideoSettingsClick = if (isIos || isAnimePlayback) {
                 {
@@ -1616,6 +1617,16 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         },
         cinemaDenseSurface = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
         seekPreview = activeSeekPreview,
+    )
+    PlayerCastPanel(
+        visible = showCastPanel,
+        request = playerCastRequest(),
+        titleCast = currentPlaybackMeta?.cast.orEmpty(),
+        onDismiss = {
+            showCastPanel = false
+            controlsVisible = true
+        },
+        cinemaDenseSurface = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
     )
     PlayerDiscTitlesPanel(
         visible = showDiscTitlesPanel && snapshotDiscTitles.size > 1,

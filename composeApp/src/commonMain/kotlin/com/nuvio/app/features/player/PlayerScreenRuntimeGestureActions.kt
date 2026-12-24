@@ -99,6 +99,7 @@ internal fun PlayerScreenRuntime.lockPlayerControls() {
     showSourcesPanel = false
     showEpisodesPanel = false
     showChaptersPanel = false
+    showCastPanel = false
     showDiscTitlesPanel = false
     showSpeedPanel = false
     showQualityPanel = false

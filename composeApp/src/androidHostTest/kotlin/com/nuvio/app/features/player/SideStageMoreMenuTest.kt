@@ -185,6 +185,7 @@ class SideStageMoreMenuTest {
             runtime::showEpisodesPanel,
             runtime::showAudioModal,
             runtime::showChaptersPanel,
+            runtime::showCastPanel,
             runtime::showQualityPanel,
             runtime::showVideoSettingsModal,
             runtime::showStreamInfoModal,

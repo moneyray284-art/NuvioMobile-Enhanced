@@ -10,14 +10,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.features.details.MetaPerson
 import com.nuvio.app.features.party.ActiveParty
 import com.nuvio.app.features.party.PartyMedia
 import com.nuvio.app.features.party.PartyMember
@@ -122,6 +126,51 @@ class SideStagePanelsTest {
         assertTrue(isChosen("Chapter 2"))
         compose.onNodeWithText("Morning").performClick()
         assertEquals(listOf<Any?>(2), picked)
+    }
+
+    private val episode = PlayerCastRequest("tt1", "series", null, season = 1, episode = 3)
+    private val showCast = listOf(MetaPerson("Paul Whitcomb", "The Keeper"))
+
+    private fun showCastPanel(request: PlayerCastRequest, found: List<MetaPerson>) = show {
+        PlayerCastPanel(
+            visible = true,
+            request = request,
+            titleCast = showCast,
+            onDismiss = { dismissed++ },
+            cinemaDenseSurface = true,
+            loadCast = { picked += it; found },
+        )
+    }
+
+    @Test
+    fun theCastOfTheEpisodeIsBesideTheFilmAndOnlyToRead() {
+        showCastPanel(
+            episode,
+            listOf(MetaPerson("Mara Linden", "Ingrid Vale", tmdbId = 7), MetaPerson("Tobias Renn", "Captain Holm", tmdbId = 8)),
+        )
+        listOf("In this episode", "Mara Linden", "Ingrid Vale", "Tobias Renn", "Captain Holm").forEach(::assertInPanel)
+        compose.onNodeWithText("Paul Whitcomb").assertDoesNotExist()
+        compose.onNodeWithText("Tobias Renn").assertHasNoClickAction()
+        assertEquals(listOf<Any?>(episode), picked)
+        compose.onNodeWithContentDescription("Close").performClick()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun theCastOfTheShowIsNotSaidToBeInTheEpisode() {
+        showCastPanel(episode, emptyList())
+        listOf("Cast", "Paul Whitcomb").forEach(::assertInPanel)
+        compose.onNodeWithText("In this episode").assertDoesNotExist()
+    }
+
+    @Test
+    fun theCastOfAFilmStopsAtTheLimit() {
+        val people = List(CastListLimit + 5) { MetaPerson("Person ${it + 1}", tmdbId = it + 1) }
+        showCastPanel(episode.copy(type = "movie", season = null, episode = null), people)
+        assertInPanel("In this movie")
+        compose.onNode(hasScrollToNodeAction()).performScrollToIndex(CastListLimit - 1)
+        assertInPanel("Person $CastListLimit")
+        compose.onNodeWithText("Person ${CastListLimit + 1}").assertDoesNotExist()
     }
 
     @Test

@@ -180,6 +180,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         showSourcesPanel = false
         showEpisodesPanel = false
         showChaptersPanel = false
+        showCastPanel = false
         showDiscTitlesPanel = false
         chapters = emptyList()
         chaptersLoadedForSourceUrl = null

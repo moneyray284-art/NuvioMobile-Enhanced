@@ -271,6 +271,7 @@ internal class PlayerScreenRuntime(
     var showSpeedPanel by mutableStateOf(false)
     var showEpisodesPanel by mutableStateOf(false)
     var showChaptersPanel by mutableStateOf(false)
+    var showCastPanel by mutableStateOf(false)
     var showDiscTitlesPanel by mutableStateOf(false)
     var showLiveChannelsPanel by mutableStateOf(false)
     /** The file's chapters, sorted; empty when it has fewer than two. */
@@ -381,7 +382,7 @@ internal class PlayerScreenRuntime(
         get() = showAudioModal || showSubtitleModal || showVideoSettingsModal || showToolbarCustomizer ||
             showStreamInfo || showSourcesPanel || showEpisodesPanel || showSubmitIntroModal ||
             // Fork panels
-            showChaptersPanel || showQualityPanel || showLiveChannelsPanel ||
+            showChaptersPanel || showCastPanel || showQualityPanel || showLiveChannelsPanel ||
             showDiscTitlesPanel || showStreamInfoModal || showUserRatingSheet
     var partyBehind by mutableStateOf(false)
     var partyBehindMs by mutableStateOf<Long?>(null)
@@ -447,6 +448,7 @@ internal class PlayerScreenRuntime(
             showSpeedPanel ||
             showEpisodesPanel ||
             showChaptersPanel ||
+            showCastPanel ||
             showDiscTitlesPanel ||
             showLiveChannelsPanel ||
             showSubmitIntroModal ||

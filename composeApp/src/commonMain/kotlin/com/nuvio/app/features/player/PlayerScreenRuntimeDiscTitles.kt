@@ -8,6 +8,7 @@ internal fun PlayerScreenRuntime.openDiscTitlesPanel() {
     showSourcesPanel = false
     showEpisodesPanel = false
     showChaptersPanel = false
+    showCastPanel = false
     showQualityPanel = false
     showSpeedPanel = false
     showLiveChannelsPanel = false

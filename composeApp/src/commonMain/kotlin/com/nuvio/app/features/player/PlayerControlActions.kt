@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.StayCurrentLandscape
@@ -211,6 +212,7 @@ internal fun PlayerControlActions(
     onSwitchEngineClick: (() -> Unit)? = null,
     onInfoClick: (() -> Unit)? = null,
     onRateClick: (() -> Unit)? = null,
+    onCastListClick: (() -> Unit)? = null,
     userRating: Int? = null,
     onInteraction: () -> Unit,
     modifier: Modifier = Modifier,
@@ -294,6 +296,12 @@ internal fun PlayerControlActions(
                     ?: stringResource(Res.string.user_rating_action_rate),
                 it,
                 icon = if (userRating != null) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+            )
+        }
+        onCastListClick?.let {
+            this[PlayerToolbarButton.CAST] = PlayerControlAction(
+                stringResource(Res.string.settings_meta_cast), it,
+                icon = Icons.Rounded.People,
             )
         }
         onOpenInExternalPlayer?.let {
