@@ -149,12 +149,12 @@ internal fun Modifier.playerSurfaceDragGestures(
             var totalDx = 0f
             var totalDy = 0f
             var gestureMode: PlayerGestureMode? = null
-            var verticalGestureActivationDy = 0f
             val horizontalSeekBaselineMs = currentPositionMsState.value
             var horizontalSeekPreviewMs = horizontalSeekBaselineMs
             var lastVolumeTarget: Float? = null
             var volumeTarget = initialVolume?.fraction ?: 0f
             val volumeCeiling = volumeGestureCeiling(volumeTarget)
+            var brightnessTarget = initialBrightness ?: 0f
             var interruptedByPinch = false
 
             if (region == PlayerSideGesture.Volume) controller?.setVolumeGestureActive(true)
@@ -198,7 +198,8 @@ internal fun Modifier.playerSurfaceDragGestures(
                             }
 
                             verticalDominant && region == PlayerSideGesture.Brightness && initialBrightness != null -> {
-                                verticalGestureActivationDy = totalDy
+                                // The movement up to here only started the gesture.
+                                brightnessTarget += delta.y / height * PlayerVerticalGestureSensitivity
                                 onLevelGestureActiveState.value(true)
                                 PlayerGestureMode.Brightness
                             }
@@ -250,15 +251,14 @@ internal fun Modifier.playerSurfaceDragGestures(
                         }
 
                         PlayerGestureMode.Brightness -> {
-                            val activeTotalDy = totalDy - verticalGestureActivationDy
-                            val gestureDeltaFraction =
-                                (-activeTotalDy / height) * PlayerVerticalGestureSensitivity
-                            controller?.setBrightness((initialBrightness ?: 0f) + gestureDeltaFraction)
+                            // Counted step by step, so turning back at either end reacts at once.
+                            brightnessTarget = (brightnessTarget - delta.y / height * PlayerVerticalGestureSensitivity)
+                                .coerceIn(0f, 1f)
+                            controller?.setBrightness(brightnessTarget)
                                 ?.let(showBrightnessFeedbackState.value)
                         }
 
                         PlayerGestureMode.Volume -> {
-                            // Counted step by step, so turning back at either end reacts at once.
                             volumeTarget = (volumeTarget - delta.y / height * PlayerVerticalGestureSensitivity)
                                 .coerceIn(0f, volumeCeiling)
                             val target = volumeTarget

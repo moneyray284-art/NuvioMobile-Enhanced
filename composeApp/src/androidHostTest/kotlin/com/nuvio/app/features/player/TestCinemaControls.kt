@@ -15,6 +15,7 @@ internal fun TestCinemaControls(
     interrupted: Boolean,
     partyActive: Boolean,
     onGuideDone: () -> Unit,
+    showSkipButtons: Boolean = true,
 ) = CinemaPlayerControls(
     title = TestTitle,
     titleLogo = null,
@@ -50,7 +51,7 @@ internal fun TestCinemaControls(
     onSeekForward = {},
     skipBackwardSeconds = 10,
     skipForwardSeconds = 10,
-    showSkipButtons = true,
+    showSkipButtons = showSkipButtons,
     resizeMode = PlayerResizeMode.Fit,
     onResizeModeClick = {},
     onNextEpisodeClick = null,

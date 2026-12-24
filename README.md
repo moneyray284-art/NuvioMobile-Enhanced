@@ -68,7 +68,7 @@ Everything below is added on top of upstream Nuvio Mobile. Features that upstrea
 | **Catalog accent underline** — accent rule under each catalog row heading. | Settings → Layout → Home → **Catalog accent underline** | Off |
 | **Cleaner Continue Watching cards** — hide the title text or the status badge (watched %, Next Up, air date) on Continue Watching cards; the progress bar stays. | Settings → Continue Watching → **Show Title on Cards** / **Show Status Badge** | Both shown |
 | **Smart hero framing** — when a wide backdrop is cropped to fit the hero, the visible part is chosen to keep the subject in frame instead of always cutting to the centre. | — | Always on |
-| **Accent gradient on more surfaces** — the theme's accent gradient also colours settings and Profile Insight icons, Taste DNA bars and chips, the catalog accent underline, primary buttons, and the tinted iOS tab bar in every tab bar mode. | Settings → Layout → **Theme** | Follows the selected theme |
+| **Accent gradient on more surfaces** — the theme's accent gradient also colours settings and Profile Insight icons, the Taste DNA dots and balance bar, the catalog accent underline, primary buttons, and the tinted iOS tab bar in every tab bar mode. | Settings → Layout → **Theme** | Follows the selected theme |
 
 ### Appearance
 
@@ -142,7 +142,7 @@ Upstream Nuvio has no Live TV. This fork adds the whole feature.
 
 | Feature | Where | Default |
 |---|---|---|
-| **Profile Insights** — activity, library and taste breakdowns for the active profile, in Overview and Taste sections. | Settings → **Profile** | Always available |
+| **Profile Insights** — activity, library and taste breakdowns for the active profile, in Overview and Taste sections. Taste DNA shows one card per genre to swipe through, weighed by the time watched and how recent it is; tap a card for the titles behind it. | Settings → **Profile** | Always available |
 | **Custom profile background** — point a profile at any `http(s)` image URL. | Edit Profile → **Choose Profile Background** → Custom → **Custom background URL** | None |
 | **Biometric unlock** — unlock the PIN-locked primary profile with fingerprint or Face ID at launch and when switching profiles. The PIN stays available as a fallback. Biometric data never leaves the device; adding or removing a fingerprint or face turns it off until you re-enable it with your PIN. | Edit Profile (primary profile, PIN lock on) → **Biometric unlock** | Off |
 

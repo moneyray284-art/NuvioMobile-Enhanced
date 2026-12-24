@@ -782,13 +782,15 @@ final class MPVPlayerViewController: UIViewController {
                 )
             }
         }
-        let pip = PlayerPictureInPictureController(owner: self, metalLayer: metalLayer)
-        pictureInPictureController = pip
-        pip.setDolbyVisionColorspace(isDolbyVisionColorspace)
-        if mpv != nil {
-            pip.setSubtitleText(getString("sub-text") ?? "", bold: lastSubtitleStyle?.bold ?? false)
+        if !isEmbeddedPreviewMode {
+            let pip = PlayerPictureInPictureController(owner: self, metalLayer: metalLayer)
+            pictureInPictureController = pip
+            pip.setDolbyVisionColorspace(isDolbyVisionColorspace)
+            if mpv != nil {
+                pip.setSubtitleText(getString("sub-text") ?? "", bold: lastSubtitleStyle?.bold ?? false)
+            }
+            view.layer.addSublayer(pip.displayLayer)
         }
-        view.layer.addSublayer(pip.displayLayer)
         view.layer.addSublayer(metalLayer)
         layoutPlayerSurfaces()
 
@@ -1344,9 +1346,41 @@ final class MPVPlayerViewController: UIViewController {
 
     private var hwdecBeforeBackground: String?
 
+    /// True while a preview is paused because the app was left.
+    private var isPreviewPausedForBackground = false
+
+    /// A preview belongs to the page behind it: it stops with the app, without Picture in Picture or
+    /// sound in the background. Its video track stays selected, so nothing is downloaded again.
+    private func pausePreviewForBackground() {
+        isPreviewPausedForBackground = true
+        pauseUntilForeground()
+    }
+
+    /// iOS can take the hardware decoder away while the app is in the background, which leaves the
+    /// last picture standing while the sound goes on. The decoder is started again at the paused
+    /// position before playback resumes.
+    private func resumePreviewFromBackground() {
+        isPreviewPausedForBackground = false
+        guard mpv != nil else { return }
+        let coreGeneration = mpvGeneration
+        mpvQueue.async { [weak self] in
+            guard let self, self.mpvGeneration == coreGeneration else { return }
+            self.hwdecBeforeBackground = nil
+        }
+        let configured = lastVideoOutputSettings?.hardwareDecoder ?? "videotoolbox"
+        if configured != "no" {
+            reinitialiseHardwareDecoding(configured, reason: "preview returned from the background")
+        }
+        if resumesOnForeground { playPlayback() }
+    }
+
     @objc private func enterBackground() {
         metalLayer.releasePendingDrawable()
         guard mpv != nil else { return }
+        if isEmbeddedPreviewMode {
+            pausePreviewForBackground()
+            return
+        }
         let coreGeneration = mpvGeneration
         mpvQueue.async { [weak self] in
             guard let self, self.mpvGeneration == coreGeneration, self.mpv != nil else { return }
@@ -1404,6 +1438,8 @@ final class MPVPlayerViewController: UIViewController {
         cancelBackgroundGracePeriod()
         resumeRenderingAfterDeviceLossIfPossible(reason: "enter-foreground")
         guard mpv != nil else { return }
+        // A preview resumes once the app is active, when the hardware decoder can be used again.
+        if isPreviewPausedForBackground { return }
         let wasInPictureInPicture = pictureInPictureController?.enteredForeground() == true
         if wasInPictureInPicture { return }
         restoreBackgroundVideo()
@@ -1413,6 +1449,10 @@ final class MPVPlayerViewController: UIViewController {
     @objc private func didBecomeActive() {
         layoutPlayerSurfaces()
         resumeRenderingAfterDeviceLossIfPossible(reason: "did-become-active")
+        if isPreviewPausedForBackground {
+            resumePreviewFromBackground()
+            return
+        }
         restoreHardwareDecodingIfLost()
     }
 
@@ -1642,6 +1682,10 @@ final class MPVPlayerViewController: UIViewController {
 
     func playPlayback() {
         guard mpv != nil else { return }
+        if isPreviewPausedForBackground {
+            resumesOnForeground = true
+            return
+        }
         if !isEmbeddedPreviewMode {
             publishNowPlayingForPlaybackSession()
         }
@@ -1777,7 +1821,7 @@ final class MPVPlayerViewController: UIViewController {
         isRecoveringFromDeviceLoss = true
         let polledPosition = max(0, Double(positionMs) / 1000.0)
         deviceLossResumeSeconds = polledPosition > 0 ? polledPosition : deviceLossDetectedPositionSeconds
-        deviceLossResumePlayback = isPlayerPlaying
+        deviceLossResumePlayback = isPlayerPlaying || (isPreviewPausedForBackground && resumesOnForeground)
 
         InAppLogBridge.shared.warn(
             tag: "MPV/iOS",
@@ -2191,6 +2235,7 @@ final class MPVPlayerViewController: UIViewController {
     func setEmbeddedPreviewMode(_ enabled: Bool) {
         guard isEmbeddedPreviewMode != enabled else { return }
         isEmbeddedPreviewMode = enabled
+        if enabled { endPictureInPictureSession() }
         if isViewLoaded {
             setNeedsStatusBarAppearanceUpdate()
             setNeedsUpdateOfHomeIndicatorAutoHidden()

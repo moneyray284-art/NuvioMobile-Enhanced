@@ -338,4 +338,25 @@ class CinemaGestureOverlayTest {
         val text = compose.onNodeWithText("Playback failed", substring = true).assertIsDisplayed().bounds()
         assertTrue(text.left >= 0.dp && text.right <= 402.dp, "$text")
     }
+
+    /** How bright the edge of the bar is after the finger went through [percents] and then stayed. */
+    private fun edgeAfter(percents: IntRange): Float {
+        percents.forEach { percent ->
+            change { feedback = volume(percent / 100f) }
+            advance(32)
+        }
+        advance(1_000)
+        val bar = compose.onNodeWithContentDescription("Volume").bounds()
+        val y = ((bar.top.value + bar.bottom.value) / 2 - 20).toInt()
+        val x = bar.left.value.toInt()
+        val shown = pixels()
+        return (x..x + 1).maxOf { shown[it, y].luminance() }
+    }
+
+    @Test
+    fun theFlashOfTheEdgeEndsAlsoWhenTheFingerMovesOn() {
+        show(theme = AppTheme.MIDNIGHT_SAPPHIRE, glass = false)
+        val atRest = edgeAfter(40..42)
+        assertEquals(atRest, edgeAfter(48..52), 0.02f)
+    }
 }

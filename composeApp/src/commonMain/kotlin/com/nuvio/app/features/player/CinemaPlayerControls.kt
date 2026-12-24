@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -747,16 +746,12 @@ private fun CinemaPlaybackButton(
         !useGlass -> Modifier
             .clip(CircleShape)
             .background(Color.White)
-        insideGlassCapsule -> Modifier
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.20f))
-            .border(0.75.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+        // The capsule is the glass, as it is for the row of buttons beside it.
+        insideGlassCapsule -> Modifier.clip(CircleShape)
         else -> Modifier.playerLiquidGlass(
             shape = CircleShape,
             refractionHeight = 6.dp,
             refractionAmount = 8.dp,
-            tint = Color.White.copy(alpha = 0.24f),
-            fallback = Color.White.copy(alpha = 0.22f),
         )
     }
 

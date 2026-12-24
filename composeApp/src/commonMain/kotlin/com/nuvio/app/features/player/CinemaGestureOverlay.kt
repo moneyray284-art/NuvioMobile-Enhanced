@@ -130,7 +130,9 @@ internal fun CinemaGestureFeedback(
             when {
                 feedback.level != null -> {
                     val isBrightness = feedback.icon == GestureFeedbackIcon.Brightness
-                    val topLimit = toolbarTop?.let { it + CinemaTopButtonSize + 7.dp } ?: 12.dp
+                    // The brightness is below the back button, and Apple's glass flows together up close.
+                    val gap = if (isBrightness) CinemaGlassGap else 7.dp
+                    val topLimit = toolbarTop?.let { it + CinemaTopButtonSize + gap } ?: 12.dp
                     val bottomLimit = when {
                         metrics == null -> maxHeight - 12.dp
                         isBrightness -> maxHeight - 110.dp
@@ -419,13 +421,18 @@ private fun CinemaLevelBar(feedback: GestureFeedbackState, isBrightness: Boolean
     }
     val flash = remember(isBrightness) { Animatable(0f) }
     var previous by remember(isBrightness) { mutableIntStateOf(percent) }
+    var flashes by remember(isBrightness) { mutableIntStateOf(0) }
     LaunchedEffect(percent) {
         val crossedHalf = (previous < 50 && percent >= 50) || (previous > 50 && percent <= 50)
         val reachedFull = previous < 100 && percent == 100
         previous = percent
         if (!crossedHalf && !reachedFull) return@LaunchedEffect
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        if (!isKinetic) return@LaunchedEffect
+        if (isKinetic) flashes++
+    }
+    // On its own, so the next step of a finger that moves on does not stop it halfway.
+    LaunchedEffect(flashes) {
+        if (flashes == 0) return@LaunchedEffect
         flash.snapTo(1f)
         flash.animateTo(0f, tween(durationMillis = 450, easing = FastOutSlowInEasing))
     }
@@ -442,7 +449,13 @@ private fun CinemaLevelBar(feedback: GestureFeedbackState, isBrightness: Boolean
             }
             .then(
                 if (glassEnabled) {
-                    Modifier.gestureHudGlass(CircleShape)
+                    // The same clear glass as the buttons. Only where there is no real glass is it dark.
+                    Modifier.playerLiquidGlass(
+                        shape = CircleShape,
+                        refractionHeight = 6.dp,
+                        refractionAmount = 8.dp,
+                        fallback = LevelBarWithoutGlass,
+                    )
                 } else {
                     Modifier.clip(CircleShape).background(LevelBarWithoutGlass)
                 },
@@ -462,13 +475,16 @@ private fun CinemaLevelBar(feedback: GestureFeedbackState, isBrightness: Boolean
                 val line = 1.dp.toPx()
                 val radius = CornerRadius(size.width / 2)
                 val glow = flash.value
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 0.26f + 0.5f * glow),
+                fun edge(alpha: Float, width: Float) = drawRoundRect(
+                    color = Color.White.copy(alpha = alpha),
                     topLeft = Offset(line / 2, line / 2),
                     size = Size(size.width - line, size.height - line),
                     cornerRadius = radius,
-                    style = Stroke(width = line * (1f + 0.5f * glow)),
+                    style = Stroke(width = width),
                 )
+                // Glass has an edge of its own, which only the colour covers.
+                clipRect(top = if (glassEnabled) top else 0f) { edge(alpha = 0.26f, width = line) }
+                if (glow > 0f) edge(alpha = 0.5f * glow, width = line * 1.5f)
             },
     ) {
         val icon = LevelIcon(isBrightness = isBrightness, percent = percent, muted = feedback.icon == GestureFeedbackIcon.VolumeMuted, boosted = boosted)
@@ -477,6 +493,7 @@ private fun CinemaLevelBar(feedback: GestureFeedbackState, isBrightness: Boolean
             icon = icon,
             numberColor = Color.White,
             iconColor = Color.White,
+            onGlass = true,
             modifier = Modifier.drawWithContent {
                 clipRect(bottom = size.height * (1f - shownLevel.value)) { this@drawWithContent.drawContent() }
             },
@@ -500,11 +517,12 @@ private fun BoxScope.LevelBarContent(
     numberColor: Color,
     iconColor: Color,
     modifier: Modifier = Modifier,
+    onGlass: Boolean = false,
 ) {
     // The bar does not grow with the text size of the phone, so neither does the number in it.
     val fontSize = with(LocalDensity.current) { 12.dp.toSp() }
     Box(modifier.matchParentSize().clearAndSetSemantics {}) {
-        Text(
+        PlayerGlassText(
             text = reading,
             color = numberColor,
             style = MaterialTheme.nuvioTypeScale.labelSm.copy(
@@ -513,8 +531,7 @@ private fun BoxScope.LevelBarContent(
                 fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "tnum",
             ),
-            maxLines = 1,
-            softWrap = false,
+            shadowed = onGlass,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 9.dp)
@@ -526,7 +543,13 @@ private fun BoxScope.LevelBarContent(
                 .padding(bottom = 12.dp)
                 .size(22.dp),
         ) {
-            scale(size.width / LevelIconGrid, pivot = Offset.Zero) { drawLevelIcon(icon, iconColor) }
+            scale(size.width / LevelIconGrid, pivot = Offset.Zero) {
+                if (onGlass) {
+                    drawCircle(LevelIconGlow, LevelIconGlowRadius, Offset(LevelIconGrid / 2, LevelIconGrid / 2))
+                    drawLevelIcon(icon, LevelIconShadow, spread = 1f)
+                }
+                drawLevelIcon(icon, iconColor)
+            }
         }
     }
 }
@@ -544,16 +567,26 @@ internal data class LevelIcon(val isBrightness: Boolean, val percent: Int, val m
 
 private const val LevelIconGrid = 24f
 
-private fun DrawScope.drawLevelIcon(icon: LevelIcon, color: Color) {
+// A soft round shadow and a thin one along the icon itself, both without a blur.
+private const val LevelIconGlowRadius = 16f
+private val LevelIconGlow = Brush.radialGradient(
+    *fadingStops(Color.Black, 0.7f),
+    center = Offset(LevelIconGrid / 2, LevelIconGrid / 2),
+    radius = LevelIconGlowRadius,
+)
+private val LevelIconShadow = Color.Black.copy(alpha = 0.3f)
+
+/** [spread] makes every part of the icon that much thicker. */
+private fun DrawScope.drawLevelIcon(icon: LevelIcon, color: Color, spread: Float = 0f) {
     fun line(from: Offset, to: Offset, width: Float = 2f) =
-        drawLine(color, from, to, strokeWidth = width, cap = StrokeCap.Round)
+        drawLine(color, from, to, strokeWidth = width + spread, cap = StrokeCap.Round)
     if (icon.isBrightness) {
         val level = icon.percent / 100f
         val center = Offset(12f, 12f)
         val sun = 3f + 1.8f * level
         val rayStart = sun + 2.6f
         val rayEnd = rayStart + 0.4f + 3f * level
-        drawCircle(color, sun, center)
+        drawCircle(color, sun + spread / 2, center)
         repeat(8) { index ->
             val angle = index * PI.toFloat() / 4f
             val direction = Offset(cos(angle), sin(angle))
@@ -561,18 +594,17 @@ private fun DrawScope.drawLevelIcon(icon: LevelIcon, color: Color) {
         }
         return
     }
-    drawPath(
-        Path().apply {
-            moveTo(4f, 9f)
-            lineTo(4f, 15f)
-            lineTo(8f, 15f)
-            lineTo(13f, 19.5f)
-            lineTo(13f, 4.5f)
-            lineTo(8f, 9f)
-            close()
-        },
-        color,
-    )
+    val speaker = Path().apply {
+        moveTo(4f, 9f)
+        lineTo(4f, 15f)
+        lineTo(8f, 15f)
+        lineTo(13f, 19.5f)
+        lineTo(13f, 4.5f)
+        lineTo(8f, 9f)
+        close()
+    }
+    if (spread > 0f) drawPath(speaker, color, style = Stroke(width = spread, join = StrokeJoin.Round))
+    drawPath(speaker, color)
     fun wave(x: Float, reach: Float, radius: Float) {
         val centerX = x - sqrt(radius * radius - reach * reach)
         val half = asin(reach / radius) * 180f / PI.toFloat()
@@ -583,7 +615,7 @@ private fun DrawScope.drawLevelIcon(icon: LevelIcon, color: Color) {
             useCenter = false,
             topLeft = Offset(centerX - radius, 12f - radius),
             size = Size(radius * 2, radius * 2),
-            style = Stroke(width = 1.8f, cap = StrokeCap.Round),
+            style = Stroke(width = 1.8f + spread, cap = StrokeCap.Round),
         )
     }
     if (icon.waves >= 1) wave(x = 15.8f, reach = 3f, radius = 4.5f)
