@@ -691,10 +691,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         refreshAudioTracksIfChanged()
                         if (!snapshot.isLoading) initialLoadCompleted = true
                         if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
-                        if (snapshot.isEnded) {
-                            shouldPlay = false
-                            controlsVisible = !playerControlsLocked
-                        }
+                        onEndReported(snapshot.isEnded, playbackKey)
                     },
                     onError = { message ->
                         if (!active.value || playbackKey != activePlaybackKey) return@PlatformPlayerSurface
@@ -1033,8 +1030,10 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val cinemaPauseIdleEligible = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
         playerSettingsUiState.pauseOverlayEnabled &&
         !playbackSnapshot.isPlaying &&
+        // There is nothing to carry on with after the end.
+        !playbackSnapshot.isEnded &&
         // A pause from Control Center, the lock screen or headphones leaves shouldPlay on.
-        (!shouldPlay || (initialLoadCompleted && !playbackSnapshot.isEnded)) &&
+        (!shouldPlay || initialLoadCompleted) &&
         !playbackSnapshot.isLoading &&
         playbackSnapshot.durationMs > 0L &&
         errorMessage == null &&

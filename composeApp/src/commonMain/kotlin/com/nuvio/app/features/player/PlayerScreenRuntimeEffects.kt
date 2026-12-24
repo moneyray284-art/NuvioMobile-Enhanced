@@ -842,13 +842,15 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
     }
 
     LaunchedEffect(
-        playbackSnapshot.positionMs, playbackSnapshot.durationMs, playbackSnapshot.isPlaying, skipIntervals,
+        playbackSnapshot.positionMs, playbackSnapshot.durationMs, playbackSnapshot.isPlaying,
+        playbackSnapshot.isEnded, skipIntervals,
         playerSettingsUiState.autoSkipSegmentTypes,
         playerSettingsUiState.skipIntroEnabled, isScrubbingTimeline, initialSeekApplied,
         lastManualSkipSeekPositions,
     ) {
         recomputeChapterSkipIntervalsIfNeeded()
-        if (skipIntervals.isEmpty() || playbackSnapshot.discExtraPlaying) {
+        // Credits can be marked up to or past the end of the file, but after the end nothing is left to skip.
+        if (skipIntervals.isEmpty() || playbackSnapshot.discExtraPlaying || playbackSnapshot.isEnded) {
             activeSkipInterval = null
             return@LaunchedEffect
         }

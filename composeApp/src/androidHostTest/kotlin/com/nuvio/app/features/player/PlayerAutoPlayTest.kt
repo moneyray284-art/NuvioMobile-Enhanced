@@ -29,6 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.assertSame
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 @RunWith(RobolectricTestRunner::class)
@@ -313,6 +314,47 @@ class PlayerAutoPlayTest {
         compose.runOnIdle {
             assertEquals(3, runtime.nextEpisodeInfo?.episode)
             assertTrue(runtime.nextEpisodeAutoPlaySearching)
+        }
+    }
+
+    @Test
+    fun theSkipButtonGoesAtTheEndAndComesBackWithTheCredits() {
+        val runtime = startRuntime()
+        val inCredits = nearEnd.copy(positionMs = nearEnd.durationMs - 5_000L)
+        compose.runOnIdle {
+            // Open-ended, like the outro of a provider that only knows where it starts.
+            runtime.skipIntervals = listOf(SkipInterval(nearEnd.durationMs / 1000.0 - 60.0, Double.MAX_VALUE, "outro", "test"))
+            runtime.updatePlaybackSnapshot(inCredits)
+        }
+        compose.runOnIdle {
+            assertNotNull(runtime.activeSkipInterval)
+            runtime.updatePlaybackSnapshot(nearEnd.copy(positionMs = nearEnd.durationMs, isPlaying = false, isEnded = true))
+        }
+        compose.runOnIdle {
+            assertNull(runtime.activeSkipInterval)
+            runtime.updatePlaybackSnapshot(inCredits)
+        }
+        compose.runOnIdle { assertNotNull(runtime.activeSkipInterval) }
+    }
+
+    @Test
+    fun theEndShowsTheControlsOnceAndLeavesThemAloneAfterThat() {
+        val runtime = startRuntime()
+        compose.runOnIdle {
+            val key = runtime.activePlaybackKey
+            runtime.shouldPlay = true
+            runtime.controlsVisible = false
+            runtime.onEndReported(isEnded = true, playbackKey = key)
+            assertTrue(runtime.controlsVisible)
+            assertFalse(runtime.shouldPlay)
+
+            runtime.controlsVisible = false
+            repeat(4) { runtime.onEndReported(isEnded = true, playbackKey = key) }
+            assertFalse(runtime.controlsVisible)
+
+            runtime.onEndReported(isEnded = false, playbackKey = key)
+            runtime.onEndReported(isEnded = true, playbackKey = key)
+            assertTrue(runtime.controlsVisible)
         }
     }
 
