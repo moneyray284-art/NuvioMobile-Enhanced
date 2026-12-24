@@ -30,14 +30,6 @@ internal fun playerLoadingStatusResource(
 }
 
 @Composable
-internal fun playerLoadingStatusMessage(
-    showStatus: Boolean,
-    controllerReady: Boolean,
-    snapshot: PlayerPlaybackSnapshot,
-): String? = playerLoadingStatusResource(showStatus, controllerReady, snapshot)
-    ?.let { stringResource(it) }
-
-@Composable
 internal fun subtitleLoadingStatusMessage(): String {
     val progress by SubtitleRepository.loadingProgress.collectAsStateWithLifecycle()
     return subtitleLoadingStatusMessage(progress)

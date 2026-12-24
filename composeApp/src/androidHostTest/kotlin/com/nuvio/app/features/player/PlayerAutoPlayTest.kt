@@ -2,9 +2,21 @@ package com.nuvio.app.features.player
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.AppTheme
+import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsUiState
@@ -27,6 +39,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -416,6 +429,68 @@ class PlayerAutoPlayTest {
             assertTrue(runtime.currentPlaybackMeta?.cast.orEmpty().isNotEmpty())
             assertFalse(runtime.isCastListAvailable)
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theFuseOfSkipIntroFollowsTheFilmWithoutTheLoadingStatus() = assertFuseFollowsTheFilm(showLoadingStatus = false)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theFuseOfSkipIntroFollowsTheFilmWithTheLoadingStatus() = assertFuseFollowsTheFilm(showLoadingStatus = true)
+
+    private fun assertFuseFollowsTheFilm(showLoadingStatus: Boolean) {
+        fun at(positionMs: Long) =
+            PlayerPlaybackSnapshot(isLoading = false, isPlaying = false, positionMs = positionMs, durationMs = 1_200_000L)
+        // Where the controls last were, which can be left from another test.
+        PlayerEndTimeAnchor.topFromBottomPx = 0f
+        PlayerEndTimeAnchor.endFromRightPx = 0f
+        val runtime = runtime()
+        runtime.playerSettingsUiState = PlayerSettingsUiState(
+            playerLayoutMode = PlayerLayoutMode.CINEMA,
+            playerControlGlassEnabled = false,
+            showPlayerLoadingStatus = showLoadingStatus,
+        )
+        runtime.initialLoadCompleted = true
+        runtime.controlsVisible = false
+        runtime.activeSkipInterval = SkipInterval(startTime = 10.0, endTime = 100.0, type = "intro", provider = "test")
+        runtime.playbackSnapshot = at(10_000L)
+        compose.setContent {
+            NuvioTheme(appTheme = AppTheme.CRIMSON_CARBON) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    RenderPlaybackOverlays(
+                        runtime = runtime,
+                        currentGestureFeedback = null,
+                        p2pInitialLoadingMessage = null,
+                        p2pInitialLoadingProgress = null,
+                        showP2pRebufferStats = false,
+                        p2pRebufferMessage = null,
+                        p2pRebufferProgress = null,
+                        folded = false,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        fun lit(): Int = compose.onRoot().captureToImage().toPixelMap().let { screen ->
+            (0 until screen.width).sumOf { x ->
+                (0 until screen.height).count { y -> screen[x, y].let { it.red > 0.8f && it.green < 0.45f && it.blue < 0.6f } }
+            }
+        }
+        val atTheStart = lit()
+        compose.runOnIdle { runtime.playbackSnapshot = at(95_000L) }
+        compose.waitForIdle()
+        val nearTheEnd = lit()
+        assertTrue(atTheStart > 100 && nearTheEnd < atTheStart / 2, "$atTheStart $nearTheEnd")
+
+        // Turning the phone moves it as well, now that nothing draws this again by itself.
+        val right = compose.onNodeWithText("Skip Intro", ignoreCase = true).getUnclippedBoundsInRoot().right
+        compose.runOnIdle { runtime.sliderEdgePadding += 40.dp }
+        compose.waitForIdle()
+        assertEquals(
+            right - 40.dp,
+            compose.onNodeWithText("Skip Intro", ignoreCase = true).getUnclippedBoundsInRoot().right,
+        )
     }
 
     @Test

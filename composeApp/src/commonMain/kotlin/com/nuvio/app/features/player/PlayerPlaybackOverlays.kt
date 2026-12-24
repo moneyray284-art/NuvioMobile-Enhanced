@@ -99,6 +99,8 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     suppressNextEpisodeCard: Boolean = false,
     suppressMovieRecommendationCard: Boolean = false,
     suppressSkipIntroButton: Boolean = false,
+    /** The latest one, for what follows the film: [playbackSnapshot] only keeps up while the lock screen shows. */
+    currentPlaybackSnapshot: () -> PlayerPlaybackSnapshot = { playbackSnapshot },
 ) {
     var skipHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
@@ -250,12 +252,15 @@ internal fun BoxScope.PlayerPlaybackOverlays(
                 playback = if (
                     keepSkipIntroVisibleWhenHudHidden && activeSkipInterval != null && MaterialTheme.appTheme.isKineticTheme
                 ) {
-                    SkipButtonPlayback(
-                        positionMs = playbackSnapshot.positionMs,
-                        durationMs = playbackSnapshot.durationMs,
-                        isPlaying = playbackSnapshot.isPlaying && !playbackSnapshot.isLoading,
-                        speed = playbackSnapshot.playbackSpeed,
-                    )
+                    {
+                        val current = currentPlaybackSnapshot()
+                        SkipButtonPlayback(
+                            positionMs = current.positionMs,
+                            durationMs = current.durationMs,
+                            isPlaying = current.isPlaying && !current.isLoading,
+                            speed = current.playbackSpeed,
+                        )
+                    }
                 } else {
                     null
                 },

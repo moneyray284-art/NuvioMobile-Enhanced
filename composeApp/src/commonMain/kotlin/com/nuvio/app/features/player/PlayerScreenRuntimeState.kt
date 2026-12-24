@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.addons.AddonPlayerAction
@@ -109,7 +108,7 @@ internal class PlayerScreenRuntime(
     var playerSettingsUiState by mutableStateOf(PlayerSettingsUiState())
     var p2pSettingsUiState by mutableStateOf(P2pSettingsUiState())
     var p2pStreamingState by mutableStateOf<P2pStreamingState>(P2pStreamingState.Idle)
-    var metaScreenSettingsUiState: MetaScreenSettingsUiState = MetaScreenSettingsUiState()
+    var metaScreenSettingsUiState by mutableStateOf(MetaScreenSettingsUiState())
     var watchedUiState: WatchedUiState = WatchedUiState()
     var watchProgressUiState: WatchProgressUiState = WatchProgressUiState()
     var liveTvUiState: LiveTvUiState = LiveTvUiState()
@@ -120,10 +119,11 @@ internal class PlayerScreenRuntime(
     var addonSubtitles by mutableStateOf<List<AddonSubtitle>>(emptyList())
     var isLoadingAddonSubtitles by mutableStateOf(false)
 
-    var horizontalSafePadding: Dp = 0.dp
-    var metrics: PlayerLayoutMetrics = PlayerLayoutMetrics.fromWidth(0.dp)
-    var sliderEdgePadding: Dp = 0.dp
-    var overlayBottomPadding: Dp = 0.dp
+    // Set while composing, and read by layers that are only drawn again when what they read changes.
+    var horizontalSafePadding by mutableStateOf(0.dp)
+    var metrics by mutableStateOf(PlayerLayoutMetrics.fromWidth(0.dp))
+    var sliderEdgePadding by mutableStateOf(0.dp)
+    var overlayBottomPadding by mutableStateOf(0.dp)
     var sideGestureSystemEdgeExclusionPx: Float = 0f
     var horizontalSeekSystemEdgeExclusionPx: Float = 0f
     var resizeModeFitLabel: String = ""

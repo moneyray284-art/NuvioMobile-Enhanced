@@ -128,8 +128,8 @@ fun SkipIntroButton(
     glassEnabled: Boolean = true,
     /** The same clear glass as the player's buttons instead of a dark one. */
     clearGlass: Boolean = false,
-    /** Where the film is, for a button that stays as long as the interval does. */
-    playback: SkipButtonPlayback? = null,
+    /** Where the film is, for a button that stays as long as the interval does. Only this button reads it. */
+    playback: (() -> SkipButtonPlayback)? = null,
 ) {
     var lastType by remember { mutableStateOf(interval?.type) }
     var lastSkipsToPostCredits by remember { mutableStateOf(skipsToPostCredits) }
@@ -187,7 +187,7 @@ fun SkipIntroButton(
     val timerActive = shouldShow && !autoHidden && !controlsVisible && !keepVisibleWhenHudHidden && !dismissed
     // A button that stays for the whole interval has no timer of its own, so it follows the film.
     val intervalProgress = remember { mutableFloatStateOf(0f) }
-    val followed = playback?.takeIf { isKineticTheme && keepVisibleWhenHudHidden && isVisible && !reduceMotionActive }
+    val followed = playback?.takeIf { isKineticTheme && keepVisibleWhenHudHidden && isVisible && !reduceMotionActive }?.invoke()
     val intervalLit = followed != null && interval != null &&
         skipIntervalProgress(interval, followed.positionMs, followed.durationMs) != null
     if (intervalLit) FollowInterval(interval!!, followed!!, intervalProgress)

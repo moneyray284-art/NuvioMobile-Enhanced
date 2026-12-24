@@ -1407,7 +1407,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
 }
 
 @Composable
-private fun BoxScope.RenderPlaybackOverlays(
+internal fun BoxScope.RenderPlaybackOverlays(
     runtime: PlayerScreenRuntime,
     currentGestureFeedback: GestureFeedbackState?,
     p2pInitialLoadingMessage: String?,
@@ -1428,6 +1428,11 @@ private fun BoxScope.RenderPlaybackOverlays(
         }
         val snapshotIsLoading by remember(runtime) { derivedStateOf { playbackSnapshot.isLoading } }
         val snapshotDurationMs by remember(runtime) { derivedStateOf { playbackSnapshot.durationMs } }
+        val loadingStatus by remember(runtime) {
+            derivedStateOf {
+                playerLoadingStatusResource(showStatus = true, controllerReady = playerController != null, snapshot = playbackSnapshot)
+            }
+        }
         val displayedPositionMs = scrubbingPositionMs ?: overlaySnapshot.positionMs
         val openingOverlayVisible = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null
         val isCinemaLayout = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA
@@ -1471,11 +1476,7 @@ private fun BoxScope.RenderPlaybackOverlays(
             exitPlayer()
         },
         openingLoadingMessage = if (playerSettingsUiState.showPlayerLoadingStatus) {
-            p2pInitialLoadingMessage ?: playerLoadingStatusMessage(
-                showStatus = true,
-                controllerReady = playerController != null,
-                snapshot = playbackSnapshot,
-            )
+            p2pInitialLoadingMessage ?: loadingStatus?.let { stringResource(it) }
         } else null,
         openingNetworkSpeed = networkSpeedText,
         p2pInitialLoadingProgress = p2pInitialLoadingProgress,
@@ -1538,6 +1539,7 @@ private fun BoxScope.RenderPlaybackOverlays(
         suppressNextEpisodeCard = suppressNextEpisodeCard,
         suppressMovieRecommendationCard = suppressMovieRecommendationCard,
         suppressSkipIntroButton = suppressSkipIntroButton,
+        currentPlaybackSnapshot = { playbackSnapshot },
         )
     }
 }

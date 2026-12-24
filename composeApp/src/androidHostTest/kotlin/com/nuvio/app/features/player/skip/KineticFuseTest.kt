@@ -62,7 +62,7 @@ class KineticFuseTest {
                         onDismiss = {},
                         keepVisibleWhenHudHidden = cinema,
                         glassEnabled = false,
-                        playback = at.takeIf { cinema },
+                        playback = { at }.takeIf { cinema },
                     )
                 }
             }
