@@ -755,8 +755,6 @@ private fun CinemaPlaybackButton(
             shape = CircleShape,
             refractionHeight = 6.dp,
             refractionAmount = 8.dp,
-            tint = Color.White.copy(alpha = 0.24f),
-            fallback = Color.White.copy(alpha = 0.22f),
         )
     }
 

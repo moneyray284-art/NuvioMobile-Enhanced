@@ -53,7 +53,7 @@ final class PlayerGlassOverlayView: UIView {
         /// Dense dark overlays (side panels, menus, modals) are mounted outside the HUD
         /// `UIGlassContainerEffect` so they never liquid-merge with nearby fading control pills
         /// and always layer cleanly above HUD controls. Luminous light-tinted HUD buttons (e.g.
-        /// Play/Pause) stay inside the HUD `UIGlassContainerEffect`.
+        /// Carry on) stay inside the HUD `UIGlassContainerEffect`.
         var isDarkDenseTint: Bool {
             let luminance = 0.2126 * tintRed + 0.7152 * tintGreen + 0.0722 * tintBlue
             return tintAlpha > 0.12 && luminance < 0.35
@@ -470,7 +470,7 @@ final class PlayerGlassOverlayView: UIView {
         // Near-clear player controls leave tintColor nil so Apple's adaptive .regular glass
         // natively responds to Clear <-> Tinted system preferences and bright/dark video scenes.
         // Dense dark panels/menus apply a dark tint for text legibility; luminous light controls
-        // (such as Play/Pause) keep a subtle light sheen inside the HUD glass container.
+        // (such as Carry on) keep a subtle light sheen inside the HUD glass container.
         if spec.isDarkDenseTint {
             let clampedAlpha = min(spec.tintAlpha * 0.72, 0.72)
             effect.tintColor = UIColor(
