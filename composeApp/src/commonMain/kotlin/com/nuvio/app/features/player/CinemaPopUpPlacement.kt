@@ -20,6 +20,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal val CinemaTopButtonSize = 44.dp
+
+/** More than the 12 points within which `PlayerGlassOverlay` lets two pieces of glass join. */
+internal val CinemaGlassGap = 14.dp
+
 internal val CinemaLevelBarWidth = 46.dp
 private val CinemaLevelBarHeight = 114.dp
 private val CinemaLevelBarMinHeight = 72.dp

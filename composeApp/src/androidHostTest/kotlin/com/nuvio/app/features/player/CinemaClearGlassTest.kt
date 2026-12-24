@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -36,6 +37,8 @@ import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.ui.glass.LiquidGlassSettings
 import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import com.nuvio.app.core.ui.glass.NativeGlassSurfaceHost
+import com.nuvio.app.features.player.skip.SkipIntroButton
+import com.nuvio.app.features.player.skip.SkipInterval
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -88,38 +91,55 @@ class CinemaClearGlassTest {
         LiquidGlassSettings.systemReduceTransparency = false
     }
 
-    private fun show(width: Dp = 874.dp, height: Dp = 402.dp) {
+    private fun show(width: Dp = 874.dp, height: Dp = 402.dp, content: @Composable (PlayerLayoutMetrics) -> Unit) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             NuvioTheme(appTheme = AppTheme.MIDNIGHT_SAPPHIRE) {
                 CompositionLocalProvider(LocalNativeGlassSurfaceHost provides glass) {
-                    val metrics = PlayerLayoutMetrics.fromWidth(width)
                     Box(Modifier.testTag("screen").size(width, height).background(Color.White)) {
-                        TestCinemaControls(
-                            metrics = metrics,
-                            showControls = true,
-                            warnings = emptyList(),
-                            showGuide = false,
-                            interrupted = false,
-                            partyActive = false,
-                            onGuideDone = {},
-                            showSkipButtons = false,
-                        )
-                        PlayerGestureOverlay(
-                            currentFeedback = feedback,
-                            renderedFeedback = null,
-                            useLegacyLayout = false,
-                            horizontalSafePadding = 0.dp,
-                            horizontalPadding = metrics.horizontalPadding,
-                            cinemaLayout = true,
-                            metrics = metrics,
-                        )
+                        content(PlayerLayoutMetrics.fromWidth(width))
                     }
                 }
             }
         }
-        compose.mainClock.advanceTimeBy(400)
+        compose.mainClock.advanceTimeBy(1_000)
     }
+
+    private fun showControls(width: Dp = 874.dp, height: Dp = 402.dp, skipButtons: Boolean = false) =
+        show(width, height) { metrics ->
+            TestCinemaControls(
+                metrics = metrics,
+                showControls = true,
+                warnings = emptyList(),
+                showGuide = false,
+                interrupted = false,
+                partyActive = false,
+                onGuideDone = {},
+                showSkipButtons = skipButtons,
+            )
+            PlayerGestureOverlay(
+                currentFeedback = feedback,
+                renderedFeedback = null,
+                useLegacyLayout = false,
+                horizontalSafePadding = 0.dp,
+                horizontalPadding = metrics.horizontalPadding,
+                cinemaLayout = true,
+                metrics = metrics,
+            )
+        }
+
+    private fun showLocked(width: Dp = 874.dp, height: Dp = 402.dp) = show(width, height) { metrics ->
+        CinemaLockedOverlay(
+            playbackSnapshot = PlayerPlaybackSnapshot(positionMs = 5_000_000L, durationMs = 9_000_000L),
+            displayedPositionMs = 5_000_000L,
+            metrics = metrics,
+            horizontalSafePadding = 0.dp,
+            showRemainingTime = true,
+            onUnlock = {},
+        )
+    }
+
+    private fun assertClear(what: String, tint: Color) = assertEquals(PlayerGlassSurfaceTint, tint, what)
 
     private fun set(icon: GestureFeedbackIcon, level: Float) {
         compose.runOnUiThread {
@@ -140,7 +160,7 @@ class CinemaClearGlassTest {
 
     @Test
     fun pauseAndTheBarsAreTheSameClearGlassAsTheOtherButtons() {
-        show()
+        showControls()
         val clear = lock().tint
         assertTrue(clear.alpha <= 0.12f, "Apple's glass gets a colour above this: $clear")
         assertEquals(clear, compose.onNodeWithText("Pause").glass().tint)
@@ -148,6 +168,90 @@ class CinemaClearGlassTest {
         assertEquals(clear, compose.onNodeWithContentDescription("Volume").glass().tint)
         set(GestureFeedbackIcon.Brightness, 0.4f)
         assertEquals(clear, compose.onNodeWithContentDescription("Brightness").glass().tint)
+    }
+
+    @Test
+    fun betweenTheSkipButtonsPauseIsNotPaintedEither() {
+        showControls(skipButtons = true)
+        assertClear("the capsule", compose.onNodeWithText("Pause").glass().tint)
+        val word = compose.onNodeWithText("Pause").getUnclippedBoundsInRoot()
+        val image = pixels()
+        val y = ((word.top + word.bottom) / 2).value.toInt()
+        // Just inside and just outside of where the painted button ended.
+        val inside = image[(word.right + 6.dp).value.toInt(), y].luminance()
+        val outside = image[(word.right + 16.dp).value.toInt(), y].luminance()
+        assertEquals(outside, inside, 0.01f)
+    }
+
+    @Test
+    fun theLockedPlayerHasTwoPiecesOfClearGlass() {
+        showLocked()
+        assertEquals(2, glass.regions.size)
+        glass.regions.values.forEach { assertClear("${it.bounds}", it.tint) }
+        val (button, line) = glass.regions.values.sortedBy { it.bounds.left }
+        assertTrue(line.bounds.left - button.bounds.right > 12f, "they would join: ${button.bounds} ${line.bounds}")
+        assertEquals(button.bounds.height, line.bounds.height)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h693dp-port-mdpi")
+    fun theLockedPlayerFitsOnAZoomedPhoneHeldUpright() {
+        showLocked(width = 320.dp, height = 693.dp)
+        val (button, line) = glass.regions.values.sortedBy { it.bounds.left }
+        val time = compose.onNodeWithText("-1:06:40").getUnclippedBoundsInRoot()
+        assertTrue(time.right.value <= line.bounds.right && line.bounds.right <= 320f, "$time ${line.bounds}")
+        assertTrue(time.left.value - line.bounds.left > 40f, "room for the time line: $time ${line.bounds}")
+        assertTrue(button.bounds.left >= 0f)
+    }
+
+    @Test
+    fun theButtonsOfTheLeftPausedPlayerAreClear() {
+        show {
+            CinemaPickUpOverlay(
+                title = "Low Water",
+                titleLogo = null,
+                showTitleLogo = false,
+                detailsLine = "",
+                timeLeft = "",
+                positionMs = 600_000L,
+                finished = false,
+                onCarryOn = {},
+                onRestart = {},
+                onNextEpisode = {},
+                onDismiss = {},
+            )
+        }
+        assertEquals(3, glass.regions.size)
+        glass.regions.values.forEach { assertClear("${it.bounds}", it.tint) }
+    }
+
+    private fun showSkipIntro(clear: Boolean) = show {
+        SkipIntroButton(
+            interval = SkipInterval(startTime = 10.0, endTime = 90.0, type = "intro", provider = "test"),
+            dismissed = false,
+            controlsVisible = true,
+            onSkip = {},
+            onDismiss = {},
+            clearGlass = clear,
+        )
+    }
+
+    @Test
+    fun skipIntroIsClearAndStillReadable() {
+        showSkipIntro(clear = true)
+        assertClear("skip intro", glass.regions.values.single().tint)
+        val word = compose.onNodeWithText("Skip Intro", ignoreCase = true).getUnclippedBoundsInRoot()
+        val image = pixels()
+        val darkest = (word.top.value.toInt()..word.bottom.value.toInt()).minOf { y ->
+            (word.left.value.toInt()..word.right.value.toInt()).minOf { x -> image[x, y].luminance() }
+        }
+        assertTrue(1.05f / (darkest + 0.05f) > 4.5f, "$darkest")
+    }
+
+    @Test
+    fun outsideCinemaSkipIntroStaysDark() {
+        showSkipIntro(clear = false)
+        assertTrue(glass.regions.values.single().tint.alpha > 0.5f)
     }
 
     private fun assertBarsKeepTheirDistance() {
@@ -164,27 +268,27 @@ class CinemaClearGlassTest {
 
     @Test
     fun theBarsNeverJoinWithAnotherButton() {
-        show()
+        showControls()
         assertBarsKeepTheirDistance()
     }
 
     @Test
     @Config(qualifiers = "w693dp-h320dp-land-mdpi")
     fun theyDoNotJoinOnAZoomedPhoneEither() {
-        show(width = 693.dp, height = 320.dp)
+        showControls(width = 693.dp, height = 320.dp)
         assertBarsKeepTheirDistance()
     }
 
     @Test
     @Config(qualifiers = "w320dp-h693dp-port-mdpi")
     fun orOnAZoomedPhoneHeldUpright() {
-        show(width = 320.dp, height = 693.dp)
+        showControls(width = 320.dp, height = 693.dp)
         assertBarsKeepTheirDistance()
     }
 
     @Test
     fun theNumberAndTheIconStandOutOnAWhiteFilm() {
-        show()
+        showControls()
         for ((icon, name) in listOf(GestureFeedbackIcon.Volume to "Volume", GestureFeedbackIcon.Brightness to "Brightness")) {
             set(icon, 0f)
             val bar = compose.onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
@@ -204,7 +308,7 @@ class CinemaClearGlassTest {
 
     @Test
     fun onlyTheColouredPartHasALineOfOurs() {
-        show()
+        showControls()
         set(GestureFeedbackIcon.Volume, 0.4f)
         val bar = compose.onNodeWithContentDescription("Volume").getUnclippedBoundsInRoot()
         val image = pixels()
@@ -218,7 +322,7 @@ class CinemaClearGlassTest {
     @Test
     fun withReduceTransparencyTheBarIsDarkAgain() {
         LiquidGlassSettings.systemReduceTransparency = true
-        show()
+        showControls()
         set(GestureFeedbackIcon.Volume, 0.1f)
         val bar = compose.onNodeWithContentDescription("Volume").getUnclippedBoundsInRoot()
         val color = pixels()[bar.left.value.toInt() + 6, ((bar.top + bar.bottom) / 2).value.toInt()]

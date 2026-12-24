@@ -260,6 +260,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
                     null
                 },
                 glassEnabled = skipOverlayGlassEnabled,
+                clearGlass = useCinemaLayout,
                 onSkip = {
                     activeSkipInterval?.let(onSkipInterval)
                 },

@@ -398,9 +398,6 @@ private fun fadingStops(color: Color, alpha: Float): Array<Pair<Float, Color>> =
 private val LevelBarDanger = Color(0xFFFF8A80)
 private val LevelBarWithoutGlass = Color(0xFF101218).copy(alpha = 0.74f)
 
-/** More than the 12 points within which `PlayerGlassOverlay` lets two pieces of glass join. */
-private val CinemaGlassGap = 14.dp
-
 /** Volume or brightness: a glass bar that fills up, with the number at the top and the icon below. */
 @Composable
 private fun CinemaLevelBar(feedback: GestureFeedbackState, isBrightness: Boolean, modifier: Modifier = Modifier) {
@@ -525,25 +522,21 @@ private fun BoxScope.LevelBarContent(
     // The bar does not grow with the text size of the phone, so neither does the number in it.
     val fontSize = with(LocalDensity.current) { 12.dp.toSp() }
     Box(modifier.matchParentSize().clearAndSetSemantics {}) {
-        val style = MaterialTheme.nuvioTypeScale.labelSm.copy(
-            fontSize = fontSize,
-            lineHeight = fontSize * 1.3f,
-            fontWeight = FontWeight.Bold,
-            fontFeatureSettings = "tnum",
+        PlayerGlassText(
+            text = reading,
+            color = numberColor,
+            style = MaterialTheme.nuvioTypeScale.labelSm.copy(
+                fontSize = fontSize,
+                lineHeight = fontSize * 1.3f,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum",
+            ),
+            shadowed = onGlass,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 9.dp)
+                .wrapContentWidth(unbounded = true),
         )
-        for (shadow in if (onGlass) levelNumberShadows() else listOf(null)) {
-            Text(
-                text = reading,
-                color = numberColor,
-                style = style.copy(shadow = shadow),
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 9.dp)
-                    .wrapContentWidth(unbounded = true),
-            )
-        }
         Canvas(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -557,20 +550,6 @@ private fun BoxScope.LevelBarContent(
                 }
                 drawLevelIcon(icon, iconColor)
             }
-        }
-    }
-}
-
-/** A wide and a tight one: clear glass over a white picture is as white as the number. */
-@Composable
-private fun levelNumberShadows(): List<Shadow> {
-    val density = LocalDensity.current
-    return remember(density) {
-        with(density) {
-            listOf(
-                Shadow(Color.Black.copy(alpha = 0.9f), Offset.Zero, 6.dp.toPx()),
-                Shadow(Color.Black, Offset(0f, 0.5.dp.toPx()), 2.5.dp.toPx()),
-            )
         }
     }
 }

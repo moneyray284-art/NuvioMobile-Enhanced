@@ -28,7 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -68,6 +68,8 @@ import nuvio.composeapp.generated.resources.player_skip_to_post_credits
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.glass.LocalNativeGlassAlphaState
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
+import com.nuvio.app.features.player.PlayerGlassSurfaceTint
+import com.nuvio.app.features.player.PlayerGlassText
 import com.nuvio.app.features.player.glassOutline
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -124,6 +126,8 @@ fun SkipIntroButton(
     overlayEnabled: Boolean = true,
     keepVisibleWhenHudHidden: Boolean = false,
     glassEnabled: Boolean = true,
+    /** The same clear glass as the player's buttons instead of a dark one. */
+    clearGlass: Boolean = false,
     /** Where the film is, for a button that stays as long as the interval does. */
     playback: SkipButtonPlayback? = null,
 ) {
@@ -234,7 +238,7 @@ fun SkipIntroButton(
                         Modifier
                             .ambientLiquidGlass(
                                 shape = shape,
-                                tint = Color(0xFF19191C).copy(alpha = 0.56f),
+                                tint = if (clearGlass) PlayerGlassSurfaceTint else Color(0xFF19191C).copy(alpha = 0.56f),
                                 fallback = Color(0xFF19191C).copy(alpha = 0.88f),
                                 blurRadius = 20.dp,
                                 refractionHeight = 10.dp,
@@ -296,11 +300,10 @@ fun SkipIntroButton(
                     tint = iconTint,
                     modifier = Modifier.size(20.dp),
                 )
-                Text(
+                PlayerGlassText(
                     text = skipLabel(lastType, lastSkipsToPostCredits),
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = LocalTextStyle.current.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                    shadowed = glassEnabled && clearGlass,
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }

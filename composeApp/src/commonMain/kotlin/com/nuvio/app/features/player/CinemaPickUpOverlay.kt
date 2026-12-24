@@ -213,11 +213,12 @@ private fun PausedButton(
     primary: Boolean = false,
     icon: ImageVector? = null,
 ) {
-    val tint = Color.White.copy(alpha = if (primary) 0.30f else 0.08f)
+    // Only for where there is no real glass.
+    val backing = Color.White.copy(alpha = if (primary) 0.30f else 0.08f)
     val surface = if (LocalPlayerControlGlassEnabled.current) {
-        Modifier.playerLiquidGlass(shape = CircleShape, tint = tint, fallback = tint)
+        Modifier.playerLiquidGlass(shape = CircleShape, fallback = backing)
     } else {
-        Modifier.clip(CircleShape).background(tint)
+        Modifier.clip(CircleShape).background(backing)
     }
     Row(
         modifier = Modifier

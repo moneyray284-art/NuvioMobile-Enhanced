@@ -14,6 +14,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -21,11 +23,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
@@ -34,6 +38,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawOutline
@@ -42,6 +47,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -91,6 +99,46 @@ internal val LocalPlayerAvoidDisplayCutout = staticCompositionLocalOf { false }
 internal fun isNativeGlassRimProvided(): Boolean {
     val nativeHost = LocalNativeGlassSurfaceHost.current
     return nativeHost != null && nativeHost.isActive && nativeHost.providesNativeRim && isLiquidGlassSupported()
+}
+
+/**
+ * White words on clear glass, which over a white picture is as white as they are: a wide and a tight
+ * shadow keep them readable. Without [shadowed] it is ordinary text.
+ */
+@Composable
+internal fun PlayerGlassText(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.White,
+    shadowed: Boolean = true,
+) {
+    val density = LocalDensity.current
+    val shadows = remember(density, shadowed) {
+        with(density) {
+            if (shadowed) {
+                listOf(
+                    Shadow(Color.Black.copy(alpha = 0.9f), Offset.Zero, 6.dp.toPx()),
+                    Shadow(Color.Black, Offset(0f, 0.5.dp.toPx()), 2.5.dp.toPx()),
+                )
+            } else {
+                listOf(null)
+            }
+        }
+    }
+    Box(modifier) {
+        shadows.forEachIndexed { index, shadow ->
+            Text(
+                text = text,
+                color = color,
+                style = style.copy(shadow = shadow),
+                maxLines = 1,
+                softWrap = false,
+                // One of the two is enough to be read aloud.
+                modifier = if (index == shadows.lastIndex) Modifier else Modifier.clearAndSetSemantics {},
+            )
+        }
+    }
 }
 
 /**
