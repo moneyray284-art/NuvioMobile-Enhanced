@@ -17,9 +17,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -54,7 +55,7 @@ class PlayerFilmGlideTest {
     private var small: PlayerSmallFilm? = null
     private var composed = 0
     private var subtitleMeasured = 0
-    private var subtitleLeft = 0f
+    private lateinit var subtitle: LayoutCoordinates
     private var leaves = false
     private var stripLayout: SideStageLayout? = null
     private val dismissed = mutableListOf<String>()
@@ -78,7 +79,7 @@ class PlayerFilmGlideTest {
                                     val placeable = measurable.measure(constraints)
                                     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                                 }
-                                .onGloballyPositioned { subtitleLeft = it.positionInRoot().x },
+                                .onGloballyPositioned { subtitle = it },
                         )
                     }
                     CompositionLocalProvider(LocalFilmGlide provides glide, LocalPlayerSideStage provides onStage) {
@@ -143,7 +144,8 @@ class PlayerFilmGlideTest {
         assertEquals(stage.video, glide.rect)
         assertTrue(glide.standsAside && small?.isMoving == false)
         assertEquals(DpSize(stage.video.width, stage.video.height), small?.size)
-        assertEquals(stage.video.x.value, subtitleLeft, 1f)
+        assertEquals(stage.video.x.value, subtitle.boundsInRoot().left, 1f)
+        assertEquals(stage.video.run { (y + height).value }, subtitle.boundsInRoot().bottom, 1f)
 
         change { panel = null }
         val back = untilItStands()
@@ -151,6 +153,32 @@ class PlayerFilmGlideTest {
         assertTrue(glide.isFull)
         assertEquals(full, glide.rect)
         assertNull(small)
+    }
+
+    /** Before and after the way the subtitles are laid out for the whole screen, and in between for the small film. */
+    @Test
+    fun theSubtitlesNeverJumpToAnotherSize() {
+        fun textScale(): Float {
+            val laidOutFor = checkNotNull(small).size.height
+            return subtitleScale(laidOutFor) * subtitle.boundsInRoot().height / laidOutFor.value
+        }
+        start()
+        val whole = subtitleScale(390.dp)
+        val aside = subtitleScale(stage.video.height)
+        change { panel = "Sources" }
+        assertTrue(glide.isMoving && glide.aside < 0.1f, "At ${glide.aside}")
+        assertEquals(whole, textScale(), 0.03f)
+        untilItStands()
+        assertEquals(aside, textScale(), 0.01f)
+
+        change { panel = null }
+        assertTrue(glide.isMoving && glide.aside > 0.9f, "At ${glide.aside}")
+        assertEquals(aside, textScale(), 0.06f)
+        while (glide.aside > 0.01f) advance(16)
+        assertTrue(glide.isMoving)
+        assertEquals(whole, textScale(), 0.01f)
+        assertEquals(390f, subtitle.boundsInRoot().bottom, 3f)
+        assertEquals(422f, subtitle.boundsInRoot().center.x, 3f)
     }
 
     @Test

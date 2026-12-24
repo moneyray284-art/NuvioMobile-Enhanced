@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.sqrt
@@ -69,7 +70,7 @@ internal fun StyledSubtitleOverlay(
             videoAspectRatio = videoAspectRatio,
             resizeMode = videoResizeMode,
         )
-        val scale = (maxHeight / 360.dp).coerceAtMost(1f)
+        val scale = subtitleScale(maxHeight)
         val controlsLift = animatedControlsLiftState.value * scale
         val bottomInset = (maxHeight * (0.0533f + style.bottomOffset.coerceIn(0, 200) / 1000f) + controlsLift)
             .coerceAtMost(maxHeight * 0.45f)
@@ -99,6 +100,9 @@ internal fun StyledSubtitleOverlay(
         }
     }
 }
+
+/** How large the text is in a film of this [height]. */
+internal fun subtitleScale(height: Dp): Float = (height / 360.dp).coerceAtMost(1f)
 
 private fun StyledSubtitleBlock.alignment(): Alignment = when (vertical) {
     SubtitleVerticalPosition.TOP -> when (horizontal) {

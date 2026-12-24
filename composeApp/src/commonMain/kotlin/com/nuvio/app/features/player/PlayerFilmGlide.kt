@@ -255,11 +255,12 @@ internal fun Modifier.onSmallFilm(film: PlayerSmallFilm): Modifier = layout { me
     val width = film.size.width.roundToPx().coerceAtLeast(1)
     val height = film.size.height.roundToPx().coerceAtLeast(1)
     val content = measurable.measure(Constraints.fixed(width, height))
+    val widest = constraints.maxWidth / width.toFloat()
     layout(constraints.maxWidth, constraints.maxHeight) {
         content.placeWithLayer(0, 0) {
             val frame = film.frame()
-            // Not larger than either side allows, so the text starts about as large as on the whole screen.
-            val scale = minOf(frame.width.toPx() / width, frame.height.toPx() / height)
+            // The text is always as large as in a film of this height, so it does not jump where the way begins and ends.
+            val scale = (subtitleScale(frame.height) / subtitleScale(film.size.height)).coerceAtMost(widest)
             transformOrigin = TransformOrigin(0f, 0f)
             scaleX = scale
             scaleY = scale
