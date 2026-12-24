@@ -401,14 +401,21 @@ class PlayerAutoPlayTest {
     }
 
     @Test
-    fun filesInTheCloudHaveNoCast() {
+    fun filesInTheCloudAndFilmsFromATvProviderHaveNoCast() {
         val runtime = runtime()
         val withCast = checkNotNull(runtime.metaUiState.meta).copy(cast = listOf(MetaPerson("Mara Linden")))
         runtime.metaUiState = MetaDetailsUiState(meta = withCast)
         runtime.playerMetaRequestKey = playbackMetadataRequestKey(runtime.parentMetaType, runtime.parentMetaId, runtime.activeVideoId)
         assertTrue(runtime.isCastListAvailable)
-        runtime.args = runtime.args.copy(contentType = CloudLibraryContentType, parentMetaType = CloudLibraryContentType)
-        assertFalse(runtime.isCastListAvailable)
+        val args = runtime.args
+        for ((contentType, parentMetaType) in listOf(CloudLibraryContentType to CloudLibraryContentType, "vod" to "live")) {
+            runtime.args = args.copy(contentType = contentType, parentMetaType = parentMetaType)
+            // The cast would still be found, so that only the kind of title can hide the button.
+            runtime.metaUiState = MetaDetailsUiState(meta = withCast.copy(type = parentMetaType))
+            runtime.playerMetaRequestKey = playbackMetadataRequestKey(parentMetaType, runtime.parentMetaId, runtime.activeVideoId)
+            assertTrue(runtime.currentPlaybackMeta?.cast.orEmpty().isNotEmpty())
+            assertFalse(runtime.isCastListAvailable)
+        }
     }
 
     @Test

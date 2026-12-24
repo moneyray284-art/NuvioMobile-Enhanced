@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import android.app.Application
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +47,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -202,17 +205,33 @@ class SideStagePanelsTest {
 
     @Test
     fun aFaceThatDoesNotLoadHasTheFirstLettersOfTheName() {
-        showCastPanel(episode, listOf(MetaPerson("Mara Linden", "Ingrid Vale", photo = "nothing://loads/this")))
-        compose.waitUntil(5_000) { hasLettersBeside("Mara Linden") }
+        val photo = File.createTempFile("face", ".png")
+        val plain = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.GRAY) }
+        photo.outputStream().use { plain.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        try {
+            showCastPanel(
+                episode,
+                listOf(
+                    MetaPerson("Mara Linden", "Ingrid Vale", photo = "nothing://loads/this"),
+                    MetaPerson("Tobias Renn", "Captain Holm", photo = "file://${photo.path}"),
+                ),
+            )
+            compose.waitUntil(5_000) { hasLettersBeside("Mara Linden") }
+            assertFalse(hasLettersBeside("Tobias Renn"))
+        } finally {
+            photo.delete()
+        }
     }
 
-    /** Whether something bright is drawn in the middle of the face, which only the letters are. */
+    /** Whether anything stands out in the middle of the face, which only the letters do. */
     private fun hasLettersBeside(name: String): Boolean {
-        val words = compose.onNodeWithText(name).getUnclippedBoundsInRoot()
+        // The row is one block to read out, so this is where the row starts, and with it the face.
+        val row = compose.onNodeWithText(name).getUnclippedBoundsInRoot()
         val screen = compose.onRoot().captureToImage().toPixelMap()
-        val centre = words.left.value.toInt() - 12 - 24
-        val top = words.top.value.toInt()
-        return (centre - 14..centre + 14).any { x -> (top..top + 40).any { y -> screen[x, y].let { it.red > 0.6f && it.blue > 0.6f } } }
+        val x = row.left.value.toInt() + 24
+        val y = ((row.top + row.bottom).value / 2).toInt()
+        val shades = (x - 14..x + 14).flatMap { px -> (y - 8..y + 8).map { py -> screen[px, py].green } }
+        return shades.max() - shades.min() > 0.2f
     }
 
     @Test
