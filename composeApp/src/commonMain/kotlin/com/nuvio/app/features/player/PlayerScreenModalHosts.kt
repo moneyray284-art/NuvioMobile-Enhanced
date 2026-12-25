@@ -1,10 +1,7 @@
 package com.nuvio.app.features.player
 
-import com.nuvio.app.features.player.skip.SubmitIntroDialog
-import com.nuvio.app.features.player.skip.SubmitIntroSidePanel
 import androidx.compose.runtime.Composable
 import com.nuvio.app.isIos
-import com.nuvio.app.features.details.MetaDetailsUiState
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.livetv.LiveTvChannel
@@ -110,18 +107,6 @@ internal fun PlayerScreenModalHosts(
     onBackToEpisodes: () -> Unit,
     onReloadEpisodeStreams: () -> Unit,
     onEpisodesPanelDismissed: () -> Unit,
-    showSubmitIntroModal: Boolean,
-    activeVideoId: String?,
-    metaUiState: MetaDetailsUiState,
-    displayedPositionMs: Long,
-    submitIntroSegmentType: String,
-    onSubmitIntroSegmentTypeChanged: (String) -> Unit,
-    submitIntroStartTimeStr: String,
-    onSubmitIntroStartTimeChanged: (String) -> Unit,
-    submitIntroEndTimeStr: String,
-    onSubmitIntroEndTimeChanged: (String) -> Unit,
-    onSubmitIntroDismissed: () -> Unit,
-    onSubmitIntroSuccess: () -> Unit,
     showStreamInfoModal: Boolean,
     mediaInfoJson: String,
     onStreamInfoModalDismissed: () -> Unit,
@@ -277,43 +262,6 @@ internal fun PlayerScreenModalHosts(
             onReloadEpisodeStreams = onReloadEpisodeStreams,
             onDismiss = onEpisodesPanelDismissed,
             cinemaDenseSurface = playerSettings.playerLayoutMode == PlayerLayoutMode.CINEMA,
-        )
-    }
-
-    val season = activeSeasonNumber
-    val episode = activeEpisodeNumber
-    val imdbId = submitIntroImdbId(activeVideoId, parentMetaId, metaUiState.meta?.id)
-    val submitIntroBesideFilm = LocalPlayerSideStage.current != null
-
-    if (season != null && episode != null && imdbId != null) {
-        SubmitIntroSidePanel(
-            visible = showSubmitIntroModal && submitIntroBesideFilm,
-            imdbId = imdbId,
-            season = season,
-            episode = episode,
-            currentTimeSec = displayedPositionMs / 1000.0,
-            segmentType = submitIntroSegmentType,
-            onSegmentTypeChange = onSubmitIntroSegmentTypeChanged,
-            startTimeStr = submitIntroStartTimeStr,
-            onStartTimeChange = onSubmitIntroStartTimeChanged,
-            endTimeStr = submitIntroEndTimeStr,
-            onEndTimeChange = onSubmitIntroEndTimeChanged,
-            onDismiss = onSubmitIntroDismissed,
-            onSuccess = onSubmitIntroSuccess,
-        )
-        if (showSubmitIntroModal && !submitIntroBesideFilm) SubmitIntroDialog(
-            imdbId = imdbId,
-            season = season,
-            episode = episode,
-            currentTimeSec = displayedPositionMs / 1000.0,
-            segmentType = submitIntroSegmentType,
-            onSegmentTypeChange = onSubmitIntroSegmentTypeChanged,
-            startTimeStr = submitIntroStartTimeStr,
-            onStartTimeChange = onSubmitIntroStartTimeChanged,
-            endTimeStr = submitIntroEndTimeStr,
-            onEndTimeChange = onSubmitIntroEndTimeChanged,
-            onDismiss = onSubmitIntroDismissed,
-            onSuccess = onSubmitIntroSuccess,
         )
     }
 

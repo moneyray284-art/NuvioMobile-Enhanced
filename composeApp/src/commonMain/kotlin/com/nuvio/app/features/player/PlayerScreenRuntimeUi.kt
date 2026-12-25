@@ -33,6 +33,8 @@ import com.nuvio.app.features.player.skip.CreditsPipVideoOverlay
 import com.nuvio.app.features.player.skip.MovieCreditsPipOverlay
 import com.nuvio.app.features.player.skip.SeriesCreditsPipOverlay
 import com.nuvio.app.features.player.skip.SkipInterval
+import com.nuvio.app.features.player.skip.SubmitIntroDialog
+import com.nuvio.app.features.player.skip.SubmitIntroSidePanel
 import com.nuvio.app.features.player.skip.UpNextDisplayStyle
 import com.nuvio.app.features.player.skip.rememberCreditsPipVideoBounds
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -166,7 +168,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     }
     val showP2pRebufferStats = isP2pPlaybackActive &&
         initialLoadCompleted &&
-        playbackSnapshot.isLoading &&
+        steadySnapshot.isLoading &&
         p2pStats != null &&
         !p2pSettingsUiState.hideTorrentStats
     val p2pRebufferMessage = when {
@@ -939,7 +941,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     LaunchedEffect(seekPreview, seekPreviewPlayingHalfMinute) {
         seekPreview?.playingAt(playbackSnapshot.positionMs)
     }
-    LaunchedEffect(seekPreview, playbackSnapshot.isLoading) {
+    LaunchedEffect(seekPreview, steadySnapshot.isLoading) {
         seekPreview?.playbackBuffering = playbackSnapshot.isLoading
     }
     val userRatingTarget = currentUserRatingTarget()
@@ -981,27 +983,20 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             activeEpisodeMeta?.imdbId.orEmpty(),
         ).joinToString("\u001E")
     }
-    val cinemaQualityPills = remember(
-        playbackSnapshot.videoWidth,
-        playbackSnapshot.videoHeight,
-        playbackSnapshot.mediaInfoJson,
-        streamMediaInfo,
-        audioTracks,
-        selectedAudioIndex,
-        activeStreamTitle,
-        activeSourceFilename,
-        activeTorrentFilename,
-    ) {
-        val selectedAudioTrack = audioTracks.firstOrNull { it.index == selectedAudioIndex }
-            ?: audioTracks.firstOrNull { it.isSelected }
-        cinemaPlaybackQualityPills(
-            videoWidth = playbackSnapshot.videoWidth,
-            videoHeight = playbackSnapshot.videoHeight,
-            mediaInfo = streamMediaInfo,
-            selectedAudioTrack = selectedAudioTrack,
-            sourceMetadata = listOfNotNull(activeStreamTitle, activeSourceFilename, activeTorrentFilename),
-            playbackInfoJson = playbackSnapshot.mediaInfoJson,
-        )
+    val cinemaMediaInfoJson = remember(this) { derivedStateOf { playbackSnapshot.mediaInfoJson } }
+    val cinemaQualityPills by remember(this) {
+        derivedStateOf {
+            val selectedAudioTrack = audioTracks.firstOrNull { it.index == selectedAudioIndex }
+                ?: audioTracks.firstOrNull { it.isSelected }
+            cinemaPlaybackQualityPills(
+                videoWidth = steadySnapshot.videoWidth,
+                videoHeight = steadySnapshot.videoHeight,
+                mediaInfo = streamMediaInfo,
+                selectedAudioTrack = selectedAudioTrack,
+                sourceMetadata = listOfNotNull(activeStreamTitle, activeSourceFilename, activeTorrentFilename),
+                playbackInfoJson = cinemaMediaInfoJson.value,
+            )
+        }
     }
     val cinemaResolvedBadges = remember(
         playerSettingsUiState.cinemaBadgeMode,
@@ -1026,13 +1021,13 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val cinemaPauseIdleEligible = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
         !loadingScreenCovers &&
         playerSettingsUiState.pauseOverlayEnabled &&
-        !playbackSnapshot.isPlaying &&
+        !steadySnapshot.isPlaying &&
         // There is nothing to carry on with after the end.
-        !playbackSnapshot.isEnded &&
+        !steadySnapshot.isEnded &&
         // A pause from Control Center, the lock screen or headphones leaves shouldPlay on.
         (!shouldPlay || initialLoadCompleted) &&
-        !playbackSnapshot.isLoading &&
-        playbackSnapshot.durationMs > 0L &&
+        !steadySnapshot.isLoading &&
+        steadySnapshot.durationMs > 0L &&
         errorMessage == null &&
         !playerControlsLocked &&
         !folded &&
@@ -1057,7 +1052,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             showParentalGuide = false
         }
     }
-    LaunchedEffect(playerSettingsUiState.playerLayoutMode, playbackSnapshot.isPlaying, playbackSnapshot.isLoading, creditsPipActive) {
+    LaunchedEffect(playerSettingsUiState.playerLayoutMode, steadySnapshot.isPlaying, steadySnapshot.isLoading, creditsPipActive) {
         if (!creditsPipActive &&
             playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
             !playbackSnapshot.isPlaying && !playbackSnapshot.isLoading
@@ -1403,7 +1398,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         !creditsPipActive &&
         !sideStageActive &&
         playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
-        playbackSnapshot.isLoading &&
+        steadySnapshot.isLoading &&
         !isInPip &&
         !showsLoadingScreen &&
         errorMessage == null
@@ -1592,19 +1587,22 @@ private fun PlayerScreenRuntime.currentQualityPanelResolutionLabel(): String? {
 
 private fun PlayerScreenRuntime.playbackResolutionLabel(forButton: Boolean): String? =
     playerQualityNameForResolution(
-        width = playbackSnapshot.videoWidth,
-        height = playbackSnapshot.videoHeight,
+        width = steadySnapshot.videoWidth,
+        height = steadySnapshot.videoHeight,
         forButton = forButton,
     )
 
 @Composable
 private fun PlayerScreenRuntime.RenderPlayerModals() {
-    val displayedPositionMs = if (showChaptersPanel || showSubmitIntroModal || subtitleSyncPanel != null) {
-        scrubbingPositionMs ?: playbackSnapshot.positionMs
-    } else {
-        Snapshot.withoutReadObservation { scrubbingPositionMs ?: playbackSnapshot.positionMs }
+    val snapshotMediaInfoJson by remember(this) {
+        derivedStateOf {
+            if (showStreamInfoModal) {
+                playbackSnapshot.mediaInfoJson
+            } else {
+                Snapshot.withoutReadObservation { playbackSnapshot.mediaInfoJson }
+            }
+        }
     }
-    val snapshotMediaInfoJson by remember(this) { derivedStateOf { playbackSnapshot.mediaInfoJson } }
     val snapshotDurationMs by remember(this) { derivedStateOf { playbackSnapshot.durationMs } }
     val snapshotDiscTitles by remember(this) { derivedStateOf { playbackSnapshot.discTitles } }
     val snapshotActiveDiscTitleIndex by remember(this) { derivedStateOf { playbackSnapshot.activeDiscTitleIndex } }
@@ -1616,19 +1614,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         watchProgressUiState.byVideoIdForContent(parentMetaId)
     }
     val besideFilm = LocalPlayerSideStage.current != null
-    PlayerChaptersPanel(
-        visible = showChaptersPanel && chapters.isNotEmpty(),
-        chapters = chapters,
-        positionMs = displayedPositionMs,
-        durationMs = snapshotDurationMs,
-        onChapterSelected = { selectChapter(it, keepPanelOpen = besideFilm) },
-        onDismiss = {
-            showChaptersPanel = false
-            controlsVisible = true
-        },
-        cinemaDenseSurface = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
-        seekPreview = activeSeekPreview,
-    )
+    RenderChaptersPanel(besideFilm = besideFilm, durationMs = snapshotDurationMs)
     PlayerCastPanel(
         visible = showCastPanel,
         request = playerCastRequest(),
@@ -1860,33 +1846,11 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             PlayerStreamsRepository.clearEpisodeStreams()
             controlsVisible = true
         },
-        showSubmitIntroModal = showSubmitIntroModal,
-        activeVideoId = activeVideoId,
-        metaUiState = metaUiState,
-        displayedPositionMs = displayedPositionMs,
-        submitIntroSegmentType = submitIntroSegmentType,
-        onSubmitIntroSegmentTypeChanged = { submitIntroSegmentType = it },
-        submitIntroStartTimeStr = submitIntroStartTimeStr,
-        onSubmitIntroStartTimeChanged = { submitIntroStartTimeStr = it },
-        submitIntroEndTimeStr = submitIntroEndTimeStr,
-        onSubmitIntroEndTimeChanged = { submitIntroEndTimeStr = it },
-        onSubmitIntroDismissed = { showSubmitIntroModal = false },
-        onSubmitIntroSuccess = {
-            InAppLogger.info(
-                "Player/SkipIntro",
-                "submit success videoId=${activeVideoId.orEmpty()} s=${activeSeasonNumber ?: 0} " +
-                    "e=${activeEpisodeNumber ?: 0} type=$submitIntroSegmentType " +
-                    "start=$submitIntroStartTimeStr end=$submitIntroEndTimeStr",
-            )
-            submitIntroStartTimeStr = "00:00"
-            submitIntroEndTimeStr = "00:00"
-            submitIntroSegmentType = "intro"
-            showSubmitIntroModal = false
-        },
         showStreamInfoModal = showStreamInfoModal,
         mediaInfoJson = snapshotMediaInfoJson,
         onStreamInfoModalDismissed = { showStreamInfoModal = false },
     )
+    RenderSubmitIntroModal(besideFilm = besideFilm)
 
     val ratingBesideFilm = LocalPlayerSideStage.current != null
     currentUserRatingTarget()?.let { target ->
@@ -1916,16 +1880,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             )
         }
     }
-    LaunchedEffect(showSubtitleModal) {
-        if (!showSubtitleModal) subtitleSyncPanel = null
-    }
-    SubtitleSyncPanel(
-        panel = subtitleSyncPanel.takeIf { showSubtitleModal },
-        positionMs = displayedPositionMs,
-        userDelayMs = subtitleDelayMs,
-        onAction = { action -> applySubtitleSyncAction(action) },
-        onDismiss = { subtitleSyncPanel = null },
-    )
+    RenderSubtitleSyncPanel()
     StreamInfoOverlay(
         visible = showStreamInfo,
         addonName = activeProviderName,
@@ -1976,6 +1931,107 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             onDismiss = onToolbarCustomizerDismiss,
         )
     }
+}
+
+@Composable
+private fun PlayerScreenRuntime.RenderChaptersPanel(
+    besideFilm: Boolean,
+    durationMs: Long,
+) {
+    val visible = showChaptersPanel && chapters.isNotEmpty()
+    val positionMs = if (visible) {
+        scrubbingPositionMs ?: playbackSnapshot.positionMs
+    } else {
+        Snapshot.withoutReadObservation { scrubbingPositionMs ?: playbackSnapshot.positionMs }
+    }
+    PlayerChaptersPanel(
+        visible = visible,
+        chapters = chapters,
+        positionMs = positionMs,
+        durationMs = durationMs,
+        onChapterSelected = { selectChapter(it, keepPanelOpen = besideFilm) },
+        onDismiss = {
+            showChaptersPanel = false
+            controlsVisible = true
+        },
+        cinemaDenseSurface = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
+        seekPreview = activeSeekPreview,
+    )
+}
+
+@Composable
+private fun PlayerScreenRuntime.RenderSubmitIntroModal(besideFilm: Boolean) {
+    val season = activeSeasonNumber
+    val episode = activeEpisodeNumber
+    val imdbId = submitIntroImdbId(activeVideoId, parentMetaId, metaUiState.meta?.id)
+    if (season == null || episode == null || imdbId == null) return
+    val positionMs = if (showSubmitIntroModal) {
+        scrubbingPositionMs ?: playbackSnapshot.positionMs
+    } else {
+        Snapshot.withoutReadObservation { scrubbingPositionMs ?: playbackSnapshot.positionMs }
+    }
+    val onDismiss = { showSubmitIntroModal = false }
+    val onSuccess = {
+        InAppLogger.info(
+            "Player/SkipIntro",
+            "submit success videoId=${activeVideoId.orEmpty()} s=${activeSeasonNumber ?: 0} " +
+                "e=${activeEpisodeNumber ?: 0} type=$submitIntroSegmentType " +
+                "start=$submitIntroStartTimeStr end=$submitIntroEndTimeStr",
+        )
+        submitIntroStartTimeStr = "00:00"
+        submitIntroEndTimeStr = "00:00"
+        submitIntroSegmentType = "intro"
+        showSubmitIntroModal = false
+    }
+    SubmitIntroSidePanel(
+        visible = showSubmitIntroModal && besideFilm,
+        imdbId = imdbId,
+        season = season,
+        episode = episode,
+        currentTimeSec = positionMs / 1000.0,
+        segmentType = submitIntroSegmentType,
+        onSegmentTypeChange = { submitIntroSegmentType = it },
+        startTimeStr = submitIntroStartTimeStr,
+        onStartTimeChange = { submitIntroStartTimeStr = it },
+        endTimeStr = submitIntroEndTimeStr,
+        onEndTimeChange = { submitIntroEndTimeStr = it },
+        onDismiss = onDismiss,
+        onSuccess = onSuccess,
+    )
+    if (showSubmitIntroModal && !besideFilm) SubmitIntroDialog(
+        imdbId = imdbId,
+        season = season,
+        episode = episode,
+        currentTimeSec = positionMs / 1000.0,
+        segmentType = submitIntroSegmentType,
+        onSegmentTypeChange = { submitIntroSegmentType = it },
+        startTimeStr = submitIntroStartTimeStr,
+        onStartTimeChange = { submitIntroStartTimeStr = it },
+        endTimeStr = submitIntroEndTimeStr,
+        onEndTimeChange = { submitIntroEndTimeStr = it },
+        onDismiss = onDismiss,
+        onSuccess = onSuccess,
+    )
+}
+
+@Composable
+private fun PlayerScreenRuntime.RenderSubtitleSyncPanel() {
+    LaunchedEffect(showSubtitleModal) {
+        if (!showSubtitleModal) subtitleSyncPanel = null
+    }
+    val panel = subtitleSyncPanel.takeIf { showSubtitleModal }
+    val positionMs = if (panel != null) {
+        scrubbingPositionMs ?: playbackSnapshot.positionMs
+    } else {
+        Snapshot.withoutReadObservation { scrubbingPositionMs ?: playbackSnapshot.positionMs }
+    }
+    SubtitleSyncPanel(
+        panel = panel,
+        positionMs = positionMs,
+        userDelayMs = subtitleDelayMs,
+        onAction = { action -> applySubtitleSyncAction(action) },
+        onDismiss = { subtitleSyncPanel = null },
+    )
 }
 
 /** The movie or episode currently playing, for in-player rating. */
