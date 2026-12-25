@@ -1,7 +1,5 @@
 package com.nuvio.app.features.player
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
@@ -21,6 +20,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -33,11 +34,14 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_player_tap_to_unlock
 import org.jetbrains.compose.resources.stringResource
 
-/** What the button has where there is no real glass. */
+/** What the button has while glass is on but the phone has no real glass. */
 private val UnlockBacking = Color.White.copy(alpha = 0.20f)
 private val LockedRowHeight = 50.dp
 
-/** The locked Cinema player: a button and the time line, each on glass of its own at the bottom. */
+/**
+ * The locked Cinema player: a button and the time line at the bottom, each on glass of its own. With
+ * glass off they have nothing behind them, like the other buttons of the player.
+ */
 @Composable
 internal fun CinemaLockedOverlay(
     playbackSnapshot: PlayerPlaybackSnapshot,
@@ -81,18 +85,26 @@ internal fun CinemaLockedOverlay(
                                 fallback = UnlockBacking,
                             )
                         } else {
-                            Modifier
-                                .clip(CircleShape)
-                                .background(UnlockBacking)
-                                .border(0.75.dp, PlayerGlassRim, CircleShape)
+                            Modifier.clip(RoundedCornerShape(12.dp))
                         },
                     )
                     .clickable(role = Role.Button, onClick = onUnlock)
-                    .padding(horizontal = 18.dp),
+                    .padding(start = if (glassEnabled) 18.dp else 2.dp, end = if (glassEnabled) 18.dp else 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Box {
+                    if (!glassEnabled) {
+                        // The words next to it have a shadow of their own.
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = Color.Black.copy(alpha = 0.75f),
+                            modifier = Modifier.size(18.dp).blur(3.dp, BlurredEdgeTreatment.Unbounded),
+                        )
+                    }
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
                 PlayerGlassText(
                     text = stringResource(Res.string.compose_player_tap_to_unlock),
                     style = MaterialTheme.nuvioTypeScale.bodyMd.copy(fontWeight = FontWeight.SemiBold),
@@ -103,7 +115,7 @@ internal fun CinemaLockedOverlay(
                     .weight(1f)
                     .fillMaxHeight()
                     .playerLiquidGlass(shape = CircleShape, refractionHeight = 6.dp, refractionAmount = 8.dp)
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = if (glassEnabled) 18.dp else 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
