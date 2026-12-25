@@ -250,7 +250,7 @@ private fun findCarriedOverAudioTrack(
 /**
  * Finds the subtitle track of the new engine that corresponds to the captured one.
  */
-private fun findCarriedOverSubtitleTrack(
+internal fun findCarriedOverSubtitleTrack(
     tracks: List<SubtitleTrack>,
     preference: PersistedPlayerTrackPreference,
 ): SubtitleTrack? {

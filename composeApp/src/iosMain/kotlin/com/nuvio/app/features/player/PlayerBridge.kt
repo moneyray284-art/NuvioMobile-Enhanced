@@ -96,6 +96,7 @@ interface NuvioPlayerBridge {
     fun clearExternalSubtitleAndSelect(trackId: Int)
     fun setSubtitleDelayMs(delayMs: Int)
     fun setSubtitleTextHandler(handler: SubtitleTextHandler?)
+    fun setStartSubtitleChooser(chooser: StartSubtitleChooser?)
     fun applySubtitleStyle(
         textColor: String,
         backgroundColor: String,
@@ -162,6 +163,14 @@ interface NuvioPlayerBridge {
 
 fun interface SubtitleTextHandler {
     fun onTextChanged(text: String)
+}
+
+/** The mpv ids of the subtitles to load with a film, see [StartSubtitles]. */
+class StartSubtitleIds(val trackIds: List<String>, val showsFirst: Boolean)
+
+/** Asked on the main thread once the tracks of a file can be read from the bridge and before mpv loads any of them. */
+fun interface StartSubtitleChooser {
+    fun choose(): StartSubtitleIds?
 }
 
 /**

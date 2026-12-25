@@ -676,6 +676,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     },
                     onControllerReady = { controller ->
                         if (active.value && playbackKey == activePlaybackKey) {
+                            controller.setStartSubtitleChooser { audio, subtitles -> startSubtitles(audio, subtitles) }
                             playerController = controller
                             playerControllerSourceUrl = playerSurfaceSourceUrl
                         }

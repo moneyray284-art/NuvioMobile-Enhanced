@@ -252,6 +252,10 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
         ensurePlayerViewController().subtitleTextHandler = handler
     }
 
+    func setStartSubtitleChooser(chooser: StartSubtitleChooser?) {
+        ensurePlayerViewController().startSubtitleChooser = chooser
+    }
+
     func applySubtitleStyle(
         textColor: String,
         backgroundColor: String,
@@ -475,6 +479,10 @@ final class MPVPlayerViewController: UIViewController {
     private let errorStateLock = NSLock()
     let metalLayer = MetalLayer()
     var subtitleTextHandler: SubtitleTextHandler?
+    /// Asked for each file before mpv loads any of its tracks. Choosing the subtitle later would load the start twice.
+    var startSubtitleChooser: StartSubtitleChooser?
+    private var asksForStartSubtitles = false
+    private let subtitlePlaces = MPVSubtitlePlaces()
     private var usesStyledSubtitles = false
     private var styledSubtitleVisible = false
     private var lastSubtitleText = ""
@@ -660,6 +668,8 @@ final class MPVPlayerViewController: UIViewController {
     private var lastMuted: Bool?
     private var lastSelectedAudioTrackId: Int?
     private var lastSelectedSubtitleTrackId: Int?
+    /// The add-on's subtitle that is shown. A new mpv has to load it again.
+    private var lastSubtitleUrl: String?
     private var isRecoveringFromDeviceLoss = false
     private var isDeviceLossRecoveryPending = false
     private var hasGivenUpOnDeviceLossRecovery = false
@@ -807,7 +817,7 @@ final class MPVPlayerViewController: UIViewController {
             pictureInPictureController = pip
             pip.setDolbyVisionColorspace(isDolbyVisionColorspace)
             if mpv != nil {
-                pip.setSubtitleText(getString("sub-text") ?? "", bold: lastSubtitleStyle?.bold ?? false)
+                pip.setSubtitleText(shownSubtitle("sub-text") ?? "", bold: lastSubtitleStyle?.bold ?? false)
             }
             view.layer.addSublayer(pip.displayLayer)
         }
@@ -1174,6 +1184,9 @@ final class MPVPlayerViewController: UIViewController {
         setSetupOption("subs-match-os-language", "yes")
         setSetupOption("subs-fallback", "yes")
         setSetupOption("sub-ass-override", "no")
+        // Both subtitles look the same, see MPVSubtitlePlaces.
+        setSetupOption("secondary-sub-ass-override", "no")
+        setSetupOption("secondary-sub-pos", "100")
         if !animeShaderPaths.isEmpty {
             setSetupOption("glsl-shaders", animeShaderPaths.joined(separator: ":"))
         }
@@ -1201,6 +1214,8 @@ final class MPVPlayerViewController: UIViewController {
         checkError(mpv_initialize(mpv))
         isNightModeFilterAttached = false
         applyNightModeFilter()
+        asksForStartSubtitles = false
+        if let mpv { subtitlePlaces.start(in: mpv) }
 
         mpv_observe_property(mpv, 0, "pause", MPV_FORMAT_FLAG)
         mpv_observe_property(mpv, 0, "paused-for-cache", MPV_FORMAT_FLAG)
@@ -1209,7 +1224,9 @@ final class MPVPlayerViewController: UIViewController {
         mpv_observe_property(mpv, 0, "seeking", MPV_FORMAT_FLAG)
         mpv_observe_property(mpv, 0, "track-list/count", MPV_FORMAT_INT64)
         mpv_observe_property(mpv, 0, "current-tracks/sub/id", MPV_FORMAT_INT64)
+        mpv_observe_property(mpv, 0, "current-tracks/sub2/id", MPV_FORMAT_INT64)
         mpv_observe_property(mpv, 0, "sub-text", MPV_FORMAT_STRING)
+        mpv_observe_property(mpv, 0, "secondary-sub-text", MPV_FORMAT_STRING)
         mpv_observe_property(mpv, 0, "video-params/colormatrix", MPV_FORMAT_STRING)
 
         mpv_set_wakeup_callback(mpv, { ctx in
@@ -1675,6 +1692,10 @@ final class MPVPlayerViewController: UIViewController {
         invalidateMediaInfoCache()
         isFileLoaded = false
         startupSubtitles = request.subtitles
+        if startSubtitleChooser != nil, !asksForStartSubtitles {
+            asksForStartSubtitles = true
+            checkError(mpv_hook_add(mpv, 0, "on_preloaded", 0))
+        }
         // Opens the file there instead of showing its beginning and seeking afterwards. The option stays
         // set for the files that follow, so each load gives its own value.
         let startPosition = isRecoveringFromDeviceLoss
@@ -2118,7 +2139,9 @@ final class MPVPlayerViewController: UIViewController {
         if let volume = lastVolume { setVolume(volume) }
         if let muted = lastMuted { setMuted(muted) }
         if let audioTrack = lastSelectedAudioTrackId { selectAudio(audioTrack) }
+        let subtitleUrl = lastSubtitleUrl
         if let subtitleTrack = lastSelectedSubtitleTrackId { selectSubtitle(subtitleTrack) }
+        if let subtitleUrl { pendingSubtitleUrl = subtitleUrl }
     }
 
     func retryPlayback() {
@@ -2351,15 +2374,72 @@ final class MPVPlayerViewController: UIViewController {
 
     func selectSubtitle(_ trackId: Int) {
         lastSelectedSubtitleTrackId = trackId
-        guard mpv != nil else { return }
-        if trackId < 0 {
-            setStringProperty("sid", "no")
-        } else {
-            setIntProperty("sid", Int64(trackId))
+        lastSubtitleUrl = nil
+        showSubtitle(trackId < 0 ? nil : trackId)
+    }
+
+    private func showSubtitle(_ trackId: Int?) {
+        withMpvOnQueue { [weak self] ctx in
+            guard let self else { return }
+            self.subtitlePlaces.show(trackId, in: ctx)
+            // Showing one that is loaded already changes nothing in mpv that would tell about it.
+            DispatchQueue.main.async { self.updateState() }
         }
     }
 
+    /// Loads a subtitle file and shows it. The arguments are those of mpv's `sub-add` after the flag.
+    private func addAndShowSubtitle(_ path: String, title: String? = nil, language: String? = nil) {
+        withMpvOnQueue { [weak self] ctx in
+            guard let self else { return }
+            let known = Set(self.externalSubtitleTrackIds())
+            var args: [String?] = [path, "auto"]
+            if let title {
+                args.append(title)
+                if let language { args.append(language) }
+            }
+            self.command("sub-add", args: args, checkForErrors: false)
+            guard let added = self.externalSubtitleTrackIds().last(where: { !known.contains($0) }) else {
+                InAppLogBridge.shared.warn(tag: "MPV/iOS", message: "subtitle file could not be loaded")
+                return
+            }
+            self.subtitlePlaces.show(added, in: ctx)
+            DispatchQueue.main.async { self.updateState() }
+        }
+    }
+
+    private func externalSubtitleTrackIds() -> [Int] {
+        (0..<getInt("track-list/count"))
+            .filter { getString("track-list/\($0)/type") == "sub" && getFlag("track-list/\($0)/external") }
+            .map { getInt("track-list/\($0)/id") }
+    }
+
+    /// A property of the subtitle that is shown, nil while subtitles are off.
+    private func shownSubtitle(_ property: String) -> String? {
+        subtitlePlaces.shown.flatMap { getString($0.prefix + property) }
+    }
+
+    /// mpv has opened a file and waits until it is told to go on. It has not loaded any of the tracks yet.
+    private func openWithStartSubtitles(hookId: UInt64, tracks: (audio: [TrackInfo], subtitles: [TrackInfo])?, generation: UInt64) {
+        // An mpv that is closed no longer waits.
+        guard mpvGeneration == generation else { return }
+        if let tracks { applyTracks(tracks) }
+        // A film that goes on after the graphics were lost keeps the subtitle it had.
+        let start = isRecoveringFromDeviceLoss ? nil : startSubtitleChooser?.choose()
+        let trackIds = start?.trackIds.compactMap { Int($0) }
+        let showsFirst = start?.showsFirst == true
+        if let first = trackIds?.first { lastSelectedSubtitleTrackId = showsFirst ? first : -1 }
+        withMpvOnQueue { [weak self] ctx in
+            self?.subtitlePlaces.open(trackIds: trackIds, showsFirst: showsFirst, in: ctx)
+            mpv_hook_continue(ctx, hookId)
+        }
+        InAppLogBridge.shared.info(
+            tag: "MPV/iOS",
+            message: "subtitles loaded with the film: \(trackIds?.map(String.init).joined(separator: ",") ?? "mpv's choice") shown=\(showsFirst)"
+        )
+    }
+
     func addSubtitleUrl(_ url: String) {
+        lastSubtitleUrl = url
         guard mpv != nil, isFileLoaded else {
             // Upstream: an add-on subtitle picked before mpv has loaded the file is queued and
             // added on MPV_EVENT_FILE_LOADED.
@@ -2376,9 +2456,9 @@ final class MPVPlayerViewController: UIViewController {
             guard let self, self.mpvGeneration == coreGeneration else { return }
             if let localPath {
                 InAppLogBridge.shared.info(tag: "MPV/SubRtl", message: "using RTL-fixed subtitle copy")
-                self.command("sub-add", args: [localPath, "select", title])
+                self.addAndShowSubtitle(localPath, title: title)
             } else {
-                self.command("sub-add", args: [url, "select"])
+                self.addAndShowSubtitle(url)
             }
         }
     }
@@ -2387,6 +2467,7 @@ final class MPVPlayerViewController: UIViewController {
     /// under that track's title and language, then drops the replaced track and earlier AutoSync
     /// copies (files named `autosync_*` next to `path`).
     func replaceExternalSubtitle(_ replacedUrl: String, path: String) {
+        lastSubtitleUrl = path
         guard mpv != nil, isFileLoaded else {
             pendingSubtitleUrl = path
             return
@@ -2405,12 +2486,7 @@ final class MPVPlayerViewController: UIViewController {
                 language = self.getString("track-list/\(i)/lang")
                 break
             }
-            var args: [String?] = [path, "select"]
-            if let title {
-                args.append(title)
-                if let language { args.append(language) }
-            }
-            self.command("sub-add", args: args, checkForErrors: false)
+            self.addAndShowSubtitle(path, title: title, language: language)
 
             let earlierCopyPrefix = (path as NSString).deletingLastPathComponent + "/autosync_"
             let updatedCount = self.getInt("track-list/count")
@@ -2454,17 +2530,19 @@ final class MPVPlayerViewController: UIViewController {
 
     func removeExternalSubtitles() {
         pendingSubtitleUrl = nil
+        lastSubtitleUrl = nil
         guard mpv != nil else { return }
         let coreGeneration = mpvGeneration
         onMpvQueue { [weak self] in
             guard let self, self.mpvGeneration == coreGeneration, self.mpv != nil else { return }
             self.removeExternalSubtitleTracksOnMpvQueue()
-            self.setStringProperty("sid", "no")
+            self.showSubtitle(nil)
         }
     }
 
     func removeExternalSubtitlesAndSelect(_ trackId: Int) {
         pendingSubtitleUrl = nil
+        lastSubtitleUrl = nil
         guard mpv != nil else { return }
         let coreGeneration = mpvGeneration
         onMpvQueue { [weak self] in
@@ -2473,7 +2551,7 @@ final class MPVPlayerViewController: UIViewController {
             if trackId >= 0 {
                 self.selectSubtitle(trackId)
             } else {
-                self.setStringProperty("sid", "no")
+                self.showSubtitle(nil)
             }
         }
     }
@@ -2493,7 +2571,8 @@ final class MPVPlayerViewController: UIViewController {
     func setSubtitleDelayMs(_ delayMs: Int) {
         lastSubtitleDelayMs = delayMs
         guard mpv != nil else { return }
-        setDoubleProperty("sub-delay", Double(max(-60_000, min(60_000, delayMs))) / 1000.0)
+        let seconds = Double(max(-60_000, min(60_000, delayMs))) / 1000.0
+        MPVSubtitlePlaces.Place.allCases.forEach { setDoubleProperty("\($0.prefix)sub-delay", seconds) }
     }
 
     func applySubtitleStyle(
@@ -2560,25 +2639,28 @@ final class MPVPlayerViewController: UIViewController {
 
     private func updateStyledSubtitle() {
         guard mpv != nil else { return }
-        let codec = getString("current-tracks/sub/codec") ?? ""
+        let places = MPVSubtitlePlaces.Place.allCases
+        let codec = subtitlePlaces.shown.flatMap { getString("\($0.track)/codec") } ?? ""
         let assOverride = SubtitleRendering.shared.assOverride(
             codec: codec,
             customizeAss: currentCustomizeAss,
             assScale: currentAssScale
         )
         if appliedAssOverride != assOverride {
-            checkError(mpv_set_property_string(mpv, "sub-ass-override", assOverride))
+            places.forEach { checkError(mpv_set_property_string(mpv, "\($0.prefix)sub-ass-override", assOverride)) }
             appliedAssOverride = assOverride
         }
         var scale = assOverride == "scale" ? currentAssScale : 1.0
         if appliedAssScale != scale {
             checkError(mpv_set_property(mpv, "sub-scale", MPV_FORMAT_DOUBLE, &scale))
+            // Only since mpv 0.42. Before that the one above is for both.
+            mpv_set_property(mpv, "secondary-sub-scale", MPV_FORMAT_DOUBLE, &scale)
             appliedAssScale = scale
         }
         let targetSubPos = assOverride == "scale" ? 100 : currentSubtitlePos
         if appliedSubPos != targetSubPos {
             var position = Int64(targetSubPos)
-            checkError(mpv_set_property(mpv, "sub-pos", MPV_FORMAT_INT64, &position))
+            places.forEach { checkError(mpv_set_property(mpv, "\($0.prefix)sub-pos", MPV_FORMAT_INT64, &position)) }
             appliedSubPos = targetSubPos
         }
         let assBold: Bool? = assOverride == "force" ? currentSubtitleBold : nil
@@ -2592,12 +2674,12 @@ final class MPVPlayerViewController: UIViewController {
         }
         let styled = usesStyledSubtitles && SubtitleRendering.shared.supportsTextOverlay(codec: codec)
         if styled != styledSubtitleVisible {
-            setStringProperty("sub-visibility", styled ? "no" : "yes")
+            withMpvOnQueue { [subtitlePlaces] ctx in subtitlePlaces.setDrawnByApp(styled, in: ctx) }
             styledSubtitleVisible = styled
         }
-        let cueText = getString("sub-text") ?? ""
+        let cueText = shownSubtitle("sub-text") ?? ""
         pictureInPictureController?.setSubtitleText(cueText, bold: lastSubtitleStyle?.bold ?? false)
-        let text = styled ? (getString("sub-text/ass") ?? cueText) : ""
+        let text = styled ? (shownSubtitle("sub-text/ass") ?? cueText) : ""
         if text != lastSubtitleText {
             lastSubtitleText = text
             subtitleTextHandler?.onTextChanged(text: text)
@@ -3008,17 +3090,20 @@ final class MPVPlayerViewController: UIViewController {
             let tracks = self.readTracks()
 
             guard let tracks else { return }
-            DispatchQueue.main.async {
-                guard tracks.audio != self.audioTracks || tracks.subtitles != self.subtitleTracks else { return }
-                self.audioTracks = tracks.audio
-                self.tracksGeneration &+= 1
-                self.subtitleTracks = tracks.subtitles
-            }
+            DispatchQueue.main.async { self.applyTracks(tracks) }
         }
     }
 
+    private func applyTracks(_ tracks: (audio: [TrackInfo], subtitles: [TrackInfo])) {
+        guard tracks.audio != audioTracks || tracks.subtitles != subtitleTracks else { return }
+        audioTracks = tracks.audio
+        tracksGeneration &+= 1
+        subtitleTracks = tracks.subtitles
+    }
+
     private func readTracks() -> (audio: [TrackInfo], subtitles: [TrackInfo])? {
-        guard mpv != nil else { return nil }
+        guard let mpv else { return nil }
+        let shownSubtitleId = subtitlePlaces.shownTrackId(in: mpv)
         var audio = [TrackInfo]()
         var subs = [TrackInfo]()
         let count = getInt("track-list/count")
@@ -3050,7 +3135,7 @@ final class MPVPlayerViewController: UIViewController {
                 audio.append(TrackInfo(index: audioIdx, id: id, type: type, title: displayTitle, lang: lang, codec: codec, selected: selected))
                 audioIdx += 1
             } else if type == "sub" {
-                subs.append(TrackInfo(index: subIdx, id: id, type: type, title: displayTitle, lang: lang, codec: codec, selected: selected))
+                subs.append(TrackInfo(index: subIdx, id: id, type: type, title: displayTitle, lang: lang, codec: codec, selected: id == shownSubtitleId))
                 subIdx += 1
             }
         }
@@ -3364,7 +3449,7 @@ final class MPVPlayerViewController: UIViewController {
                 case MPV_EVENT_PROPERTY_CHANGE:
                     let property = eventPtr.pointee.data?.assumingMemoryBound(to: mpv_event_property.self)
                     let name = property?.pointee.name.map { String(cString: $0) }
-                    if name == "sub-text" {
+                    if name == "sub-text" || name == "secondary-sub-text" {
                         DispatchQueue.main.async { self.updateStyledSubtitle() }
                     } else if name == "video-params/colormatrix" {
                         let matrix = property?.pointee.format == MPV_FORMAT_STRING
@@ -3381,6 +3466,13 @@ final class MPVPlayerViewController: UIViewController {
                         }
                     } else {
                         DispatchQueue.main.async { self.updateState() }
+                    }
+                case MPV_EVENT_HOOK:
+                    guard let hook = eventPtr.pointee.data?.assumingMemoryBound(to: mpv_event_hook.self) else { break }
+                    let hookId = hook.pointee.id
+                    let tracks = self.readTracks()
+                    DispatchQueue.main.async {
+                        self.openWithStartSubtitles(hookId: hookId, tracks: tracks, generation: coreGeneration)
                     }
                 case MPV_EVENT_FILE_LOADED:
                     DispatchQueue.main.async {

@@ -542,6 +542,20 @@ actual fun PlatformPlayerSurface(
                 }
             }
 
+            override fun setStartSubtitleChooser(
+                chooser: ((audioTracks: List<AudioTrack>, subtitleTracks: List<SubtitleTrack>) -> StartSubtitles?)?,
+            ) {
+                bridge.setStartSubtitleChooser(
+                    chooser?.let { choose ->
+                        StartSubtitleChooser {
+                            choose(getAudioTracks(), getSubtitleTracks())?.let { start ->
+                                StartSubtitleIds(start.tracks.map { it.id }, start.showsFirst)
+                            }
+                        }
+                    },
+                )
+            }
+
             override fun setSubtitleUri(url: String) {
                 Logger.d(TAG) { "setSubtitleUri: $url" }
                 InAppLogger.info("Player/iOS", "setSubtitleUri url=${InAppLogger.redactUrl(url)}")
