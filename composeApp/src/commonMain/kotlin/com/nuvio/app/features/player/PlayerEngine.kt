@@ -1,8 +1,12 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 
 interface PlayerEngineController {
@@ -115,6 +119,23 @@ internal fun sanitizePlaybackResponseHeaders(headers: Map<String, String>?): Map
     return sanitized
 }
 
+/**
+ * A film that has only a part of the screen, which only happens on iOS. The surface keeps all of it and the player goes on drawing for the whole
+ * screen; only the picture is shown smaller, and what stands around it is drawn on top. The video so never changes its
+ * size, which would show a wrong picture for a moment.
+ *
+ * @property size what the film has once it stands still.
+ * @property behind shows for a moment where the film and what is drawn around it are not in step.
+ * @property frame where the film is now, from the top left of the surface. It is read anew for every frame.
+ */
+@Stable
+class PlayerSmallFilm(
+    val size: DpSize,
+    val isMoving: Boolean,
+    val behind: Color,
+    val frame: () -> DpRect,
+)
+
 @Composable
 expect fun PlatformPlayerSurface(
     sourceUrl: String,
@@ -146,10 +167,8 @@ expect fun PlatformPlayerSurface(
     trackResolvedDebridUsage: Boolean = false,
     controlsVisible: Boolean = false,
     surfaceCornerRadius: Dp = 0.dp,
-    /** Shows the subtitles over the film also while it is a small rounded window. */
-    subtitlesWhenInset: Boolean = false,
-    /** Set while the surface moves to another size. The video is drawn anew once it is there. */
-    surfaceGlide: PlayerSurfaceGlide? = null,
+    /** Set while the film does not have the whole surface. */
+    smallFilm: PlayerSmallFilm? = null,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit = { _, _ -> },
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,

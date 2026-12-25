@@ -60,6 +60,7 @@ internal val PlayerToolbarButton.labelRes: StringResource
         PlayerToolbarButton.SOURCES -> Res.string.compose_player_sources
         PlayerToolbarButton.EPISODES -> Res.string.compose_player_episodes
         PlayerToolbarButton.RATE -> Res.string.user_rating_action_rate
+        PlayerToolbarButton.CAST -> Res.string.settings_meta_cast
         PlayerToolbarButton.EXTERNAL_PLAYER -> Res.string.streams_open_external_player
         PlayerToolbarButton.PLAYBACK_INFO -> Res.string.compose_player_playback_info
         PlayerToolbarButton.SWITCH_ENGINE -> Res.string.cd_switch_player_engine

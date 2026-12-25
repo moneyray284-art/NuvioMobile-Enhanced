@@ -1,6 +1,8 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -97,12 +100,25 @@ internal fun PlayerSidePanel(
     val stage = if (visible) currentStage else shownStage
     SideEffect { if (visible) shownStage = currentStage }
 
+    // Together with the film it comes and goes the film's way. When only the panel changes, it fades by itself.
+    val glide = LocalFilmGlide.current.takeIf { stage != null }
+    val comesWithFilm = Snapshot.withoutReadObservation { glide?.isMoving == true }
+    val leavesWithFilm = rememberLeavesWithFilm(visible, onStage = currentStage != null) && glide != null
+
     PlatformBackHandler(enabled = visible, onBack = onDismiss)
 
     AnimatedVisibility(
-        visible = visible,
-        enter = if (stage != null) sideStagePanelFadeIn() else playerPanelScrimEnter(),
-        exit = if (stage != null) sideStagePanelFadeOut() else playerPanelScrimExit(),
+        visible = visible || (leavesWithFilm && glide?.showsStage == true),
+        enter = when {
+            comesWithFilm -> EnterTransition.None
+            stage != null -> sideStagePanelFadeIn()
+            else -> playerPanelScrimEnter()
+        },
+        exit = when {
+            leavesWithFilm -> ExitTransition.None
+            stage != null -> sideStagePanelFadeOut()
+            else -> playerPanelScrimExit()
+        },
         modifier = modifier,
     ) {
         val shape = when {
@@ -120,6 +136,13 @@ internal fun PlayerSidePanel(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
+                    if (stage != null && glide != null) {
+                        Modifier.panelWithFilm(glide, stage, slideDirection)
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(
                     if (modal && !floating && stage == null) {
                         Modifier
                             .background(Color.Black.copy(alpha = 0.34f))
@@ -132,6 +155,7 @@ internal fun PlayerSidePanel(
                         Modifier.clickable(
                             interactionSource = backgroundInteraction,
                             indication = null,
+                            enabled = visible,
                             onClick = onDismiss,
                         )
                     } else {
@@ -162,11 +186,13 @@ internal fun PlayerSidePanel(
                     )
                     .animateEnterExit(
                         enter = when {
+                            comesWithFilm -> EnterTransition.None
                             stage != null -> sideStagePanelEnter(slideDirection, density)
                             floating -> playerFloatingPanelEnter(density)
                             else -> playerSidePanelEnter(slideDirection, density)
                         },
                         exit = when {
+                            leavesWithFilm -> ExitTransition.None
                             stage != null -> sideStagePanelExit(slideDirection, density)
                             floating -> playerFloatingPanelExit(density)
                             else -> playerSidePanelExit(slideDirection, density)
@@ -188,6 +214,13 @@ internal fun PlayerSidePanel(
                                     rim = true,
                                     artwork = LocalPlayerPanelArtwork.current.takeIf { titleArtwork },
                                 )
+                        },
+                    )
+                    .then(
+                        if (stage != null && glide != null) {
+                            Modifier.pullsFilmBack(glide, stage, slideDirection, enabled = visible, onBack = onDismiss)
+                        } else {
+                            Modifier
                         },
                     )
                     .clickable(

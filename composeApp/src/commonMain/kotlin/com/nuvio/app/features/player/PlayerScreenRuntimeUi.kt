@@ -1,5 +1,8 @@
 package com.nuvio.app.features.player
 
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.graphics.graphicsLayer
 import com.nuvio.app.features.downloads.formatTimeLeft
 import com.nuvio.app.features.watching.application.WatchingState
 import com.nuvio.app.features.home.MetaPreview
@@ -312,6 +315,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     )
     // Also true on the way there and back.
     val filmBeside = !filmGlide.isFull
+    val panelArtwork = LocalPlayerPanelArtwork.current
+    val smallFilm = rememberSmallFilm(filmGlide, behind = panelArtwork?.averageColor ?: StageBackground)
     val filmFitsStage = rememberFilmFitsStage(sideStageActive, filmGlide) && !keepsScreenShape
     LaunchedEffect(playerController, creditsInCorner, filmFitsStage) {
         if (videoZoom != 1f) {
@@ -323,9 +328,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     } else {
         resizeMode
     }
-    val playerSurfaceModifier = if (filmBeside) {
-        Modifier.glidingFilm(filmGlide).clip(RoundedCornerShape(SideStageVideoCorner))
-    } else if (creditsInCorner) {
+    val playerSurfaceModifier = if (creditsInCorner) {
         Modifier
             .offset(x = creditsPipBounds.x, y = creditsPipBounds.y)
             .size(width = creditsPipBounds.width, height = creditsPipBounds.height)
@@ -612,11 +615,6 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             },
             modifier = Modifier.fillMaxSize(),
         )
-        SideStageBackdrop(
-            visible = filmBeside,
-            artwork = LocalPlayerPanelArtwork.current,
-            modifier = Modifier.fillMaxSize(),
-        )
 
         if (playerSurfaceSourceUrl != null && trackersPrepared) {
             key(playbackKey) {
@@ -667,13 +665,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                                 controlsVisible
                             }
                         ) && !isInPip && fold == null && !creditsPipActive && !sideStageActive,
-                    surfaceCornerRadius = when {
-                        filmBeside -> SideStageVideoCorner
-                        creditsInCorner -> 12.dp
-                        else -> 0.dp
-                    },
-                    subtitlesWhenInset = filmBeside,
-                    surfaceGlide = filmGlide.surfaceGlide(surfaceResizeMode),
+                    surfaceCornerRadius = if (creditsInCorner) 12.dp else 0.dp,
+                    smallFilm = smallFilm,
                     onInitialPositionHandled = { key, handled ->
                         if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {
                             initialSeekApplied = handled
@@ -691,10 +684,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         refreshAudioTracksIfChanged()
                         if (!snapshot.isLoading) initialLoadCompleted = true
                         if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
-                        if (snapshot.isEnded) {
-                            shouldPlay = false
-                            controlsVisible = !playerControlsLocked
-                        }
+                        onEndReported(snapshot.isEnded, playbackKey)
                     },
                     onError = { message ->
                         if (!active.value || playbackKey != activePlaybackKey) return@PlatformPlayerSurface
@@ -728,6 +718,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 )
             }
         }
+
+        SideStageBackdrop(glide = filmGlide, artwork = panelArtwork, modifier = Modifier.fillMaxSize())
 
         if (!isMiniPresentation) {
         AnimatedVisibility(
@@ -827,6 +819,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     // Panels sit outside the clipped video box so the docked party panel can take the freed space.
     if (!isMiniPresentation) {
         val stageMenus = remember { StageMenuSlot() }
+        CompositionLocalProvider(LocalFilmGlide provides filmGlide) {
         Box(modifier = panelModifier) {
             Box(Modifier.fillMaxSize().then(if (sideStageActive) Modifier.hiddenBehindStageMenu(stageMenus) else Modifier)) {
                 RenderPartyBesideOrOver(
@@ -855,6 +848,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     creditsShown = creditsOnStage,
                 )
             }
+        }
         }
     }
 }
@@ -909,6 +903,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     surfaceResizeMode: PlayerResizeMode,
     modifier: Modifier,
 ) {
+    // Also true on the way there and back.
     val sideStageActive = !filmGlide.isFull
     val isInPip = rememberIsInPictureInPicture()
     val seekPreview = rememberSeekPreviewController(
@@ -1025,16 +1020,16 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     // Live TV channel artwork is not a title logo; retain the program title text instead.
     val playerTitleLogo = if (isLiveTvPlayback) null else logo
     val showPlayerTitleLogo = playerSettingsUiState.showPlayerTitleLogo && !isLiveTvPlayback
-    val cinemaPickerOpen = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA && (
-        sideStageActive || showSubtitleModal || showAudioModal || showVideoSettingsModal || showSourcesPanel ||
-            showEpisodesPanel || showQualityPanel || showStreamInfoModal || showUserRatingSheet ||
-            showLiveChannelsPanel || showSubmitIntroModal || isPartyPanelOverVideo
-        )
+    // While the film moves the buttons stay and give way to the stage with it, so that they are back at once.
+    val cinemaPickerOpen = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
+        (if (sideStageActive) filmGlide.standsAside else isPickerOverFilm)
     val cinemaPauseIdleEligible = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
         playerSettingsUiState.pauseOverlayEnabled &&
         !playbackSnapshot.isPlaying &&
+        // There is nothing to carry on with after the end.
+        !playbackSnapshot.isEnded &&
         // A pause from Control Center, the lock screen or headphones leaves shouldPlay on.
-        (!shouldPlay || (initialLoadCompleted && !playbackSnapshot.isEnded)) &&
+        (!shouldPlay || initialLoadCompleted) &&
         !playbackSnapshot.isLoading &&
         playbackSnapshot.durationMs > 0L &&
         errorMessage == null &&
@@ -1044,6 +1039,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         !creditsPipActive &&
         !isAnyOverlayVisible &&
         !cinemaPickerOpen &&
+        !sideStageActive &&
         !showParentalGuide &&
         !showSubtitleSyncByEar &&
         !isScrubbingTimeline &&
@@ -1116,22 +1112,27 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         zoom = if (creditsPipActive) 1f else videoZoom,
         modifier = Modifier.fillMaxSize(),
     )
-    val controlsExit = if (sideStageActive) filmGlide.controlsLeave else tween(durationMillis = 220)
+    // The film's way fades them then.
+    val controlsFade: FiniteAnimationSpec<Float> = if (sideStageActive) snap() else tween(durationMillis = 220)
     AnimatedVisibility(
         visible = !creditsPipActive &&
             (controlsVisible || folded || showParentalGuide) && !playerControlsLocked && !isInPip &&
             !(folded && isPanelOpen && !cinemaMoreMenuOpen) && !cinemaPickerOpen,
-        enter = fadeIn(tween(durationMillis = 220)),
-        exit = fadeOut(controlsExit),
+        modifier = Modifier.graphicsLayer { alpha = filmGlide.controlsAlpha },
+        enter = fadeIn(controlsFade),
+        exit = fadeOut(controlsFade),
     ) {
         @OptIn(ExperimentalAnimationApi::class)
         val controlsFadingOut = transition.targetState == EnterExitState.PostExit
         @OptIn(ExperimentalAnimationApi::class)
-        val nativeGlassHudAlpha = transition.animateFloat(
-            transitionSpec = { if (targetState == EnterExitState.Visible) tween(durationMillis = 220) else controlsExit },
+        val controlsShown = transition.animateFloat(
+            transitionSpec = { controlsFade },
             label = "native_glass_hud_alpha",
         ) { state ->
             if (state == EnterExitState.Visible) 1f else 0f
+        }
+        val nativeGlassHudAlpha = remember(controlsShown, filmGlide) {
+            derivedStateOf { controlsShown.value * filmGlide.controlsAlpha }
         }
         val shownBeforeExit = remember { booleanArrayOf(controlsVisible) }
         if (!controlsFadingOut) shownBeforeExit[0] = controlsVisible
@@ -1171,7 +1172,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             layoutMode = playerSettingsUiState.playerLayoutMode,
             cinemaQualityPills = cinemaResolvedBadges.qualityPills,
             cinemaPopoverDismissTick = cinemaPopoverDismissTick,
-            onMoreMenuOpenChange = { cinemaMoreMenuOpen = it },
+            // These buttons are already there while the strip's menu is still open and the finger pulls it away.
+            onMoreMenuOpenChange = { open -> if (open || !isMoreMenuBesideFilm) cinemaMoreMenuOpen = open },
             onContentAdvisoryClick = if (parentalWarnings.isNotEmpty()) {
                 {
                     showParentalGuide = true
@@ -1273,6 +1275,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             onRateClick = if (canRate) {
                 { showUserRatingSheet = true }
             } else null,
+            onCastListClick = if (isCastListAvailable) ::openCastPanel else null,
             userRating = userRating,
             onVideoSettingsClick = if (isIos || isAnimePlayback) {
                 {
@@ -1410,7 +1413,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
 }
 
 @Composable
-private fun BoxScope.RenderPlaybackOverlays(
+internal fun BoxScope.RenderPlaybackOverlays(
     runtime: PlayerScreenRuntime,
     currentGestureFeedback: GestureFeedbackState?,
     p2pInitialLoadingMessage: String?,
@@ -1431,6 +1434,11 @@ private fun BoxScope.RenderPlaybackOverlays(
         }
         val snapshotIsLoading by remember(runtime) { derivedStateOf { playbackSnapshot.isLoading } }
         val snapshotDurationMs by remember(runtime) { derivedStateOf { playbackSnapshot.durationMs } }
+        val loadingStatus by remember(runtime) {
+            derivedStateOf {
+                playerLoadingStatusResource(showStatus = true, controllerReady = playerController != null, snapshot = playbackSnapshot)
+            }
+        }
         val displayedPositionMs = scrubbingPositionMs ?: overlaySnapshot.positionMs
         val openingOverlayVisible = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null
         val isCinemaLayout = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA
@@ -1474,11 +1482,7 @@ private fun BoxScope.RenderPlaybackOverlays(
             exitPlayer()
         },
         openingLoadingMessage = if (playerSettingsUiState.showPlayerLoadingStatus) {
-            p2pInitialLoadingMessage ?: playerLoadingStatusMessage(
-                showStatus = true,
-                controllerReady = playerController != null,
-                snapshot = playbackSnapshot,
-            )
+            p2pInitialLoadingMessage ?: loadingStatus?.let { stringResource(it) }
         } else null,
         openingNetworkSpeed = networkSpeedText,
         p2pInitialLoadingProgress = p2pInitialLoadingProgress,
@@ -1541,6 +1545,7 @@ private fun BoxScope.RenderPlaybackOverlays(
         suppressNextEpisodeCard = suppressNextEpisodeCard,
         suppressMovieRecommendationCard = suppressMovieRecommendationCard,
         suppressSkipIntroButton = suppressSkipIntroButton,
+        currentPlaybackSnapshot = { playbackSnapshot },
         )
     }
 }
@@ -1617,6 +1622,16 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         },
         cinemaDenseSurface = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
         seekPreview = activeSeekPreview,
+    )
+    PlayerCastPanel(
+        visible = showCastPanel,
+        request = playerCastRequest(),
+        titleCast = currentPlaybackMeta?.cast.orEmpty(),
+        onDismiss = {
+            showCastPanel = false
+            controlsVisible = true
+        },
+        cinemaDenseSurface = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA,
     )
     PlayerDiscTitlesPanel(
         visible = showDiscTitlesPanel && snapshotDiscTitles.size > 1,

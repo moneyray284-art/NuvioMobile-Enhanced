@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -33,9 +35,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -44,7 +54,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.coerceIn
@@ -194,18 +206,84 @@ internal fun SideStageLayout.aboveKeyboard(screenHeight: Dp): SideStageLayout {
     return aboveKeyboard(screenHeight, keyboard)
 }
 
-private val StageBackground = Color(0xFF090B10)
+internal val StageBackground = Color(0xFF090B10)
 
-/** Fills the space around the film with the title's colors. The picture is already blurred, so this only draws it. */
+/**
+ * Fills the space around the film with the title's colors. It lies on top of the film and is open where the film is, so
+ * the two meet in one clean edge. The picture is already blurred, so this only draws it.
+ */
 @Composable
-internal fun SideStageBackdrop(visible: Boolean, artwork: PanelArtwork?, modifier: Modifier = Modifier) {
-    // At once: the film still covers it when it starts to move, so there is never black around the film.
-    if (!visible) return
+internal fun SideStageBackdrop(glide: FilmGlide, artwork: PanelArtwork?, modifier: Modifier = Modifier) {
+    if (glide.isFull) return
+    val screenCorner = rememberScreenCorner()
+    val film = remember { Path() }
     Box(
         modifier
+            .drawWithContent {
+                val frame = glide.frame(layoutDirection)
+                val open = Rect(frame.left.toPx(), frame.top.toPx(), frame.right.toPx(), frame.bottom.toPx())
+                film.reset()
+                film.addSmoothCorners(open, glide.corner(screenCorner).toPx())
+                clipPath(film, ClipOp.Difference) { this@drawWithContent.drawContent() }
+            }
             .background(StageBackground)
             .then(if (artwork != null) Modifier.panelArtwork(artwork) else Modifier),
     )
+}
+
+/**
+ * How round the corners of the screen are. A phone keeps its safe area just as far away from the edge as its corners
+ * are round, so a film that leaves the edge starts with the shape of the screen.
+ */
+@Composable
+private fun rememberScreenCorner(): Dp {
+    val safe = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top).asPaddingValues()
+    return maxOf(
+        safe.calculateTopPadding(),
+        safe.calculateLeftPadding(LayoutDirection.Ltr),
+        safe.calculateRightPadding(LayoutDirection.Ltr),
+    )
+}
+
+/** The rounder corners of iOS: the curve begins earlier and there is no point where it meets the straight edge. */
+internal fun Path.addSmoothCorners(rect: Rect, radius: Float) {
+    val longest = rect.minDimension / 2f
+    val r = radius.coerceIn(0f, longest / SmoothCornerReach)
+    if (r <= 0f) {
+        addRect(rect)
+        return
+    }
+    val reach = r * SmoothCornerReach
+    // Along one edge into the corner, and out of it along the next. (ax, ay) goes back along the first edge, (bx, by)
+    // along the second.
+    fun corner(x: Float, y: Float, ax: Float, ay: Float, bx: Float, by: Float) {
+        fun px(a: Float, b: Float) = x + (ax * a + bx * b) * r
+        fun py(a: Float, b: Float) = y + (ay * a + by * b) * r
+        lineTo(x + ax * reach, y + ay * reach)
+        cubicTo(px(1.0885f, 0f), py(1.0885f, 0f), px(0.8684f, 0f), py(0.8684f, 0f), px(0.6315f, 0.0749f), py(0.6315f, 0.0749f))
+        cubicTo(
+            px(0.3728f, 0.1691f), py(0.3728f, 0.1691f),
+            px(0.1691f, 0.3728f), py(0.1691f, 0.3728f),
+            px(0.0749f, 0.6315f), py(0.0749f, 0.6315f),
+        )
+        cubicTo(px(0f, 0.8684f), py(0f, 0.8684f), px(0f, 1.0885f), py(0f, 1.0885f), x + bx * reach, y + by * reach)
+    }
+    moveTo(rect.left + reach, rect.top)
+    corner(rect.right, rect.top, ax = -1f, ay = 0f, bx = 0f, by = 1f)
+    corner(rect.right, rect.bottom, ax = 0f, ay = -1f, bx = -1f, by = 0f)
+    corner(rect.left, rect.bottom, ax = 1f, ay = 0f, bx = 0f, by = -1f)
+    corner(rect.left, rect.top, ax = 0f, ay = 1f, bx = 1f, by = 0f)
+    close()
+}
+
+private const val SmoothCornerReach = 1.5287f
+
+/** The shape of the small film, for what lies on it. */
+internal object SideStageVideoShape : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val radius = with(density) { SideStageVideoCorner.toPx() }
+        return Outline.Generic(Path().apply { addSmoothCorners(size.toRect(), radius) })
+    }
 }
 
 private val StagePanelTint = Brush.verticalGradient(

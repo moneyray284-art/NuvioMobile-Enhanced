@@ -61,6 +61,8 @@ object TmdbMetadataService {
     private val backdropCache = linkedMapOf<String, String?>()
     private val backdropCacheMutex = Mutex()
     private val backdropRequests = Semaphore(4)
+    private val playingCastCache = linkedMapOf<String, List<MetaPerson>>()
+    private val playingCastMutex = Mutex()
 
     suspend fun fetchLocalizedBackdrop(id: String, type: String, language: String): String? =
         withContext(Dispatchers.Default) {
@@ -88,6 +90,39 @@ object TmdbMetadataService {
                 backdrop
             }
         }
+
+    /** Who plays in a film, or in one episode with its guests. Empty when TMDB does not know. */
+    suspend fun fetchPlayingCast(
+        itemId: String,
+        itemType: String,
+        imdbId: String?,
+        season: Int?,
+        episode: Int?,
+    ): List<MetaPerson> = withContext(Dispatchers.Default) {
+        val settings = TmdbSettingsRepository.snapshot()
+        if (!settings.enabled || !settings.useCredits) return@withContext emptyList()
+        val mediaType = playingCastMediaType(itemType, season, episode) ?: return@withContext emptyList()
+        val tmdbId = TmdbService.ensureTmdbId(itemId, mediaType, fallbackImdbId = imdbId)
+            ?: return@withContext emptyList()
+        val language = normalizeTmdbLanguage(settings.language)
+        val endpoint = if (mediaType == "tv") {
+            "tv/$tmdbId/season/$season/episode/$episode/credits"
+        } else {
+            "movie/$tmdbId/credits"
+        }
+        val cacheKey = "$endpoint:$language"
+        playingCastMutex.withLock { playingCastCache[cacheKey] }?.let { return@withContext it }
+        val cast = fetch<TmdbCreditsResponse>(endpoint, mapOf("language" to language))
+            ?.playingCast(language)
+            .orEmpty()
+        if (cast.isNotEmpty()) {
+            playingCastMutex.withLock {
+                playingCastCache[cacheKey] = cast
+                if (playingCastCache.size > 32) playingCastCache.remove(playingCastCache.keys.first())
+            }
+        }
+        cast
+    }
 
     suspend fun fetchPersonDetail(
         personId: Int,
@@ -1592,6 +1627,13 @@ internal data class TmdbEpisodeEnrichment(
     val imdbVoteAverage: Double? = null,
 )
 
+/** Under what TMDB has the cast of what is playing. Whatever has episodes is a show there, anime as well. */
+internal fun playingCastMediaType(type: String, season: Int?, episode: Int?): String? = when {
+    TmdbService.normalizeMediaType(type) == "movie" -> "movie"
+    season != null && episode != null -> "tv"
+    else -> null
+}
+
 private fun normalizeMetaType(type: String): String =
     when (type.trim().lowercase()) {
         "series", "tv", "show", "tvshow" -> "tv"
@@ -2047,10 +2089,27 @@ private data class TmdbCreator(
 )
 
 @Serializable
-private data class TmdbCreditsResponse(
+internal data class TmdbCreditsResponse(
     val cast: List<TmdbCastMember> = emptyList(),
     val crew: List<TmdbCrewMember> = emptyList(),
-)
+    /** Only for an episode. */
+    @SerialName("guest_stars") val guestStars: List<TmdbCastMember> = emptyList(),
+) {
+    /** The main actors, and then the guests. */
+    fun playingCast(preferredLanguage: String): List<MetaPerson> = (cast + guestStars)
+        .mapNotNull { member ->
+            val name = resolvePersonName(member.name, member.originalName, preferredLanguage = preferredLanguage)
+                ?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            MetaPerson(
+                name = name,
+                role = member.character?.trim()?.takeIf(String::isNotBlank),
+                photo = buildImageUrl(member.profilePath, "w185"),
+                tmdbId = member.id,
+            )
+        }
+        .distinctBy { it.tmdbId ?: it.name }
+}
 
 @Serializable
 private data class TmdbAggregateCreditsResponse(
@@ -2109,7 +2168,7 @@ private data class TmdbAggregateJob(
 )
 
 @Serializable
-private data class TmdbCastMember(
+internal data class TmdbCastMember(
     val id: Int? = null,
     val name: String? = null,
     @SerialName("original_name") val originalName: String? = null,
@@ -2118,7 +2177,7 @@ private data class TmdbCastMember(
 )
 
 @Serializable
-private data class TmdbCrewMember(
+internal data class TmdbCrewMember(
     val id: Int? = null,
     val name: String? = null,
     @SerialName("original_name") val originalName: String? = null,

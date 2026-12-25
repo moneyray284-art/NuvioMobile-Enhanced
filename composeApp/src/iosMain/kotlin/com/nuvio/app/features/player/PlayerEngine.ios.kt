@@ -24,6 +24,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.interop.UIKitViewController
@@ -136,8 +138,7 @@ actual fun PlatformPlayerSurface(
     trackResolvedDebridUsage: Boolean,
     controlsVisible: Boolean,
     surfaceCornerRadius: Dp,
-    subtitlesWhenInset: Boolean,
-    surfaceGlide: PlayerSurfaceGlide?,
+    smallFilm: PlayerSmallFilm?,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit,
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
@@ -826,23 +827,14 @@ actual fun PlatformPlayerSurface(
 
     val nativeGlassHost = LocalNativeGlassSurfaceHost.current as? IosNativePlayerGlassHost
     SideEffect {
-        // While the surface moves, the glass and the shade fade out with the controls that own them.
-        nativeGlassHost?.setFullSurface(surfaceCornerRadius <= 0.dp || surfaceGlide != null)
+        // While the film moves, the glass and the shade come and go with the controls that own them.
+        nativeGlassHost?.setFullSurface(surfaceCornerRadius <= 0.dp && smallFilm?.isMoving != false)
     }
     DisposableEffect(nativeGlassHost, bridge) {
         nativeGlassHost?.attachBridge(bridge)
         onDispose {
             nativeGlassHost?.detachBridge(bridge)
         }
-    }
-
-    // Runs before the new size is laid out, so that the first step of the way is already part of it.
-    DisposableEffect(bridge, surfaceGlide) {
-        bridge.setVideoSurfaceGliding(
-            gliding = surfaceGlide != null,
-            fillsSurface = surfaceGlide == PlayerSurfaceGlide.FillWithPicture,
-        )
-        onDispose { }
     }
 
     // Render the player view
@@ -854,6 +846,21 @@ actual fun PlatformPlayerSurface(
                 viewController.view.layer.cornerRadius = radius
                 viewController.view.layer.masksToBounds = radius > 0.0
                 viewController.view.clipsToBounds = radius > 0.0
+                // Read here, so that the film moves together with the frame that draws what is around it.
+                if (smallFilm == null) {
+                    bridge.clearSmallFilm()
+                } else {
+                    val frame = smallFilm.frame()
+                    bridge.setSmallFilm(
+                        x = frame.left.value.toDouble(),
+                        y = frame.top.value.toDouble(),
+                        width = frame.width.value.toDouble(),
+                        height = frame.height.value.toDouble(),
+                        red = smallFilm.behind.red.toDouble(),
+                        green = smallFilm.behind.green.toDouble(),
+                        blue = smallFilm.behind.blue.toDouble(),
+                    )
+                }
             },
             modifier = Modifier
                 .fillMaxSize()
@@ -871,11 +878,12 @@ actual fun PlatformPlayerSurface(
                 },
             interactive = false,
         )
-        if (surfaceCornerRadius <= 0.dp || subtitlesWhenInset) {
+        if (surfaceCornerRadius <= 0.dp) {
             val subtitleCues = remember(subtitleText) { parseMpvSubtitleText(subtitleText) }
             StyledSubtitleOverlay(
                 subtitleCues,
                 subtitleStyle,
+                modifier = if (smallFilm != null) Modifier.onSmallFilm(smallFilm) else Modifier,
                 videoResizeMode = resizeMode,
                 controlsVisible = controlsVisible,
             )

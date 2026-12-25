@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.addons.AddonPlayerAction
@@ -109,7 +108,7 @@ internal class PlayerScreenRuntime(
     var playerSettingsUiState by mutableStateOf(PlayerSettingsUiState())
     var p2pSettingsUiState by mutableStateOf(P2pSettingsUiState())
     var p2pStreamingState by mutableStateOf<P2pStreamingState>(P2pStreamingState.Idle)
-    var metaScreenSettingsUiState: MetaScreenSettingsUiState = MetaScreenSettingsUiState()
+    var metaScreenSettingsUiState by mutableStateOf(MetaScreenSettingsUiState())
     var watchedUiState: WatchedUiState = WatchedUiState()
     var watchProgressUiState: WatchProgressUiState = WatchProgressUiState()
     var liveTvUiState: LiveTvUiState = LiveTvUiState()
@@ -120,10 +119,11 @@ internal class PlayerScreenRuntime(
     var addonSubtitles by mutableStateOf<List<AddonSubtitle>>(emptyList())
     var isLoadingAddonSubtitles by mutableStateOf(false)
 
-    var horizontalSafePadding: Dp = 0.dp
-    var metrics: PlayerLayoutMetrics = PlayerLayoutMetrics.fromWidth(0.dp)
-    var sliderEdgePadding: Dp = 0.dp
-    var overlayBottomPadding: Dp = 0.dp
+    // Set while composing, and read by layers that are only drawn again when what they read changes.
+    var horizontalSafePadding by mutableStateOf(0.dp)
+    var metrics by mutableStateOf(PlayerLayoutMetrics.fromWidth(0.dp))
+    var sliderEdgePadding by mutableStateOf(0.dp)
+    var overlayBottomPadding by mutableStateOf(0.dp)
     var sideGestureSystemEdgeExclusionPx: Float = 0f
     var horizontalSeekSystemEdgeExclusionPx: Float = 0f
     var resizeModeFitLabel: String = ""
@@ -271,6 +271,7 @@ internal class PlayerScreenRuntime(
     var showSpeedPanel by mutableStateOf(false)
     var showEpisodesPanel by mutableStateOf(false)
     var showChaptersPanel by mutableStateOf(false)
+    var showCastPanel by mutableStateOf(false)
     var showDiscTitlesPanel by mutableStateOf(false)
     var showLiveChannelsPanel by mutableStateOf(false)
     /** The file's chapters, sorted; empty when it has fewer than two. */
@@ -309,6 +310,9 @@ internal class PlayerScreenRuntime(
     val autoSkippedIntervals = mutableSetOf<SkipInterval>()
     var lastManualSkipSeekPositions by mutableStateOf<Pair<Long, Long>?>(null)
     var activeSkipInterval by mutableStateOf<SkipInterval?>(null)
+
+    /** The playback whose end the engine is reporting. */
+    var endReportedFor: PlaybackKey? = null
     var skipIntervalDismissed by mutableStateOf(false)
     var parentalWarnings by mutableStateOf<List<ParentalWarning>>(emptyList())
     var showParentalGuide by mutableStateOf(false)
@@ -378,7 +382,7 @@ internal class PlayerScreenRuntime(
         get() = showAudioModal || showSubtitleModal || showVideoSettingsModal || showToolbarCustomizer ||
             showStreamInfo || showSourcesPanel || showEpisodesPanel || showSubmitIntroModal ||
             // Fork panels
-            showChaptersPanel || showQualityPanel || showLiveChannelsPanel ||
+            showChaptersPanel || showCastPanel || showQualityPanel || showLiveChannelsPanel ||
             showDiscTitlesPanel || showStreamInfoModal || showUserRatingSheet
     var partyBehind by mutableStateOf(false)
     var partyBehindMs by mutableStateOf<Long?>(null)
@@ -444,6 +448,7 @@ internal class PlayerScreenRuntime(
             showSpeedPanel ||
             showEpisodesPanel ||
             showChaptersPanel ||
+            showCastPanel ||
             showDiscTitlesPanel ||
             showLiveChannelsPanel ||
             showSubmitIntroModal ||

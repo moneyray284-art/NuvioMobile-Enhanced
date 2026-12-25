@@ -107,6 +107,7 @@ internal fun PlayerToolbarButton.opensCinemaSubPanel(): Boolean = when (this) {
     PlayerToolbarButton.QUALITY,
     PlayerToolbarButton.VIDEO_SETTINGS,
     PlayerToolbarButton.RATE,
+    PlayerToolbarButton.CAST,
     PlayerToolbarButton.SWITCH_ENGINE,
     -> true
     PlayerToolbarButton.PLAYBACK_INFO,

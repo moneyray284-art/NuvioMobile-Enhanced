@@ -5,6 +5,7 @@ import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaPerson
 import com.nuvio.app.features.details.MetaTrailer
 import com.nuvio.app.features.details.MetaVideo
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -12,6 +13,31 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TmdbMetadataServiceTest {
+    @Test
+    fun `the cast of an episode has the main actors first and then its guests`() {
+        val credits = Json { ignoreUnknownKeys = true }.decodeFromString<TmdbCreditsResponse>(
+            """{"id":1,"cast":[{"id":7,"name":"Mara Linden","character":"Ingrid Vale","profile_path":"/m.jpg"},{"id":8,"name":" "}],
+                "crew":[{"id":9,"name":"Someone Else","job":"Director"}],
+                "guest_stars":[{"id":10,"name":"Sam Oduya","character":""},{"id":7,"name":"Mara Linden","character":"Her sister"}]}""",
+        )
+        assertEquals(
+            listOf(
+                MetaPerson("Mara Linden", "Ingrid Vale", "https://image.tmdb.org/t/p/w185/m.jpg", 7),
+                MetaPerson("Sam Oduya", null, null, 10),
+            ),
+            credits.playingCast("en"),
+        )
+    }
+
+    @Test
+    fun `the cast of an anime episode is looked up as that of a show`() {
+        assertEquals("tv", playingCastMediaType("anime", 1, 3))
+        assertEquals("tv", playingCastMediaType("series", 1, 3))
+        assertEquals("movie", playingCastMediaType("Movie", null, null))
+        assertNull(playingCastMediaType("anime", null, null))
+        assertNull(playingCastMediaType("series", 1, null))
+    }
+
     @Test
     fun `buildStandaloneMeta maps tmdb enrichment without addon meta`() {
         val enrichment = TmdbEnrichment(

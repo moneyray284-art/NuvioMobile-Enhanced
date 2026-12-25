@@ -2,11 +2,25 @@ package com.nuvio.app.features.player
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.AppTheme
+import com.nuvio.app.core.ui.NuvioTheme
+import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsUiState
+import com.nuvio.app.features.details.MetaPerson
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.player.skip.NextEpisodeThresholdMode
 import com.nuvio.app.features.player.skip.PlayerNextEpisodeRules
@@ -25,10 +39,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.assertSame
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 @RunWith(RobolectricTestRunner::class)
@@ -317,6 +333,167 @@ class PlayerAutoPlayTest {
     }
 
     @Test
+    fun theSkipButtonGoesAtTheEndAndComesBackWithTheCredits() {
+        val runtime = startRuntime()
+        val inCredits = nearEnd.copy(positionMs = nearEnd.durationMs - 5_000L)
+        compose.runOnIdle {
+            // Open-ended, like the outro of a provider that only knows where it starts.
+            runtime.skipIntervals = listOf(SkipInterval(nearEnd.durationMs / 1000.0 - 60.0, Double.MAX_VALUE, "outro", "test"))
+            runtime.updatePlaybackSnapshot(inCredits)
+        }
+        compose.runOnIdle {
+            assertNotNull(runtime.activeSkipInterval)
+            runtime.updatePlaybackSnapshot(nearEnd.copy(positionMs = nearEnd.durationMs, isPlaying = false, isEnded = true))
+        }
+        compose.runOnIdle {
+            assertNull(runtime.activeSkipInterval)
+            runtime.updatePlaybackSnapshot(inCredits)
+        }
+        compose.runOnIdle { assertNotNull(runtime.activeSkipInterval) }
+    }
+
+    @Test
+    fun theEndShowsTheControlsOnceAndLeavesThemAloneAfterThat() {
+        val runtime = startRuntime()
+        compose.runOnIdle {
+            val key = runtime.activePlaybackKey
+            runtime.shouldPlay = true
+            runtime.controlsVisible = false
+            runtime.onEndReported(isEnded = true, playbackKey = key)
+            assertTrue(runtime.controlsVisible)
+            assertFalse(runtime.shouldPlay)
+
+            runtime.controlsVisible = false
+            repeat(4) { runtime.onEndReported(isEnded = true, playbackKey = key) }
+            assertFalse(runtime.controlsVisible)
+
+            runtime.onEndReported(isEnded = false, playbackKey = key)
+            runtime.onEndReported(isEnded = true, playbackKey = key)
+            assertTrue(runtime.controlsVisible)
+        }
+    }
+
+    @Test
+    fun thePausedScreenDoesNotShowAfterTheEnd() {
+        val runtime = startRuntime(PlayerSettingsUiState(
+            pauseOverlayEnabled = true,
+            skipIntroEnabled = false,
+            streamAutoPlayNextEpisodeEnabled = false,
+        ))
+        compose.runOnIdle {
+            runtime.controlsVisible = false
+            runtime.updatePlaybackSnapshot(nearEnd)
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle {
+            assertTrue(runtime.pausedOverlayVisible)
+            runtime.updatePlaybackSnapshot(nearEnd.copy(positionMs = nearEnd.durationMs, isEnded = true))
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle { assertFalse(runtime.pausedOverlayVisible) }
+    }
+
+    @Test
+    fun theControlsStayAwayBehindTheCastTheChaptersAndTheDiscTitles() {
+        val runtime = startRuntime()
+        compose.runOnIdle {
+            assertFalse(runtime.isPickerOverFilm)
+            runtime.openCastPanel()
+            assertTrue(runtime.isPickerOverFilm)
+            runtime.showCastPanel = false
+
+            // Neither opens a panel when it has nothing to list.
+            runtime.showChaptersPanel = true
+            runtime.showDiscTitlesPanel = true
+            assertFalse(runtime.isPickerOverFilm)
+            runtime.chapters = listOf(PlayerChapter(startMs = 0L, title = "Tide out"))
+            assertTrue(runtime.isPickerOverFilm)
+        }
+    }
+
+    @Test
+    fun filesInTheCloudAndFilmsFromATvProviderHaveNoCast() {
+        val runtime = runtime()
+        val withCast = checkNotNull(runtime.metaUiState.meta).copy(cast = listOf(MetaPerson("Mara Linden")))
+        runtime.metaUiState = MetaDetailsUiState(meta = withCast)
+        runtime.playerMetaRequestKey = playbackMetadataRequestKey(runtime.parentMetaType, runtime.parentMetaId, runtime.activeVideoId)
+        assertTrue(runtime.isCastListAvailable)
+        val args = runtime.args
+        for ((contentType, parentMetaType) in listOf(CloudLibraryContentType to CloudLibraryContentType, "vod" to "live")) {
+            runtime.args = args.copy(contentType = contentType, parentMetaType = parentMetaType)
+            // The cast would still be found, so that only the kind of title can hide the button.
+            runtime.metaUiState = MetaDetailsUiState(meta = withCast.copy(type = parentMetaType))
+            runtime.playerMetaRequestKey = playbackMetadataRequestKey(parentMetaType, runtime.parentMetaId, runtime.activeVideoId)
+            assertTrue(runtime.currentPlaybackMeta?.cast.orEmpty().isNotEmpty())
+            assertFalse(runtime.isCastListAvailable)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theFuseOfSkipIntroFollowsTheFilmWithoutTheLoadingStatus() = assertFuseFollowsTheFilm(showLoadingStatus = false)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theFuseOfSkipIntroFollowsTheFilmWithTheLoadingStatus() = assertFuseFollowsTheFilm(showLoadingStatus = true)
+
+    private fun assertFuseFollowsTheFilm(showLoadingStatus: Boolean) {
+        fun at(positionMs: Long) =
+            PlayerPlaybackSnapshot(isLoading = false, isPlaying = false, positionMs = positionMs, durationMs = 1_200_000L)
+        // Where the controls last were, which can be left from another test.
+        PlayerEndTimeAnchor.topFromBottomPx = 0f
+        PlayerEndTimeAnchor.endFromRightPx = 0f
+        val runtime = runtime()
+        runtime.playerSettingsUiState = PlayerSettingsUiState(
+            playerLayoutMode = PlayerLayoutMode.CINEMA,
+            playerControlGlassEnabled = false,
+            showPlayerLoadingStatus = showLoadingStatus,
+        )
+        runtime.initialLoadCompleted = true
+        runtime.controlsVisible = false
+        runtime.activeSkipInterval = SkipInterval(startTime = 10.0, endTime = 100.0, type = "intro", provider = "test")
+        runtime.playbackSnapshot = at(10_000L)
+        compose.setContent {
+            NuvioTheme(appTheme = AppTheme.CRIMSON_CARBON) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    RenderPlaybackOverlays(
+                        runtime = runtime,
+                        currentGestureFeedback = null,
+                        p2pInitialLoadingMessage = null,
+                        p2pInitialLoadingProgress = null,
+                        showP2pRebufferStats = false,
+                        p2pRebufferMessage = null,
+                        p2pRebufferProgress = null,
+                        folded = false,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        fun lit(): Int = compose.onRoot().captureToImage().toPixelMap().let { screen ->
+            (0 until screen.width).sumOf { x ->
+                (0 until screen.height).count { y -> screen[x, y].let { it.red > 0.8f && it.green < 0.45f && it.blue < 0.6f } }
+            }
+        }
+        val atTheStart = lit()
+        compose.runOnIdle { runtime.playbackSnapshot = at(95_000L) }
+        compose.waitForIdle()
+        val nearTheEnd = lit()
+        assertTrue(atTheStart > 100 && nearTheEnd < atTheStart / 2, "$atTheStart $nearTheEnd")
+
+        // Turning the phone moves it as well, now that nothing draws this again by itself.
+        val right = compose.onNodeWithText("Skip Intro", ignoreCase = true).getUnclippedBoundsInRoot().right
+        compose.runOnIdle { runtime.sliderEdgePadding += 40.dp }
+        compose.waitForIdle()
+        assertEquals(
+            right - 40.dp,
+            compose.onNodeWithText("Skip Intro", ignoreCase = true).getUnclippedBoundsInRoot().right,
+        )
+    }
+
+    @Test
     fun incompleteMetadataJumpsToTheNextListedEpisode() {
         val next = PlayerNextEpisodeRules.resolveNextEpisode(
             videos = listOf(episodes[0], episodes[3], episodes[4]),
@@ -328,6 +505,7 @@ class PlayerAutoPlayTest {
 
     private fun startRuntime(settings: PlayerSettingsUiState? = null): PlayerScreenRuntime {
         WatchProgressStorage.initialize(RuntimeEnvironment.getApplication())
+        SubtitleDevicePreferencesStorage.initialize(RuntimeEnvironment.getApplication())
         WatchProgressRepository.clearLocalState()
         val runtime = runtime()
         if (settings != null) runtime.playerSettingsUiState = settings

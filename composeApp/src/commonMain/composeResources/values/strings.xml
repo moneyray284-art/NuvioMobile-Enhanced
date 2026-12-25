@@ -3157,6 +3157,9 @@
     <string name="stream_info_player_engine">Player Engine</string>
     <string name="stream_info_server">Server</string>
     <string name="player_cast">Cast</string>
+    <string name="player_cast_list_empty">No cast found.</string>
+    <string name="player_cast_list_episode">In this episode</string>
+    <string name="player_cast_list_movie">In this movie</string>
     <string name="player_cast_casting_to">Casting to %1$s</string>
     <string name="player_cast_stream_unsupported">This stream can't be cast, so it keeps playing on this device.</string>
     <string name="player_cast_playback_failed">The Cast device couldn't play this stream. Playback continues on this device.</string>

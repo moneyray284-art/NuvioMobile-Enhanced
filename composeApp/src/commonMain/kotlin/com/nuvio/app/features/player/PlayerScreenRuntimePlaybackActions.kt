@@ -69,6 +69,20 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
 }
 
 /**
+ * Stops and shows the controls when playback gets to its end. The engine goes on reporting the end for
+ * as long as it stays there, so only the first report counts and the controls can be hidden afterwards.
+ */
+internal fun PlayerScreenRuntime.onEndReported(isEnded: Boolean, playbackKey: PlaybackKey) {
+    if (!isEnded) {
+        endReportedFor = null
+    } else if (endReportedFor != playbackKey) {
+        endReportedFor = playbackKey
+        shouldPlay = false
+        controlsVisible = !playerControlsLocked
+    }
+}
+
+/**
  * Keeps [PlayerScreenRuntime.reachedPositionMs]. A failed stream ([isOpen] false) reports zero, and
  * right after the resume seek the old position is still reported, so neither may count.
  */

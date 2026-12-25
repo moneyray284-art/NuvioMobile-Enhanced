@@ -28,6 +28,7 @@ internal fun PlayerScreenRuntime.clearChaptersIfDisabled() {
 internal fun PlayerScreenRuntime.openChaptersPanel() {
     if (chapters.isEmpty()) return
     showChaptersPanel = true
+    showCastPanel = false
     showSourcesPanel = false
     showEpisodesPanel = false
     showQualityPanel = false

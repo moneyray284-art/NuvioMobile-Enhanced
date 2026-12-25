@@ -1,23 +1,32 @@
 package com.nuvio.app.features.player
 
 import android.app.Application
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.features.details.MetaPerson
 import com.nuvio.app.features.party.ActiveParty
 import com.nuvio.app.features.party.PartyMedia
 import com.nuvio.app.features.party.PartyMember
@@ -31,13 +40,16 @@ import com.nuvio.app.features.tracking.TrackingExternalIds
 import com.nuvio.app.features.tracking.TrackingMediaKind
 import com.nuvio.app.features.tracking.TrackingRatingScope
 import com.nuvio.app.features.tracking.TrackingRatingTarget
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -122,6 +134,114 @@ class SideStagePanelsTest {
         assertTrue(isChosen("Chapter 2"))
         compose.onNodeWithText("Morning").performClick()
         assertEquals(listOf<Any?>(2), picked)
+    }
+
+    private val episode = PlayerCastRequest("tt1", "series", null, season = 1, episode = 3)
+    private val showCast = listOf(MetaPerson("Paul Whitcomb", "The Keeper"))
+
+    private fun showCastPanel(request: PlayerCastRequest, found: List<MetaPerson>) = show {
+        PlayerCastPanel(
+            visible = true,
+            request = request,
+            titleCast = showCast,
+            onDismiss = { dismissed++ },
+            cinemaDenseSurface = true,
+            loadCast = { picked += it; found },
+        )
+    }
+
+    @Test
+    fun theCastOfTheEpisodeIsBesideTheFilmAndOnlyToRead() {
+        showCastPanel(
+            episode,
+            listOf(MetaPerson("Mara Linden", "Ingrid Vale", tmdbId = 7), MetaPerson("Tobias Renn", "Captain Holm", tmdbId = 8)),
+        )
+        listOf("In this episode", "Mara Linden", "Ingrid Vale", "Tobias Renn", "Captain Holm").forEach(::assertInPanel)
+        compose.onNodeWithText("Paul Whitcomb").assertDoesNotExist()
+        compose.onNodeWithText("Tobias Renn").assertHasNoClickAction()
+        assertEquals(listOf<Any?>(episode), picked)
+        compose.onNodeWithContentDescription("Close").performClick()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun theCastOfTheShowIsNotSaidToBeInTheEpisode() {
+        showCastPanel(episode, emptyList())
+        listOf("Cast", "Paul Whitcomb").forEach(::assertInPanel)
+        compose.onNodeWithText("In this episode").assertDoesNotExist()
+    }
+
+    @Test
+    fun theCastListStaysWhileItIsLookedUpAgain() {
+        val open = mutableStateOf(true)
+        val asked = mutableListOf<CompletableDeferred<List<MetaPerson>>>()
+        show {
+            PlayerCastPanel(
+                visible = open.value,
+                request = episode,
+                titleCast = showCast,
+                onDismiss = {},
+                cinemaDenseSurface = true,
+                loadCast = { CompletableDeferred<List<MetaPerson>>().also { asked += it }.await() },
+            )
+        }
+        asked.single().complete(emptyList())
+        compose.waitForIdle()
+        assertInPanel("Paul Whitcomb")
+
+        open.value = false
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        open.value = true
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertEquals(2, asked.size)
+        assertInPanel("Paul Whitcomb")
+
+        asked.last().complete(listOf(MetaPerson("Mara Linden", "Ingrid Vale")))
+        compose.waitForIdle()
+        listOf("In this episode", "Mara Linden").forEach(::assertInPanel)
+    }
+
+    @Test
+    fun aFaceThatDoesNotLoadHasTheFirstLettersOfTheName() {
+        val photo = File.createTempFile("face", ".png")
+        val plain = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.GRAY) }
+        photo.outputStream().use { plain.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        try {
+            showCastPanel(
+                episode,
+                listOf(
+                    MetaPerson("Mara Linden", "Ingrid Vale", photo = "nothing://loads/this"),
+                    MetaPerson("Tobias Renn", "Captain Holm", photo = "file://${photo.path}"),
+                ),
+            )
+            compose.waitUntil(5_000) { hasLettersBeside("Mara Linden") }
+            assertFalse(hasLettersBeside("Tobias Renn"))
+        } finally {
+            photo.delete()
+        }
+    }
+
+    /** Whether anything stands out in the middle of the face, which only the letters do. */
+    private fun hasLettersBeside(name: String): Boolean {
+        // The row is one block to read out, so this is where the row starts, and with it the face.
+        val row = compose.onNodeWithText(name).getUnclippedBoundsInRoot()
+        val screen = compose.onRoot().captureToImage().toPixelMap()
+        val x = row.left.value.toInt() + 24
+        val y = ((row.top + row.bottom).value / 2).toInt()
+        val shades = (x - 14..x + 14).flatMap { px -> (y - 8..y + 8).map { py -> screen[px, py].green } }
+        return shades.max() - shades.min() > 0.2f
+    }
+
+    @Test
+    fun theCastOfAFilmStopsAtTheLimit() {
+        val people = List(CastListLimit + 5) { MetaPerson("Person ${it + 1}", tmdbId = it + 1) }
+        showCastPanel(episode.copy(type = "movie", season = null, episode = null), people)
+        assertInPanel("In this movie")
+        compose.onNode(hasScrollToNodeAction()).performScrollToIndex(CastListLimit - 1)
+        assertInPanel("Person $CastListLimit")
+        compose.onNodeWithText("Person ${CastListLimit + 1}").assertDoesNotExist()
     }
 
     @Test

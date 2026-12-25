@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -122,6 +123,10 @@ fun PlayerEpisodesPanel(
     cinemaDenseSurface: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    // Closing forgets the chosen episode. The panel still shows its sources while it leaves.
+    var lastStreamsState by remember { mutableStateOf(episodeStreamsState) }
+    SideEffect { if (visible) lastStreamsState = episodeStreamsState }
+    val shownStreamsState = if (visible) episodeStreamsState else lastStreamsState
     PlayerSidePanel(
         visible = visible,
         onDismiss = onDismiss,
@@ -136,8 +141,8 @@ fun PlayerEpisodesPanel(
                     .fillMaxSize()
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
-                if (episodeStreamsState.showStreams) {
-                    val selectedEp = episodeStreamsState.selectedEpisode
+                if (shownStreamsState.showStreams) {
+                    val selectedEp = shownStreamsState.selectedEpisode
                     val episodeSubtitle = selectedEp?.let { ep ->
                         buildString {
                             if (ep.season != null && ep.episode != null) {
@@ -174,7 +179,7 @@ fun PlayerEpisodesPanel(
                     )
                     Spacer(Modifier.height(10.dp))
                     EpisodeStreamsPanelContent(
-                        state = episodeStreamsState,
+                        state = shownStreamsState,
                         parentMetaType = parentMetaType,
                         parentMetaId = parentMetaId,
                         onFilterSelected = onEpisodeStreamFilterSelected,
@@ -215,7 +220,7 @@ fun PlayerEpisodesPanel(
                     .padding(24.dp),
             ) {
                 PlayerPanelHeader(
-                    title = if (episodeStreamsState.showStreams) {
+                    title = if (shownStreamsState.showStreams) {
                         stringResource(Res.string.compose_player_panel_streams)
                     } else {
                         stringResource(Res.string.compose_player_panel_episodes)
@@ -229,9 +234,9 @@ fun PlayerEpisodesPanel(
 
                 Spacer(Modifier.height(16.dp))
 
-                if (episodeStreamsState.showStreams) {
+                if (shownStreamsState.showStreams) {
                     EpisodeStreamsPanelContent(
-                        state = episodeStreamsState,
+                        state = shownStreamsState,
                         parentMetaType = parentMetaType,
                         parentMetaId = parentMetaId,
                         onFilterSelected = onEpisodeStreamFilterSelected,
