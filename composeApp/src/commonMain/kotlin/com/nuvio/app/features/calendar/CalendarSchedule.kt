@@ -7,6 +7,8 @@ import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.notifications.normalizeSeriesType
 import kotlinx.coroutines.CancellationException
 
+private const val SCHEDULE_MAX_AGE_MS = 10L * 60_000L
+
 internal suspend fun fetchEpisodeSchedule(target: CalendarTarget): EpisodeScheduleResult {
     PlaybackActivity.awaitIdle()
     val meta = try {
@@ -14,6 +16,8 @@ internal suspend fun fetchEpisodeSchedule(target: CalendarTarget): EpisodeSchedu
             type = normalizeSeriesType(target.contentType),
             id = target.contentId,
             cacheResult = false,
+            // The next look may be days away, so it has to be what is known now.
+            strictMaxAgeMs = SCHEDULE_MAX_AGE_MS,
         )
     } catch (error: CancellationException) {
         throw error
