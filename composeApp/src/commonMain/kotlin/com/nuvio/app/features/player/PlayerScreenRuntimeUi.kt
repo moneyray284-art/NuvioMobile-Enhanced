@@ -820,7 +820,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     if (!isMiniPresentation) {
         val stageMenus = remember { StageMenuSlot() }
         CompositionLocalProvider(LocalFilmGlide provides filmGlide) {
-        Box(modifier = panelModifier) {
+        PanelsAboveLoadingScreen(modifier = panelModifier) {
             Box(Modifier.fillMaxSize().then(if (sideStageActive) Modifier.hiddenBehindStageMenu(stageMenus) else Modifier)) {
                 RenderPartyBesideOrOver(
                     stage = sideStage,
@@ -1024,6 +1024,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val cinemaPickerOpen = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
         (if (sideStageActive) filmGlide.standsAside else isPickerOverFilm)
     val cinemaPauseIdleEligible = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
+        !loadingScreenCovers &&
         playerSettingsUiState.pauseOverlayEnabled &&
         !playbackSnapshot.isPlaying &&
         // There is nothing to carry on with after the end.
@@ -1398,14 +1399,13 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             )
         }
     }
-    val openingOverlayVisible = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null
     if (
         !creditsPipActive &&
         !sideStageActive &&
         playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA &&
         playbackSnapshot.isLoading &&
         !isInPip &&
-        !openingOverlayVisible &&
+        !showsLoadingScreen &&
         errorMessage == null
     ) {
         CinemaBufferingIndicator()
@@ -1436,13 +1436,18 @@ internal fun BoxScope.RenderPlaybackOverlays(
         val snapshotDurationMs by remember(runtime) { derivedStateOf { playbackSnapshot.durationMs } }
         val loadingStatus by remember(runtime) {
             derivedStateOf {
-                playerLoadingStatusResource(showStatus = true, controllerReady = playerController != null, snapshot = playbackSnapshot)
+                // Until the new film reports something, the last report is the old one's.
+                if (loadingScreenCovers || (playerController != null && playbackSnapshotKey != activePlaybackKey)) {
+                    Res.string.player_loading_starting
+                } else {
+                    playerLoadingStatusResource(showStatus = true, controllerReady = playerController != null, snapshot = playbackSnapshot)
+                }
             }
         }
         val displayedPositionMs = scrubbingPositionMs ?: overlaySnapshot.positionMs
-        val openingOverlayVisible = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null
+        val openingOverlayVisible = showsLoadingScreen
         val isCinemaLayout = playerSettingsUiState.playerLayoutMode == PlayerLayoutMode.CINEMA
-        val hideCinemaSkipOverlays = isCinemaLayout && (
+        val hideSkipOverlays = loadingScreenCovers || isCinemaLayout && (
             playerControlsLocked ||
                 isAnyOverlayVisible ||
                 isPanelOpen ||
@@ -1450,6 +1455,7 @@ internal fun BoxScope.RenderPlaybackOverlays(
                 showSubtitleSyncByEar
             )
         val showNetworkSpeed = openingOverlayVisible &&
+            !loadingScreenCovers &&
             playerSettingsUiState.showPlayerLoadingStatus &&
             p2pInitialLoadingMessage == null
         val networkSpeedText by produceState<String?>(null, playerController, showNetworkSpeed) {
@@ -1517,7 +1523,7 @@ internal fun BoxScope.RenderPlaybackOverlays(
         } else {
             emptyList()
         },
-        showMovieRecommendationCard = showMovieRecommendationCard,
+        showMovieRecommendationCard = showMovieRecommendationCard && !loadingScreenCovers,
         movieRecommendationStage = movieRecommendationStage,
         onOpenMovieRecommendation = { preview ->
             flushWatchProgress()
@@ -1538,7 +1544,7 @@ internal fun BoxScope.RenderPlaybackOverlays(
             onDismissError = {
                 exitPlayer()
             },
-        hideCinemaSkipOverlays = hideCinemaSkipOverlays,
+        hideCinemaSkipOverlays = hideSkipOverlays,
         keepSkipIntroVisibleWhenHudHidden = isCinemaLayout,
         skipOverlayGlassEnabled = !isCinemaLayout || playerSettingsUiState.playerControlGlassEnabled,
         solidCinemaNextEpisodeBackground = false,
@@ -1764,7 +1770,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             controlsVisible = true
         },
         onSourceFilterSelected = PlayerStreamsRepository::selectSourceFilter,
-        onSourceStreamSelected = { stream -> switchToSource(stream) },
+        onSourceStreamSelected = { stream -> switchToSource(stream, picked = true) },
         onReloadSources = {
             val vid = activeVideoId
             if (vid != null) {
@@ -1807,7 +1813,9 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             selectDownloadedEpisodeForPlayback(
                 parentMetaId = parentMetaId,
                 episode = episode,
-                onDownloadedEpisodeSelected = { item, video -> switchToDownloadedEpisode(item, video) },
+                onDownloadedEpisodeSelected = { item, video ->
+                    startBehindLoadingScreen { switchToDownloadedEpisode(item, video) }
+                },
             )
         },
         onEpisodeStreamsRequested = { episode ->
@@ -1826,6 +1834,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
                 stream,
                 episode,
                 saveForReuse = stream != PartyRepository.sharedStream.value?.toStreamItem(),
+                picked = true,
             )
         },
         onBackToEpisodes = {

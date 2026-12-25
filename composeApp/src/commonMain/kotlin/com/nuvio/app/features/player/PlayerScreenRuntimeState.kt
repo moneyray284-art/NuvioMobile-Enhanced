@@ -244,6 +244,9 @@ internal class PlayerScreenRuntime(
     var seekProgressSyncJob by mutableStateOf<Job?>(null)
     var accumulatedSeekState by mutableStateOf<PlayerAccumulatedSeekState?>(null)
     var initialLoadCompleted by mutableStateOf(false)
+    /** The loading screen already lies over the film that still plays, because another one is about to start. */
+    var loadingScreenCovers by mutableStateOf(false)
+    var pickedSwitchJob: Job? = null
     var isMiniPresentation by mutableStateOf(false)
     var speedBoostRestoreSpeed by mutableStateOf<Float?>(null)
     var isHoldToSpeedGestureActive by mutableStateOf(false)

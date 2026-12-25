@@ -1016,6 +1016,8 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         playerSettingsUiState.streamAutoPlayNextEpisodeEnabled,
         nextEpisodeCardDismissed,
     ) {
+        // Another film is about to start, and a moment of buffering does not stop that any more.
+        if (loadingScreenCovers) return@LaunchedEffect
         val shouldShow = nextEpisodeInfo != null && !nextEpisodeCardDismissed && !playbackSnapshot.discExtraPlaying &&
             isAtNextEpisodeThreshold()
         if (nextEpisodeAutoPlayAutomatic &&
