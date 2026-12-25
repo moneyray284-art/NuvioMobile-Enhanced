@@ -1,7 +1,11 @@
 package com.nuvio.app.features.trakt
 
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -185,6 +189,51 @@ class TraktSyncRepositoryTest {
         assertNull(TraktSyncRepository.projection.value.watchedShowEpisodes["tt16418808"])
         assertEquals(setOf(1 to 1, 1 to 2, 1 to 3), TraktSyncRepository.projection.value.watchedShowEpisodes["tt7821582"])
         assertTrue(store.payloads.containsKey(1))
+    }
+
+    @Test
+    fun `a refresh waits for the snapshot of a profile that was chosen meanwhile`() = runBlocking {
+        val store = resetTraktSyncRepository(remote) { now }
+        store.seed(syncedSnapshot(shows = listOf(sugar), lastCheckedAtEpochMs = now), profileId = 1)
+        store.seed(syncedSnapshot(shows = listOf(truthBeTold), lastCheckedAtEpochMs = now), profileId = 2)
+        val first = CompletableDeferred<Unit>().also { store.slowProfiles[1] = it }
+        val second = CompletableDeferred<Unit>().also { store.slowProfiles[2] = it }
+        TraktSyncRepository.onProfileChanged()
+        val refreshing = launch(start = CoroutineStart.UNDISPATCHED) { TraktSyncRepository.refresh(TrackingRefreshIntent.AUTOMATIC) }
+
+        store.profile = 2
+        TraktSyncRepository.onProfileChanged()
+        first.complete(Unit)
+        assertNull(withTimeoutOrNull(200) { refreshing.join() })
+        second.complete(Unit)
+        refreshing.join()
+
+        // It was checked a moment ago, so nothing has to be downloaded.
+        assertEquals(0, remote.activitiesCalls)
+        assertEquals(listOf(truthBeTold), TraktSyncRepository.state.value.snapshot.watchedShows)
+    }
+
+    @Test
+    fun `a receipt is not stored over a snapshot that is still loading`() = runBlocking {
+        val store = resetTraktSyncRepository(remote) { now }
+        store.seed(syncedSnapshot(shows = listOf(truthBeTold)), profileId = 2)
+        val first = CompletableDeferred<Unit>().also { store.slowProfiles[1] = it }
+        val second = CompletableDeferred<Unit>().also { store.slowProfiles[2] = it }
+        TraktSyncRepository.onProfileChanged()
+        val paused = episodePlayback(7, sugar, 1, 8, 40f, "2026-12-09T10:00:00Z")
+        val committing = launch(start = CoroutineStart.UNDISPATCHED) {
+            TraktSyncRepository.commit(TraktMutationReceipt.PlaybackPaused(paused))
+        }
+
+        store.profile = 2
+        TraktSyncRepository.onProfileChanged()
+        first.complete(Unit)
+        assertNull(withTimeoutOrNull(200) { committing.join() })
+        second.complete(Unit)
+        committing.join()
+
+        assertEquals(listOf(truthBeTold), store.stored(2)?.watchedShows)
+        assertEquals(listOf(truthBeTold), TraktSyncRepository.state.value.snapshot.watchedShows)
     }
 
     @Test

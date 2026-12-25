@@ -76,18 +76,28 @@ internal object TraktSyncRepository : TrackingProfileStore {
     }
 
     fun ensureLoaded() {
-        synchronized(loadLock) {
-            if (hasLoaded) return
+        startLoading()
+    }
+
+    /** The profile generation, and the job that loads its snapshot. */
+    private fun startLoading(): Pair<Long, Job?> = synchronized(loadLock) {
+        if (!hasLoaded) {
             hasLoaded = true
             val generation = profileGeneration
             val profileId = activeProfileId()
             loadJob = scope.launch { load(profileId, generation) }
         }
+        profileGeneration to loadJob
     }
 
-    internal suspend fun awaitLoaded() {
-        ensureLoaded()
-        synchronized(loadLock) { loadJob }?.join()
+    /** Waits for the snapshot of the active profile, and returns the generation it belongs to. */
+    internal suspend fun awaitLoaded(): Long {
+        while (true) {
+            val (generation, job) = startLoading()
+            job?.join()
+            // When the profile changed meanwhile, its own snapshot is still loading and looks empty until then.
+            if (generation == synchronized(loadLock) { profileGeneration }) return generation
+        }
     }
 
     private suspend fun load(profileId: Int, generation: Long) {
@@ -131,8 +141,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
     }
 
     suspend fun refresh(intent: TrackingRefreshIntent) {
-        awaitLoaded()
-        val generation = profileGeneration
+        val generation = awaitLoaded()
         val profileId = activeProfileId()
         refreshGate.runIfNeeded(
             profileGeneration = generation,
@@ -154,7 +163,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
 
     suspend fun clearCurrentProfile() {
         awaitLoaded()
-        profileGeneration += 1L
+        synchronized(loadLock) { profileGeneration += 1L }
         snapshotMutex.withLock {
             storage.save(activeProfileId(), "")
             _projection.value = TraktSnapshotProjection.Empty
@@ -163,8 +172,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
     }
 
     internal suspend fun commit(receipt: TraktMutationReceipt) {
-        awaitLoaded()
-        val generation = profileGeneration
+        val generation = awaitLoaded()
         val profileId = activeProfileId()
         snapshotMutex.withLock {
             if (!isCurrent(profileId, generation)) return@withLock
@@ -260,23 +268,23 @@ internal object TraktSyncRepository : TrackingProfileStore {
         withContext(Dispatchers.Default) { json.encodeToString(snapshot) }
 
     override fun onProfileChanged() {
-        synchronized(loadLock) {
-            profileGeneration += 1L
-            hasLoaded = false
-        }
-        _projection.value = TraktSnapshotProjection.Empty
-        _state.value = TraktSyncState()
+        synchronized(loadLock) { startOver() }
         ensureLoaded()
     }
 
     override fun clearLocalState() {
         synchronized(loadLock) {
-            profileGeneration += 1L
-            hasLoaded = false
+            startOver()
+            storage.save(activeProfileId(), "")
         }
+    }
+
+    /** Under [loadLock], so that the next snapshot cannot be loaded before the last one is gone. */
+    private fun startOver() {
+        profileGeneration += 1L
+        hasLoaded = false
         _projection.value = TraktSnapshotProjection.Empty
         _state.value = TraktSyncState()
-        storage.save(activeProfileId(), "")
     }
 
     override fun removeStoredProfile(profileId: Int) {
