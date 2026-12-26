@@ -5,7 +5,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
@@ -34,7 +33,7 @@ private const val DisplayGamma = 2.2f
  * costs next to nothing while a video plays or a list scrolls. [colors] fits it to the panel's text.
  */
 @Immutable
-internal class PanelArtwork(val image: ImageBitmap, colors: ColorMatrix, val averageColor: Color = Color.Black) {
+internal class PanelArtwork(val image: ImageBitmap, colors: ColorMatrix) {
     val filter: ColorFilter = ColorFilter.colorMatrix(colors)
 }
 
@@ -45,8 +44,7 @@ internal fun rememberPanelArtwork(imageUrl: String?): PanelArtwork? {
         image?.let {
             val pixels = IntArray(it.width * it.height)
             it.readPixels(pixels)
-            val colors = panelArtworkColors(pixels)
-            PanelArtwork(it, colors, panelArtworkAverage(pixels, colors))
+            PanelArtwork(it, panelArtworkColors(pixels))
         }
     }
 }
@@ -103,15 +101,6 @@ internal fun panelArtworkColors(pixels: IntArray): ColorMatrix {
             this[channel, 4] = average[channel] * averageGain * 255f
         }
     }
-}
-
-/** One color for the whole picture, as [colors] shows it. */
-internal fun panelArtworkAverage(pixels: IntArray, colors: ColorMatrix): Color {
-    if (pixels.isEmpty()) return Color.Black
-    val mean = FloatArray(3) { channel -> pixels.sumOf { (it ushr (16 - 8 * channel)) and 255 } / pixels.size.toFloat() }
-    fun shown(channel: Int): Float =
-        ((0..2).fold(colors[channel, 4]) { sum, from -> sum + colors[channel, from] * mean[from] } / 255f).coerceIn(0f, 1f)
-    return Color(shown(0), shown(1), shown(2))
 }
 
 /** The gray that is as bright to the eye as [color], since pure red or blue looks darker than white. */

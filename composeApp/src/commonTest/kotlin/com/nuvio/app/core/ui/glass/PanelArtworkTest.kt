@@ -52,17 +52,6 @@ class PanelArtworkTest {
     }
 
     @Test
-    fun theOneColorOfAPictureLiesBetweenTheColorsOnThePanel() {
-        val picture = intArrayOf(Black, 0xFFE08030.toInt())
-        val average = panelArtworkAverage(picture, panelArtworkColors(picture))
-        val (dark, light) = picture.map { onPanel(picture, it) }
-        listOf(average.red, average.green, average.blue).forEachIndexed { channel, shown ->
-            assertTrue(shown in dark[channel] - 0.01f..light[channel] + 0.01f, "$channel was $shown")
-        }
-        assertTrue(average.red > 0.12f && average.red > average.blue, "was $average")
-    }
-
-    @Test
     fun aBlackPictureStaysBlack() {
         assertEquals(listOf(0f, 0f, 0f), onPanel(intArrayOf(Black), Black))
     }
