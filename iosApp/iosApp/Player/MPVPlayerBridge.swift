@@ -839,6 +839,11 @@ final class MPVPlayerViewController: UIViewController {
         picture.place(over: view.layer, size: externallyManagedViewSize ?? view.bounds.size)
     }
 
+    func logPictureInPictureReturn(waitedMs: Int, timedOut: Bool) {
+        let detail = timedOut ? ", without word of its own picture" : ""
+        InAppLogBridge.shared.info(tag: "Player/PiP", message: "back in the player after \(waitedMs) ms\(detail)")
+    }
+
     func returnPictureScale(for picture: CGSize) -> CGSize {
         PictureInPictureReturnScale.scale(
             picture: picture,

@@ -112,10 +112,7 @@ final class PlayerPictureInPictureController: NSObject,
         guard let returnPicture, let owner, let returnPictureShownAt, !returnPicture.isLeaving,
               timedOut || !waitingForInlinePresentation else { return }
         let waitedMs = Int((ProcessInfo.processInfo.systemUptime - returnPictureShownAt) * 1000)
-        InAppLogBridge.shared.info(
-            tag: "Player/PiP",
-            message: "back in the player after \(waitedMs) ms\(timedOut ? ", without word of its own picture" : "")"
-        )
+        owner.logPictureInPictureReturn(waitedMs: waitedMs, timedOut: timedOut)
         returnPicture.leave(growingBy: owner.returnPictureScale(for: returnPicture.pictureSize)) { [weak self] in
             guard let self, self.returnPicture === returnPicture else { return }
             self.removeReturnPicture()
