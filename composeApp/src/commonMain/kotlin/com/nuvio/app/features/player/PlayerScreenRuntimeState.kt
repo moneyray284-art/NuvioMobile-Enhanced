@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import com.nuvio.app.features.home.MetaPreview
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -109,12 +110,12 @@ internal class PlayerScreenRuntime(
     var p2pSettingsUiState by mutableStateOf(P2pSettingsUiState())
     var p2pStreamingState by mutableStateOf<P2pStreamingState>(P2pStreamingState.Idle)
     var metaScreenSettingsUiState by mutableStateOf(MetaScreenSettingsUiState())
-    var watchedUiState: WatchedUiState = WatchedUiState()
-    var watchProgressUiState: WatchProgressUiState = WatchProgressUiState()
-    var liveTvUiState: LiveTvUiState = LiveTvUiState()
+    var watchedUiState by mutableStateOf(WatchedUiState())
+    var watchProgressUiState by mutableStateOf(WatchProgressUiState())
+    var liveTvUiState by mutableStateOf(LiveTvUiState())
     var sourceStreamsState by mutableStateOf(StreamsUiState())
     var episodeStreamsRepoState by mutableStateOf(StreamsUiState())
-    var metaUiState: MetaDetailsUiState = MetaDetailsUiState()
+    var metaUiState by mutableStateOf(MetaDetailsUiState())
     var addonsUiState by mutableStateOf(AddonsUiState())
     var addonSubtitles by mutableStateOf<List<AddonSubtitle>>(emptyList())
     var isLoadingAddonSubtitles by mutableStateOf(false)
@@ -124,8 +125,8 @@ internal class PlayerScreenRuntime(
     var metrics by mutableStateOf(PlayerLayoutMetrics.fromWidth(0.dp))
     var sliderEdgePadding by mutableStateOf(0.dp)
     var overlayBottomPadding by mutableStateOf(0.dp)
-    var sideGestureSystemEdgeExclusionPx: Float = 0f
-    var horizontalSeekSystemEdgeExclusionPx: Float = 0f
+    var sideGestureSystemEdgeExclusionPx by mutableStateOf(0f)
+    var horizontalSeekSystemEdgeExclusionPx by mutableStateOf(0f)
     var resizeModeFitLabel: String = ""
     var resizeModeFillLabel: String = ""
     var resizeModeZoomLabel: String = ""
@@ -135,7 +136,7 @@ internal class PlayerScreenRuntime(
     var genericUnknownLabel: String = ""
     var parentalGuideLabels: ParentalGuideLabels = ParentalGuideLabels("", "", "", "", "", "", "", "")
 
-    var gestureController: PlayerGestureController? = null
+    var gestureController by mutableStateOf<PlayerGestureController?>(null)
 
     var controlsActivityTick by mutableStateOf(0)
     var controlsVisible by mutableStateOf(false)
@@ -216,6 +217,15 @@ internal class PlayerScreenRuntime(
     var rawVideoZoom: Float = 1f
     var layoutSize by mutableStateOf(IntSize.Zero)
     var playbackSnapshot by mutableStateOf(PlayerPlaybackSnapshot())
+    /** The snapshot without what changes every moment (positions and live bitrate in mediaInfoJson). */
+    val steadySnapshot by derivedStateOf {
+        playbackSnapshot.copy(
+            positionMs = 0L,
+            bufferedPositionMs = 0L,
+            discFeaturePositionMs = 0L,
+            mediaInfoJson = "{}",
+        )
+    }
     var playbackSnapshotKey by mutableStateOf<PlaybackKey?>(null)
     var playerController by mutableStateOf<PlayerEngineController?>(null)
     var playerControllerSourceUrl by mutableStateOf<String?>(null)
@@ -244,6 +254,9 @@ internal class PlayerScreenRuntime(
     var seekProgressSyncJob by mutableStateOf<Job?>(null)
     var accumulatedSeekState by mutableStateOf<PlayerAccumulatedSeekState?>(null)
     var initialLoadCompleted by mutableStateOf(false)
+    /** The loading screen already lies over the film that still plays, because another one is about to start. */
+    var loadingScreenCovers by mutableStateOf(false)
+    var pickedSwitchJob: Job? = null
     var isMiniPresentation by mutableStateOf(false)
     var speedBoostRestoreSpeed by mutableStateOf<Float?>(null)
     var isHoldToSpeedGestureActive by mutableStateOf(false)

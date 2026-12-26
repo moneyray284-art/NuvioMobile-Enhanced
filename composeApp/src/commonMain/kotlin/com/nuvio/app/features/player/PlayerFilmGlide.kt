@@ -20,6 +20,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -33,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -42,7 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.coerceIn
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.lerp
@@ -61,9 +64,8 @@ private const val GlideRestSpeed = 10f
 private const val ControlsGoneAt = 0.28f
 private const val StageShowsFrom = 0.42f
 private const val StageShowsWithin = 0.5f
-private val PanelShift = 70.dp
 
-/** The finger never has to go further than this for the whole way. */
+/** Where the way is longer, the finger still only has to go as far as on a way of this length to close the panel. */
 private val LongestPull = 420.dp
 private const val PullPastTheEnd = 0.12f
 /** How much of a quick swipe counts as way that is already made. */
@@ -134,7 +136,22 @@ internal class FilmGlide(after: FilmGlide?, val to: SideStageRect, val full: Sid
     val controlsAlpha: Float get() = eased((ControlsGoneAt - aside) / ControlsGoneAt)
     val stageAlpha: Float get() = eased((aside - StageShowsFrom) / StageShowsWithin)
     val showsStage: Boolean by derivedStateOf { aside > StageShowsFrom }
-    val panelShift: Dp get() = PanelShift * (1f - aside.coerceIn(0f, 1f))
+
+    /** How far the edge of the film that the panel hangs on still is from where it will be on the [stage]. */
+    fun edgeShift(stage: SideStageLayout): Dp =
+        if (stage.panelIsBelow()) {
+            (place.y + place.height).dp - stage.video.y - stage.video.height
+        } else {
+            (place.x + place.width).dp - stage.video.x - stage.video.width
+        }
+
+    /** The film has made so much room that some of the panel is on the screen. */
+    fun showsPanel(stage: SideStageLayout): Boolean =
+        if (stage.panelIsBelow()) {
+            stage.panel.y + edgeShift(stage) < full.height
+        } else {
+            stage.panel.x + edgeShift(stage) < full.width
+        }
 
     fun corner(screenCorner: Dp): Dp = lerp(screenCorner, SideStageVideoCorner, aside.coerceIn(0f, 1f))
 
@@ -192,13 +209,16 @@ internal class FilmGlide(after: FilmGlide?, val to: SideStageRect, val full: Sid
         place = whole.with(goal) { start, end -> start + (end - start) * aside }
     }
 
-    /** The film goes on as fast as the finger was. True when that was far or fast enough for the whole screen. */
-    fun letGo(sharePerSecond: Float = 0f): Boolean {
+    /**
+     * The film goes on as fast as the finger was. True when that was far or fast enough for the whole screen: it
+     * stays aside from [staysFrom] on.
+     */
+    fun letGo(sharePerSecond: Float = 0f, staysFrom: Float = StaysAsideFrom): Boolean {
         if (!isHeld) return false
         isHeld = false
         val flick = sharePerSecond.coerceIn(-FastestFlick, FastestFlick)
         speed = whole.with(goal) { start, end -> (start - end) * flick }
-        return place.aside - flick * FlickSeconds < StaysAsideFrom
+        return place.aside - flick * FlickSeconds < staysFrom
     }
 }
 
@@ -307,15 +327,51 @@ internal fun rememberLeavesWithFilm(visible: Boolean, onStage: Boolean): Boolean
 
 private fun SideStageLayout.panelIsBelow(): Boolean = panel.y >= video.y + video.height
 
-/** The panel comes from the side the film makes room for, and goes back there. */
+/** True when the panel opens with the film and comes in from outside the screen, so it needs no fade of its own. */
+@Composable
+internal fun rememberComesWithFilm(visible: Boolean, glide: FilmGlide?, stage: SideStageLayout?): Boolean =
+    // Settled when it opens. Halfway a panel that already stands there must not start to fade.
+    remember(visible) {
+        Snapshot.withoutReadObservation {
+            glide != null && stage != null && glide.isMoving && !glide.showsPanel(stage)
+        }
+    }
+
+/** False once the film has pushed the panel out of the screen. Only then is it composed again. */
+@Composable
+internal fun rememberPanelInSight(glide: FilmGlide?, stage: SideStageLayout?): State<Boolean> =
+    remember(glide, stage) { derivedStateOf { glide != null && stage != null && glide.showsPanel(stage) } }
+
+/** The panel hangs on the edge of the film: it pushes the film aside, and the film pushes it out again. */
 internal fun Modifier.panelWithFilm(glide: FilmGlide, stage: SideStageLayout, slideDirection: Int): Modifier =
     graphicsLayer {
-        alpha = glide.stageAlpha
-        val shift = glide.panelShift.toPx()
+        val shift = glide.edgeShift(stage).toPx()
         if (stage.panelIsBelow()) translationY = shift else translationX = shift * slideDirection
     }
 
-/** Swiping the panel away brings the film back under the finger. What scrolls the same way in the panel comes first. */
+/** What stands below the film goes with its lower edge. */
+@Composable
+internal fun Modifier.belowFilm(stage: SideStageLayout): Modifier {
+    val glide = LocalFilmGlide.current ?: return this
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    return graphicsLayer {
+        val film = glide.rect
+        translationY = (film.y + film.height - stage.video.y - stage.video.height).toPx()
+        if (!stage.panelIsBelow()) translationX = (film.x - stage.video.x).toPx() * direction
+    }
+}
+
+/** A panel on its way out is no longer there for a finger, so a second tap does not choose anything again. */
+internal fun Modifier.ignoresTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
+}
+
+/**
+ * Swiping the panel away brings the film back, and the panel stays under the finger. What scrolls the same way in the
+ * panel comes first.
+ */
 @Composable
 internal fun Modifier.pullsFilmBack(
     glide: FilmGlide,
@@ -325,14 +381,10 @@ internal fun Modifier.pullsFilmBack(
     onBack: () -> Unit,
 ): Modifier {
     val below = stage.panelIsBelow()
-    val way = with(LocalDensity.current) {
-        val edge = if (below) {
-            glide.full.height - stage.video.y - stage.video.height
-        } else {
-            glide.full.width - stage.video.x - stage.video.width
-        }
-        edge.coerceIn(1.dp, LongestPull).toPx() * if (below) 1 else slideDirection
-    }
+    val edge = if (below) stage.video.y + stage.video.height else stage.video.x + stage.video.width
+    val length = ((if (below) glide.full.height else glide.full.width) - edge).coerceAtLeast(1.dp)
+    val way = with(LocalDensity.current) { length.toPx() } * if (below) 1 else slideDirection
+    val staysFrom = 1f - (1f - StaysAsideFrom) * (LongestPull / length).coerceAtMost(1f)
     val latestOnBack = rememberUpdatedState(onBack)
     DisposableEffect(glide, enabled) {
         // Closed by something else under the finger.
@@ -342,7 +394,7 @@ internal fun Modifier.pullsFilmBack(
         state = rememberDraggableState { delta -> glide.pull(delta / way) },
         orientation = if (below) Orientation.Vertical else Orientation.Horizontal,
         enabled = enabled && !glide.goesBack,
-        onDragStopped = { velocity -> if (glide.letGo(velocity / way)) latestOnBack.value() },
+        onDragStopped = { velocity -> if (glide.letGo(velocity / way, staysFrom)) latestOnBack.value() },
     )
 }
 

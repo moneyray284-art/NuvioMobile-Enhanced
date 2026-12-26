@@ -15,7 +15,24 @@ final class PlayerAudioSessionController: NSObject, CXCallObserverDelegate {
     var onRouteChanged: ((_ lostHeadphones: Bool) -> Void)?
     private var routeObserver: NSObjectProtocol?
 
+    private static let activationLock = NSLock()
+    private static var storedActivations = 0
+    /// How often a player has taken the audio session, which belongs to the whole app.
+    private static var activations: Int {
+        get {
+            activationLock.lock()
+            defer { activationLock.unlock() }
+            return storedActivations
+        }
+        set {
+            activationLock.lock()
+            defer { activationLock.unlock() }
+            storedActivations = newValue
+        }
+    }
+
     func activate() {
+        Self.activations += 1
         if !isActive {
             isActive = true
             callObserver.setDelegate(self, queue: .main)
@@ -80,7 +97,9 @@ final class PlayerAudioSessionController: NSObject, CXCallObserverDelegate {
         }
     }
 
-    func deactivate() {
+    /// Stops watching the audio session and returns what switches it off. While a film still plays that takes half a
+    /// second, so it is meant to run off the main thread once the film is closed.
+    func deactivate() -> () -> Void {
         isActive = false
         if let routeObserver {
             NotificationCenter.default.removeObserver(routeObserver)
@@ -96,10 +115,15 @@ final class PlayerAudioSessionController: NSObject, CXCallObserverDelegate {
             self.activeObserver = nil
         }
         isInterrupted = false
-        do {
-            try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        } catch {
-            print("[NowPlaying] Failed to deactivate audio session: \(error)")
+        let activation = Self.activations
+        return {
+            // A film that hangs can take so long to close that the next player has the session by then.
+            guard Self.activations == activation else { return }
+            do {
+                try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            } catch {
+                print("[NowPlaying] Failed to deactivate audio session: \(error)")
+            }
         }
     }
 

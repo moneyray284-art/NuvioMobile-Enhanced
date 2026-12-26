@@ -33,6 +33,7 @@ import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.trakt.shouldUseTraktMoreLikeThis
 import com.nuvio.app.features.watched.WatchedClock
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -55,7 +56,19 @@ object MetaDetailsRepository {
         val baseMeta: MetaDetails,
         val metaScreenMeta: MetaDetails? = null,
         val metaScreenSettingsFingerprint: String? = null,
-    )
+        val fetchedAtMs: Long = nowMs(),
+    ) {
+        /** What a media server has changes at any time, and links to streams stop working. */
+        private val changesOften: Boolean by lazy {
+            ServerItemRef.parse(baseMeta.id) != null || baseMeta.videos.any { it.streams.isNotEmpty() }
+        }
+
+        fun isNewerThan(maxAgeMs: Long): Boolean =
+            nowMs() - fetchedAtMs in 0 until if (changesOften) minOf(maxAgeMs, CHANGING_META_MAX_AGE_MS) else maxAgeMs
+    }
+
+    /** Replaced in tests only. */
+    internal var nowMs: () -> Long = WatchedClock::nowEpochMs
 
     private val log = Logger.withTag("MetaDetailsRepo")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -67,6 +80,9 @@ object MetaDetailsRepository {
         maxWeight = MAX_CACHED_META_VIDEOS,
         weigh = { entry -> 1 + maxOf(entry.baseMeta.videos.size, entry.metaScreenMeta?.videos?.size ?: 0) },
     )
+    private val fetches = SharedRequests<MetaDetails?>(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    @Volatile
+    private var cacheGeneration = 0
 
     fun load(type: String, id: String) {
         log.d { "load() called — type=$type id=$id" }
@@ -80,7 +96,10 @@ object MetaDetailsRepository {
         val mdbListSettings = MdbListSettingsRepository.snapshot()
         val metaScreenSettingsFingerprint = buildMetaScreenSettingsFingerprint(mdbListSettings)
 
-        cachedMetaByRequestKey[requestKey]?.let { cachedEntry ->
+        val keptEntry = cachedMetaByRequestKey[requestKey]
+        // The title on screen stays as it is, however long the film took.
+        val usableEntry = keptEntry?.takeIf { requestKey == activeRequestKey || it.isNewerThan(META_MAX_AGE_MS) }
+        usableEntry?.let { cachedEntry ->
             cachedEntry.metaScreenMeta
                 ?.takeIf { cachedEntry.metaScreenSettingsFingerprint == metaScreenSettingsFingerprint }
                 ?.let { cachedMeta ->
@@ -127,7 +146,8 @@ object MetaDetailsRepository {
             return
         }
 
-        val savedOfflineMeta = OfflineMetadataRepository.getSavedMetaDetails(id)
+        // Shown until the new details are here, and kept where they can't be loaded.
+        val savedOfflineMeta = OfflineMetadataRepository.getSavedMetaDetails(id) ?: keptEntry?.baseMeta
         val isOffline = NetworkStatusRepository.uiState.value.isOfflineLike
 
         if (isOffline && publishSavedOfflineMeta(savedOfflineMeta, type, id, requestKey, "Offline")) return
@@ -279,6 +299,8 @@ object MetaDetailsRepository {
     }
 
     fun clearCachedMetadata() {
+        fetches.forget()
+        cacheGeneration += 1
         cachedMetaByRequestKey.clear()
     }
 
@@ -288,27 +310,47 @@ object MetaDetailsRepository {
 
     fun clear() {
         activeRequestKey = null
-        cachedMetaByRequestKey.clear()
+        clearCachedMetadata()
         _uiState.value = MetaDetailsUiState()
     }
 
+    /**
+     * The details without what only their own screen needs. They are used again for a few hours, and
+     * after that only where they can't be loaded. With [strictMaxAgeMs] older ones are never used.
+     */
     suspend fun fetch(
         type: String,
         id: String,
         cacheResult: Boolean = true,
         useCache: Boolean = true,
+        strictMaxAgeMs: Long? = null,
     ): MetaDetails? {
         val requestKey = "$type:$id"
-        if (useCache) {
-            cachedMetaByRequestKey[requestKey]?.let { return it.baseMeta }
-        }
-        ServerItemRef.parse(id)?.let { ref ->
-            return runCatching { ServerCatalog.details(ref).meta }
-                .onFailure { if (it is CancellationException) throw it }
-                .getOrNull()
-                ?.also { if (cacheResult) cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = it) }
-        }
+        val kept = if (useCache) cachedMetaByRequestKey[requestKey] else null
+        if (kept != null && kept.isNewerThan(strictMaxAgeMs ?: META_MAX_AGE_MS)) return kept.baseMeta
 
+        val generation = cacheGeneration
+        fun keep(meta: MetaDetails) {
+            // Not what was loaded with other settings, before everything was cleared.
+            if (!cacheResult || generation != cacheGeneration) return
+            if (cachedMetaByRequestKey[requestKey]?.baseMeta !== meta) {
+                cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = meta)
+            }
+        }
+        val meta = fetches.run(requestKey) {
+            // Kept here as well, for when nobody waits for it any more.
+            val serverItem = ServerItemRef.parse(id)
+            (if (serverItem != null) fetchServerMeta(serverItem) else fetchMeta(type, id))?.also(::keep)
+        }
+        return meta?.also(::keep) ?: kept?.baseMeta.takeIf { strictMaxAgeMs == null }
+    }
+
+    private suspend fun fetchServerMeta(ref: ServerItemRef): MetaDetails? =
+        runCatching { ServerCatalog.details(ref).meta }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
+
+    private suspend fun fetchMeta(type: String, id: String): MetaDetails? {
         val metaLookupId = resolveMetaLookupId(itemId = id, itemType = type)
         val manifests = findReadyMetaManifests(type = type, id = metaLookupId)
 
@@ -318,11 +360,7 @@ object MetaDetailsRepository {
             }
         }
 
-        return (meta ?: tryFetchTmdbFallbackMeta(type = type, id = id))?.also { result ->
-            if (cacheResult) {
-                cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = result)
-            }
-        }
+        return meta ?: tryFetchTmdbFallbackMeta(type = type, id = id)
     }
 
     private val backgroundBackoffUntilByHost = mutableMapOf<String, Long>()
@@ -442,8 +480,18 @@ object MetaDetailsRepository {
     }
 
     private const val FETCH_TIMEOUT_MS = 5_000L
-    private const val MAX_CACHED_META_ENTRIES = 30
-    private const val MAX_CACHED_META_VIDEOS = 1_500
+
+    /**
+     * Home needs every show somebody watches each time it opens. With less room than that, the first
+     * ones are gone before the last ones are in, and all of them load every time. An episode takes
+     * a little over 1 KB.
+     */
+    private const val MAX_CACHED_META_ENTRIES = 200
+    private const val MAX_CACHED_META_VIDEOS = 8_000
+
+    /** New episodes and changed dates are there after this long at the latest. */
+    private const val META_MAX_AGE_MS = 3L * 60L * 60_000L
+    private const val CHANGING_META_MAX_AGE_MS = 10L * 60_000L
     private const val ADDON_META_TIMEOUT_MS = 10_000L
     private const val METADATA_PROVIDER_READY_TIMEOUT_MS = 10_000L
     private const val TMDB_ENRICH_TIMEOUT_MS = 5_000L

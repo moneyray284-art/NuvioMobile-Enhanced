@@ -1,5 +1,6 @@
 package com.nuvio.app.features.trakt
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Instant
 import kotlinx.serialization.encodeToString
@@ -86,8 +87,13 @@ internal class MemoryTraktSyncStore : TraktSyncPayloadStore {
     val playback = mutableMapOf<Int, String>()
     var saves = 0
     var playbackSaves = 0
+    /** A profile in here only gets its snapshot once this completes. */
+    val slowProfiles = mutableMapOf<Int, CompletableDeferred<Unit>>()
 
-    override fun load(profileId: Int): String? = payloads[profileId]
+    override fun load(profileId: Int): String? {
+        slowProfiles[profileId]?.let { runBlocking { it.await() } }
+        return payloads[profileId]
+    }
 
     override fun save(profileId: Int, payload: String) {
         saves += 1

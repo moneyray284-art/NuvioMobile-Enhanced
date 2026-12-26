@@ -25,14 +25,14 @@ object AppMemoryRelief {
         platformRelease?.invoke()
     }
 
+    // The details of the titles stay: they take a few MB, and Home would load every show again after
+    // the film. They go where memory really runs low.
     fun beforePlayback() {
-        MetaDetailsRepository.trimCachedMetadata()
         StreamSearchSessions.releaseIdleSessions()
     }
 
     fun beforeSourceScraping() {
         HomeHeroTrailerPlaybackController.forceStop()
-        MetaDetailsRepository.trimCachedMetadata()
         platformRelease?.invoke()
     }
 }

@@ -447,22 +447,24 @@ private fun PlayerScreenRuntime.switchToPreparedLiveChannel(channel: LiveTvChann
     )
 }
 
+/** @param picked chosen in a panel while the film plays, so the loading screen covers both before anything changes. */
 internal fun PlayerScreenRuntime.switchToSource(
     stream: StreamItem,
     saveForReuse: Boolean = true,
+    picked: Boolean = false,
 ) {
     // An engine link ends with its session, so it is never kept for reuse.
     val shownSources = PlayerStreamsRepository.sourceState.value.allStreams
-    if (prepareUsenetForPlayer(stream, activeSeasonNumber, activeEpisodeNumber, shownSources) { switchToSource(it, saveForReuse = false) }) return
-    if (prepareServerForPlayer(stream) { switchToSource(it) }) return
+    if (prepareUsenetForPlayer(stream, activeSeasonNumber, activeEpisodeNumber, shownSources) { switchToSource(it, saveForReuse = false, picked = picked) }) return
+    if (prepareServerForPlayer(stream) { switchToSource(it, picked = picked) }) return
     // The resolved URL expires after a few hours, so it isn't kept for reuse.
-    if (resolveYouTubeForPlayer(stream) { switchToSource(it, saveForReuse = false) }) return
+    if (resolveYouTubeForPlayer(stream) { switchToSource(it, saveForReuse = false, picked = picked) }) return
     if (
         resolveDebridForPlayer(
             stream = stream,
             season = activeSeasonNumber,
             episode = activeEpisodeNumber,
-            onResolved = { switchToSource(it) },
+            onResolved = { switchToSource(it, picked = picked) },
             onStale = {
                 val vid = activeVideoId
                 if (vid != null) {
@@ -492,6 +494,10 @@ internal fun PlayerScreenRuntime.switchToSource(
             "selected source already active addon=${stream.addonName} stream=${stream.streamLabel} " +
                 "url=${InAppLogger.redactUrl(url)}",
         )
+        return
+    }
+    if (picked) {
+        startBehindLoadingScreen { switchToSource(stream, saveForReuse) }
         return
     }
     flushWatchProgress()
@@ -535,6 +541,7 @@ internal fun PlayerScreenRuntime.switchToSource(
 /**
  * @param autoSelection non-null when auto source selection picked [stream]: the sources it tried
  * before it, so the fallback to the next matching source goes on from them.
+ * @param picked chosen in a panel while the film plays, so the loading screen covers both before anything changes.
  */
 internal fun PlayerScreenRuntime.switchToEpisodeStream(
     stream: StreamItem,
@@ -543,10 +550,18 @@ internal fun PlayerScreenRuntime.switchToEpisodeStream(
     saveForReuse: Boolean = true,
     isAutoPlay: Boolean = false,
     autoSelection: PlayerSourceFallbackTried? = null,
+    picked: Boolean = false,
 ) {
     if (
         prepareUsenetForPlayer(stream, episode.season, episode.episode, PlayerStreamsRepository.episodeStreamsState.value.allStreams) { prepared ->
-            switchToEpisodeStream(prepared, episode, saveForReuse = false, isAutoPlay = isAutoPlay, autoSelection = autoSelection)
+            switchToEpisodeStream(
+                prepared,
+                episode,
+                saveForReuse = false,
+                isAutoPlay = isAutoPlay,
+                autoSelection = autoSelection,
+                picked = picked,
+            )
         }
     ) return
     if (
@@ -557,6 +572,7 @@ internal fun PlayerScreenRuntime.switchToEpisodeStream(
                 serverResumeMs = newerServerResumeMs(it, episode),
                 isAutoPlay = isAutoPlay,
                 autoSelection = autoSelection,
+                picked = picked,
             )
         }
     ) return
@@ -568,6 +584,7 @@ internal fun PlayerScreenRuntime.switchToEpisodeStream(
                 saveForReuse = false,
                 isAutoPlay = isAutoPlay,
                 autoSelection = autoSelection,
+                picked = picked,
             )
         }
     ) return
@@ -577,7 +594,7 @@ internal fun PlayerScreenRuntime.switchToEpisodeStream(
             season = episode.season,
             episode = episode.episode,
             onResolved = { resolvedStream ->
-                switchToEpisodeStream(resolvedStream, episode, isAutoPlay = isAutoPlay, autoSelection = autoSelection)
+                switchToEpisodeStream(resolvedStream, episode, isAutoPlay = isAutoPlay, autoSelection = autoSelection, picked = picked)
             },
             onStale = {
                 PlayerStreamsRepository.loadEpisodeStreams(
@@ -597,6 +614,10 @@ internal fun PlayerScreenRuntime.switchToEpisodeStream(
     }
     if (openExternalSourceUrl(stream)) return
     val url = stream.playableDirectUrl ?: return
+    if (picked && (url != activeSourceUrl || episode.id != activeVideoId)) {
+        startBehindLoadingScreen { switchToEpisodeStream(stream, episode, serverResumeMs, saveForReuse, isAutoPlay, autoSelection) }
+        return
+    }
     countEpisodeSwitch(isAutoPlay)
     resetEpisodePanelAndNextEpisodeState()
     flushWatchProgress()
@@ -734,11 +755,15 @@ internal fun PlayerScreenRuntime.playNextEpisode(automatic: Boolean = false) {
         currentStreamBingeGroup = currentStreamBingeGroup,
         skipCountdown = skipCountdown,
         onDownloadedEpisodeSelected = { item, episode ->
-            if (isCurrentRequest()) switchToDownloadedEpisode(item, episode, isAutoPlay = nextEpisodeAutoPlayAutomatic)
+            if (isCurrentRequest()) startBehindLoadingScreen { switchToDownloadedEpisode(item, episode, isAutoPlay = automatic) }
         },
         onEpisodeStreamSelected = { stream, episode, tried ->
-            // Auto source selection picked it, whether or not the user asked for the episode.
-            if (isCurrentRequest()) switchToEpisodeStream(stream, episode, isAutoPlay = nextEpisodeAutoPlayAutomatic, autoSelection = tried)
+            if (isCurrentRequest()) {
+                // Auto source selection picked it, whether or not the user asked for the episode.
+                val start = { switchToEpisodeStream(stream, episode, isAutoPlay = nextEpisodeAutoPlayAutomatic, autoSelection = tried) }
+                // Without a link it is prepared first, and the old film plays on until then.
+                if (stream.playableDirectUrl != null) behindLoadingScreen(start) else start()
+            }
         },
         onManualSelectionRequired = { nextVideo ->
             if (isCurrentRequest()) {

@@ -394,14 +394,14 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         applyPreferredServerAudioTrack()
     }
 
-    LaunchedEffect(playbackSnapshot.isLoading, playerController, preferredAudioLanguageTargets) {
+    LaunchedEffect(steadySnapshot.isLoading, playerController, preferredAudioLanguageTargets) {
         if (!playbackSnapshot.isLoading && playerController != null) {
             refreshTracks()
         }
     }
 
     LaunchedEffect(
-        playbackSnapshot.isLoading,
+        steadySnapshot.isLoading,
         playerController,
         playerControllerSourceUrl,
         activeSourceUrl,
@@ -411,13 +411,13 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         if (!playbackSnapshot.isLoading) loadChaptersIfNeeded()
     }
 
-    LaunchedEffect(playbackSnapshot.chapters, chapters, playerSettingsUiState.androidExoChaptersEnabled) {
+    LaunchedEffect(steadySnapshot.chapters, chapters, playerSettingsUiState.androidExoChaptersEnabled) {
         adoptSnapshotChaptersIfNeeded()
     }
 
     LaunchedEffect(
         playerController,
-        playbackSnapshot.isLoading,
+        steadySnapshot.isLoading,
         preferredAudioSelectionApplied,
         preferredSubtitleSelectionApplied,
         trackPreferenceRestoreApplied,
@@ -466,8 +466,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         activeSourceUrl,
         activePlaybackSourceUrl,
         p2pResolvedSourceUrl,
-        playbackSnapshot.isLoading,
-        playbackSnapshot.durationMs,
+        steadySnapshot.isLoading,
+        steadySnapshot.durationMs,
         activeInitialPositionMs,
         activeInitialProgressFraction,
         initialSeekApplied,
@@ -768,7 +768,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         }
     }
 
-    LaunchedEffect(playbackSnapshot.isPlaying, parentalWarnings) {
+    LaunchedEffect(steadySnapshot.isPlaying, parentalWarnings) {
         if (playbackSnapshot.isPlaying) {
             tryShowParentalGuide()
         }
@@ -844,6 +844,112 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         }
     }
 
+    BindSkipButtonEffect()
+
+    LaunchedEffect(
+        playerMetaVideos,
+        shuffleSettings,
+        profileId,
+        parentMetaId,
+        activeSeasonNumber,
+        activeEpisodeNumber,
+        watchProgressUiState.entries,
+        watchedUiState.watchedKeys,
+    ) {
+        if (!isSeries || playerMetaVideos.isEmpty()) {
+            nextEpisodeInfo = null
+            return@LaunchedEffect
+        }
+        val curSeason = activeSeasonNumber ?: return@LaunchedEffect
+        val curEpisode = activeEpisodeNumber ?: return@LaunchedEffect
+        val nextVideo = if (shuffleSettings.enabled) {
+            EpisodeShuffleRepository.shuffle.select(
+                profileId, parentMetaId, playerMetaVideos, shuffleSettings.includeWatched,
+                watchedShuffleEpisodes(parentMetaId, parentMetaType, playerMetaVideos, watchedUiState.watchedKeys),
+                shuffleEpisodeProgress(parentMetaId, watchProgressUiState.entries),
+                ShuffleSurface.PLAYBACK, current = curSeason to curEpisode,
+            )
+        } else {
+            EpisodeShuffleRepository.shuffle.clearSelection(profileId, parentMetaId, ShuffleSurface.PLAYBACK)
+            PlayerNextEpisodeRules.resolveNextEpisode(
+                videos = playerMetaVideos,
+                currentSeason = curSeason,
+                currentEpisode = curEpisode,
+            )
+        }
+        val nextSeason = nextVideo?.season
+        val nextEpisode = nextVideo?.episode
+        nextEpisodeInfo = if (nextVideo != null && nextSeason != null && nextEpisode != null) {
+            val playbackVideoId = buildPlaybackVideoId(
+                parentMetaId = parentMetaId,
+                seasonNumber = nextSeason,
+                episodeNumber = nextEpisode,
+                fallbackVideoId = nextVideo.id,
+            )
+            val isWatched = watchProgressUiState.progressForVideo(
+                videoId = playbackVideoId,
+                parentMetaId = parentMetaId,
+                seasonNumber = nextSeason,
+                episodeNumber = nextEpisode,
+            )?.isEffectivelyCompleted == true || WatchingState.isEpisodeWatched(
+                watchedKeys = watchedUiState.watchedKeys,
+                metaType = parentMetaType,
+                metaId = parentMetaId,
+                episode = nextVideo,
+            )
+            NextEpisodeInfo(
+                videoId = nextVideo.id,
+                season = nextSeason,
+                episode = nextEpisode,
+                title = nextVideo.title,
+                thumbnail = nextVideo.thumbnail,
+                overview = nextVideo.overview,
+                released = nextVideo.released,
+                hasAired = PlayerNextEpisodeRules.hasEpisodeAired(nextVideo.released),
+                isWatched = isWatched,
+                unairedMessage = if (!PlayerNextEpisodeRules.hasEpisodeAired(nextVideo.released)) {
+                    "$airsPrefix ${nextVideo.released ?: tbaLabel}"
+                } else null,
+            )
+        } else null
+    }
+
+    LaunchedEffect(steadySnapshot.isEnded) {
+        if (playbackSnapshot.isEnded && nextEpisodeCardDismissed &&
+            playerSettingsUiState.streamAutoPlayNextEpisodeEnabled &&
+            nextEpisodeInfo?.hasAired == true
+        ) {
+            nextEpisodeCardDismissed = false
+        }
+    }
+
+    BindNextEpisodeCheckEffect()
+
+    LaunchedEffect(isMoviePlayback, playerSettingsUiState.movieRecommendationsEnabled, playerMeta?.id, playerMeta?.moreLikeThisSource) {
+        val meta = playerMeta
+        if (!isMoviePlayback || !playerSettingsUiState.movieRecommendationsEnabled || meta == null || meta.id != parentMetaId) {
+            playerMoreLikeThis = null
+            return@LaunchedEffect
+        }
+        playerMoreLikeThis = runCatching {
+            MetaDetailsRepository.withPreferredMoreLikeThis(
+                meta = meta,
+                fallbackItemId = parentMetaId,
+                fallbackItemType = parentMetaType,
+            ).moreLikeThis
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull()
+    }
+
+    BindMovieRecommendationsEffect()
+
+    LaunchedEffect(stillWatchingCountdown != null, steadySnapshot.isPlaying) {
+        onStillWatchingPlaybackChanged(playbackSnapshot.isPlaying)
+    }
+}
+
+@Composable
+private fun PlayerScreenRuntime.BindSkipButtonEffect() {
     LaunchedEffect(
         playbackSnapshot.positionMs, playbackSnapshot.durationMs, playbackSnapshot.isPlaying,
         playbackSnapshot.isEnded, skipIntervals,
@@ -923,84 +1029,10 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
             notification?.let { NuvioToastController.show(it, AUTO_SKIP_NOTIFICATION_DURATION_MS) }
         }
     }
+}
 
-    LaunchedEffect(
-        playerMetaVideos,
-        shuffleSettings,
-        profileId,
-        parentMetaId,
-        activeSeasonNumber,
-        activeEpisodeNumber,
-        watchProgressUiState.entries,
-        watchedUiState.watchedKeys,
-    ) {
-        if (!isSeries || playerMetaVideos.isEmpty()) {
-            nextEpisodeInfo = null
-            return@LaunchedEffect
-        }
-        val curSeason = activeSeasonNumber ?: return@LaunchedEffect
-        val curEpisode = activeEpisodeNumber ?: return@LaunchedEffect
-        val nextVideo = if (shuffleSettings.enabled) {
-            EpisodeShuffleRepository.shuffle.select(
-                profileId, parentMetaId, playerMetaVideos, shuffleSettings.includeWatched,
-                watchedShuffleEpisodes(parentMetaId, parentMetaType, playerMetaVideos, watchedUiState.watchedKeys),
-                shuffleEpisodeProgress(parentMetaId, watchProgressUiState.entries),
-                ShuffleSurface.PLAYBACK, current = curSeason to curEpisode,
-            )
-        } else {
-            EpisodeShuffleRepository.shuffle.clearSelection(profileId, parentMetaId, ShuffleSurface.PLAYBACK)
-            PlayerNextEpisodeRules.resolveNextEpisode(
-                videos = playerMetaVideos,
-                currentSeason = curSeason,
-                currentEpisode = curEpisode,
-            )
-        }
-        val nextSeason = nextVideo?.season
-        val nextEpisode = nextVideo?.episode
-        nextEpisodeInfo = if (nextVideo != null && nextSeason != null && nextEpisode != null) {
-            val playbackVideoId = buildPlaybackVideoId(
-                parentMetaId = parentMetaId,
-                seasonNumber = nextSeason,
-                episodeNumber = nextEpisode,
-                fallbackVideoId = nextVideo.id,
-            )
-            val isWatched = watchProgressUiState.progressForVideo(
-                videoId = playbackVideoId,
-                parentMetaId = parentMetaId,
-                seasonNumber = nextSeason,
-                episodeNumber = nextEpisode,
-            )?.isEffectivelyCompleted == true || WatchingState.isEpisodeWatched(
-                watchedKeys = watchedUiState.watchedKeys,
-                metaType = parentMetaType,
-                metaId = parentMetaId,
-                episode = nextVideo,
-            )
-            NextEpisodeInfo(
-                videoId = nextVideo.id,
-                season = nextSeason,
-                episode = nextEpisode,
-                title = nextVideo.title,
-                thumbnail = nextVideo.thumbnail,
-                overview = nextVideo.overview,
-                released = nextVideo.released,
-                hasAired = PlayerNextEpisodeRules.hasEpisodeAired(nextVideo.released),
-                isWatched = isWatched,
-                unairedMessage = if (!PlayerNextEpisodeRules.hasEpisodeAired(nextVideo.released)) {
-                    "$airsPrefix ${nextVideo.released ?: tbaLabel}"
-                } else null,
-            )
-        } else null
-    }
-
-    LaunchedEffect(playbackSnapshot.isEnded) {
-        if (playbackSnapshot.isEnded && nextEpisodeCardDismissed &&
-            playerSettingsUiState.streamAutoPlayNextEpisodeEnabled &&
-            nextEpisodeInfo?.hasAired == true
-        ) {
-            nextEpisodeCardDismissed = false
-        }
-    }
-
+@Composable
+private fun PlayerScreenRuntime.BindNextEpisodeCheckEffect() {
     LaunchedEffect(
         activePlaybackKey,
         playbackSnapshot,
@@ -1016,6 +1048,8 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         playerSettingsUiState.streamAutoPlayNextEpisodeEnabled,
         nextEpisodeCardDismissed,
     ) {
+        // Another film is about to start, and a moment of buffering does not stop that any more.
+        if (loadingScreenCovers) return@LaunchedEffect
         val shouldShow = nextEpisodeInfo != null && !nextEpisodeCardDismissed && !playbackSnapshot.discExtraPlaying &&
             isAtNextEpisodeThreshold()
         if (nextEpisodeAutoPlayAutomatic &&
@@ -1044,23 +1078,10 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
             cancelStillWatchingPrompt()
         }
     }
+}
 
-    LaunchedEffect(isMoviePlayback, playerSettingsUiState.movieRecommendationsEnabled, playerMeta?.id, playerMeta?.moreLikeThisSource) {
-        val meta = playerMeta
-        if (!isMoviePlayback || !playerSettingsUiState.movieRecommendationsEnabled || meta == null || meta.id != parentMetaId) {
-            playerMoreLikeThis = null
-            return@LaunchedEffect
-        }
-        playerMoreLikeThis = runCatching {
-            MetaDetailsRepository.withPreferredMoreLikeThis(
-                meta = meta,
-                fallbackItemId = parentMetaId,
-                fallbackItemType = parentMetaType,
-            ).moreLikeThis
-        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-            .getOrNull()
-    }
-
+@Composable
+private fun PlayerScreenRuntime.BindMovieRecommendationsEffect() {
     LaunchedEffect(
         playbackSnapshot.positionMs,
         playbackSnapshot.durationMs,
@@ -1094,10 +1115,6 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         }
         movieRecommendationStage = stage
         showMovieRecommendationCard = stage > movieRecommendationDismissedStage
-    }
-
-    LaunchedEffect(stillWatchingCountdown != null, playbackSnapshot.isPlaying) {
-        onStillWatchingPlaybackChanged(playbackSnapshot.isPlaying)
     }
 }
 

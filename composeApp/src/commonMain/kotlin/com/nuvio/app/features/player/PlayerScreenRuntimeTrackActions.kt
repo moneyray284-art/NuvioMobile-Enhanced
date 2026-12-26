@@ -205,21 +205,7 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
 ) {
     if (isUserExplicitSubtitleSelection) return
 
-    val preferredSubtitleLanguage = normalizeLanguageCode(
-        playerSettingsUiState.preferredSubtitleLanguage,
-    )
-    val preferredSubtitleTargets = if (
-        preferredSubtitleLanguage == SubtitleLanguageOption.NONE ||
-        preferredSubtitleLanguage == SubtitleLanguageOption.FORCED
-    ) {
-        emptyList()
-    } else {
-        resolvePreferredSubtitleLanguageTargets(
-            preferredSubtitleLanguage = playerSettingsUiState.preferredSubtitleLanguage,
-            secondaryPreferredSubtitleLanguage = playerSettingsUiState.secondaryPreferredSubtitleLanguage,
-            deviceLanguages = DeviceLanguagePreferences.preferredLanguageCodes(),
-        )
-    }
+    val preferredSubtitleTargets = preferredSubtitleLanguageTargets
     if (preferredSubtitleSelectionApplied) {
         // Addon subtitles can arrive after the first pass settled on a lower-ranked language or on none;
         // run the selection again when one ranks higher than the current choice.

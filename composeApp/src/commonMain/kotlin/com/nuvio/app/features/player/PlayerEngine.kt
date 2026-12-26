@@ -39,6 +39,13 @@ interface PlayerEngineController {
     fun applyAudioLanguagePreferences(languages: List<String>)
     fun selectAudioTrack(index: Int)
     fun selectSubtitleTrack(index: Int)
+    /**
+     * Asked for every file once its tracks are known and before any of them is loaded, where the platform can wait
+     * for that. Null leaves the choice to the player until [selectSubtitleTrack].
+     */
+    fun setStartSubtitleChooser(
+        chooser: ((audioTracks: List<AudioTrack>, subtitleTracks: List<SubtitleTrack>) -> StartSubtitles?)?,
+    ) {}
     fun setSubtitleUri(url: String)
     fun clearExternalSubtitle()
     fun clearExternalSubtitleAndSelect(trackIndex: Int)

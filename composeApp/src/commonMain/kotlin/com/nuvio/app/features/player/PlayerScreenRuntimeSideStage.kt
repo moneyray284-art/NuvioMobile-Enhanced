@@ -116,8 +116,8 @@ private fun PlayerScreenRuntime.RenderAroundSmallFilm(
             } else {
                 null
             },
-            isPlaying = playbackSnapshot.isPlaying,
-            isLoading = playbackSnapshot.isLoading,
+            isPlaying = steadySnapshot.isPlaying,
+            isLoading = steadySnapshot.isLoading,
             snapshot = { playbackSnapshot },
             positionMs = { scrubbingPositionMs ?: playbackSnapshot.positionMs },
             onTogglePlayback = { togglePlayback() },
@@ -134,6 +134,7 @@ private fun PlayerScreenRuntime.RenderAroundSmallFilm(
                 null
             },
             dock = { maxWidth -> RenderSideStageDock(maxWidth, leaves, metrics) },
+            modifier = Modifier.belowFilm(layout),
         )
         Box(Modifier.sideStageRect(layout.video).consumeWindowInsets(WindowInsets.safeContent)) {
             RenderSideStageSeekPicture()
@@ -206,7 +207,7 @@ private fun PlayerScreenRuntime.RenderSideStageSeekPicture() {
 @Composable
 private fun PlayerScreenRuntime.sideStageNoticeContent(): SideStageNoticeContent? {
     val interval = activeSkipInterval
-    val skip = interval?.internalSkipAction(skipIntervals, playbackSnapshot.durationMs)
+    val skip = interval?.internalSkipAction(skipIntervals, steadySnapshot.durationMs)
     val countdown = nextEpisodeAutoPlayCountdown
     val stillWatching = stillWatchingCountdown
     val hasNext = isSeries && nextEpisodeInfo?.hasAired == true
@@ -286,9 +287,17 @@ private fun PlayerScreenRuntime.RenderSideStageDock(maxWidth: Dp, leaves: Boolea
     fun switching(button: PlayerToolbarButton, action: () -> Unit): () -> Unit =
         leaving { if (open != button) action() }
 
+    val chapterPositionMs by remember(this) {
+        derivedStateOf {
+            val currentChapters = chapters
+            val index = PlayerChapters.indexAt(currentChapters, playbackSnapshot.positionMs)
+            if (index >= 0) currentChapters[index].startMs else -1L
+        }
+    }
+
     PlayerControlActions(
-        playbackSnapshot = playbackSnapshot,
-        displayedPositionMs = playbackSnapshot.positionMs,
+        playbackSnapshot = steadySnapshot,
+        displayedPositionMs = chapterPositionMs,
         showRemainingTime = showRemainingTime,
         onRuntimeClick = {},
         metrics = metrics,
@@ -358,13 +367,13 @@ private fun PlayerScreenRuntime.RenderSideStageDock(maxWidth: Dp, leaves: Boolea
             { PlayerOrientationPreference.toggle() }
         } else null,
         isPortraitPlayback = portraitPlayback,
-        onCastClick = if (playbackSnapshot.castAvailable || playbackSnapshot.castDeviceName != null) {
+        onCastClick = if (steadySnapshot.castAvailable || steadySnapshot.castDeviceName != null) {
             { playerController?.showCastDialog() }
         } else null,
-        isCasting = playbackSnapshot.castDeviceName != null,
+        isCasting = steadySnapshot.castDeviceName != null,
         onPartyClick = if (partyAvailable) leaving { if (!partyOpen) openPartyPanel() } else null,
         partyActive = partyState.party != null,
-        onDiscTitlesClick = if (playbackSnapshot.discTitles.size > 1) leaving { if (!discTitlesOpen) openDiscTitlesPanel() } else null,
+        onDiscTitlesClick = if (steadySnapshot.discTitles.size > 1) leaving { if (!discTitlesOpen) openDiscTitlesPanel() } else null,
         onContentAdvisoryClick = if (parentalWarnings.isNotEmpty()) leaving { showParentalGuide = true } else null,
         dockFit = CinemaDockFit(maxWidth = maxWidth, openButton = if (leaves) lastOpen else open),
     )
@@ -389,7 +398,7 @@ internal fun PlayerScreenRuntime.openSideStageButton(): PlayerToolbarButton? = w
 }
 
 private val PlayerScreenRuntime.isDiscTitlesPanelOpen: Boolean
-    get() = showDiscTitlesPanel && playbackSnapshot.discTitles.size > 1
+    get() = showDiscTitlesPanel && steadySnapshot.discTitles.size > 1
 
 /** Any panel that lies over the full film in Cinema. The controls stay away behind it. */
 internal val PlayerScreenRuntime.isPickerOverFilm: Boolean

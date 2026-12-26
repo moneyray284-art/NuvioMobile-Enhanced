@@ -70,10 +70,10 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
         }
     }
 
-    func play() { playerVC?.playPlayback() }
-    func pause() { playerVC?.pausePlayback() }
-    func seekTo(positionMs: Int64) { playerVC?.seekToMs(positionMs) }
-    func seekBy(offsetMs: Int64) { playerVC?.seekByMs(offsetMs) }
+    func play() { playerVC?.whenEngineIsReady { $0.playPlayback() } }
+    func pause() { playerVC?.whenEngineIsReady { $0.pausePlayback() } }
+    func seekTo(positionMs: Int64) { playerVC?.whenEngineIsReady { $0.seekToMs(positionMs) } }
+    func seekBy(offsetMs: Int64) { playerVC?.whenEngineIsReady { $0.seekByMs(offsetMs) } }
     func setSystemControlHandler(handler: PlayerSystemControlHandler?) {
         if let handler {
             ensurePlayerViewController().systemControlHandler = handler
@@ -84,10 +84,10 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func getKeepsPlaybackInBackground() -> Bool {
         playerVC?.keepsPlaybackInBackground ?? false
     }
-    func retry() { playerVC?.retryPlayback() }
+    func retry() { playerVC?.whenEngineIsReady { $0.retryPlayback() } }
     func isPictureInPictureSupported() -> Bool { playerVC?.isPictureInPictureSupported() ?? false }
     func startPictureInPicture() { playerVC?.startPictureInPicture() }
-    func setVideoZoom(scale: Double) { playerVC?.setVideoZoom(scale) }
+    func setVideoZoom(scale: Double) { playerVC?.whenEngineIsReady { $0.setVideoZoom(scale) } }
     func setExperimentalSinglePrimaryPictureInPictureEnabled(enabled: Bool) {
         experimentalSinglePrimaryPictureInPictureEnabled = enabled
     }
@@ -96,13 +96,15 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
         subtitle: String?,
         artworkUrl: String?
     ) {
-        ensurePlayerViewController().updateNowPlayingMetadata(
-            title: title,
-            subtitle: subtitle,
-            artworkUrl: artworkUrl
-        )
+        ensurePlayerViewController().whenEngineIsReady {
+            $0.updateNowPlayingMetadata(
+                title: title,
+                subtitle: subtitle,
+                artworkUrl: artworkUrl
+            )
+        }
     }
-    func clearNowPlayingInfo() { playerVC?.clearNowPlayingInfo() }
+    func clearNowPlayingInfo() { playerVC?.whenEngineIsReady { $0.clearNowPlayingInfo() } }
     func setKeyboardShortcutsEnabled(enabled: Bool) {
         keyboardShortcutsEnabled = enabled
         playerVC?.setKeyboardShortcutsEnabled(enabled)
@@ -126,49 +128,51 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
         saturation: Int32,
         gamma: Int32
     ) {
-        ensurePlayerViewController().configureVideoOutput(
-            hardwareDecoder: hardwareDecoder,
-            targetColorspaceHint: targetColorspaceHint,
-            toneMapping: toneMapping,
-            hdrComputePeak: hdrComputePeak,
-            targetPrimaries: targetPrimaries,
-            targetTransfer: targetTransfer,
-            extendedDynamicRange: extendedDynamicRange,
-            deband: deband,
-            interpolation: interpolation,
-            brightness: Int(brightness),
-            contrast: Int(contrast),
-            saturation: Int(saturation),
-            gamma: Int(gamma)
-        )
+        ensurePlayerViewController().whenEngineIsReady {
+            $0.configureVideoOutput(
+                hardwareDecoder: hardwareDecoder,
+                targetColorspaceHint: targetColorspaceHint,
+                toneMapping: toneMapping,
+                hdrComputePeak: hdrComputePeak,
+                targetPrimaries: targetPrimaries,
+                targetTransfer: targetTransfer,
+                extendedDynamicRange: extendedDynamicRange,
+                deband: deband,
+                interpolation: interpolation,
+                brightness: Int(brightness),
+                contrast: Int(contrast),
+                saturation: Int(saturation),
+                gamma: Int(gamma)
+            )
+        }
     }
     func configureAudioOutput(audioOutput: String) {
-        ensurePlayerViewController().configureAudioOutput(audioOutput: audioOutput)
+        ensurePlayerViewController().whenEngineIsReady { $0.configureAudioOutput(audioOutput: audioOutput) }
     }
     func isNightModeSupported() -> Bool { MPVPlayerViewController.nightModeSupported }
     func setAnimeShaderPaths(paths: [String]) {
         animeShaderPaths = paths
-        playerVC?.setAnimeShaderPaths(paths)
+        playerVC?.whenEngineIsReady { $0.setAnimeShaderPaths(paths) }
     }
 
     func setMotionInterpolation(enabled: Bool) {
         motionInterpolation = enabled
-        playerVC?.setMotionInterpolation(enabled)
+        playerVC?.whenEngineIsReady { $0.setMotionInterpolation(enabled) }
     }
 
     func setNightMode(enabled: Bool, filter: String, label: String) {
-        ensurePlayerViewController().setNightMode(enabled, filter: (filter: filter, label: label))
+        ensurePlayerViewController().whenEngineIsReady { $0.setNightMode(enabled, filter: (filter: filter, label: label)) }
     }
 
     func applyAudioLanguagePreferences(languages: [String]) {
-        ensurePlayerViewController().applyAudioLanguagePreferences(languages)
+        ensurePlayerViewController().whenEngineIsReady { $0.applyAudioLanguagePreferences(languages) }
     }
-    func setPlaybackSpeed(speed: Float) { playerVC?.setSpeed(speed) }
+    func setPlaybackSpeed(speed: Float) { playerVC?.whenEngineIsReady { $0.setSpeed(speed) } }
     func getVolume() -> Float { playerVC?.getVolume() ?? 1.0 }
-    func setVolume(volume: Float) { playerVC?.setVolume(volume) }
-    func setMuted(muted: Bool) { playerVC?.setMuted(muted) }
+    func setVolume(volume: Float) { playerVC?.whenEngineIsReady { $0.setVolume(volume) } }
+    func setMuted(muted: Bool) { playerVC?.whenEngineIsReady { $0.setMuted(muted) } }
     func setEmbeddedPreviewMode(enabled: Bool) { ensurePlayerViewController().setEmbeddedPreviewMode(enabled) }
-    func setResizeMode(mode: Int32) { playerVC?.setResize(Int(mode)) }
+    func setResizeMode(mode: Int32) { playerVC?.whenEngineIsReady { $0.setResize(Int(mode)) } }
     func syncVideoSurfaceLayout(width: Double, height: Double) {
         playerVC?.syncVideoSurfaceLayout(size: CGSize(width: width, height: height))
     }
@@ -233,17 +237,23 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
         return t[Int(at)].codec
     }
 
-    func selectAudioTrack(trackId: Int32) { playerVC?.selectAudio(Int(trackId)) }
-    func selectSubtitleTrack(trackId: Int32) { playerVC?.selectSubtitle(Int(trackId)) }
-    func setSubtitleUrl(url: String) { playerVC?.addSubtitleUrl(url) }
+    func selectAudioTrack(trackId: Int32) { playerVC?.whenEngineIsReady { $0.selectAudio(Int(trackId)) } }
+    func selectSubtitleTrack(trackId: Int32) { playerVC?.whenEngineIsReady { $0.selectSubtitle(Int(trackId)) } }
+    func setSubtitleUrl(url: String) { playerVC?.whenEngineIsReady { $0.addSubtitleUrl(url) } }
     func replaceExternalSubtitle(replacedUrl: String, path: String) {
-        playerVC?.replaceExternalSubtitle(replacedUrl, path: path)
+        playerVC?.whenEngineIsReady { $0.replaceExternalSubtitle(replacedUrl, path: path) }
     }
-    func clearExternalSubtitle() { playerVC?.removeExternalSubtitles() }
-    func clearExternalSubtitleAndSelect(trackId: Int32) { playerVC?.removeExternalSubtitlesAndSelect(Int(trackId)) }
-    func setSubtitleDelayMs(delayMs: Int32) { playerVC?.setSubtitleDelayMs(Int(delayMs)) }
+    func clearExternalSubtitle() { playerVC?.whenEngineIsReady { $0.removeExternalSubtitles() } }
+    func clearExternalSubtitleAndSelect(trackId: Int32) {
+        playerVC?.whenEngineIsReady { $0.removeExternalSubtitlesAndSelect(Int(trackId)) }
+    }
+    func setSubtitleDelayMs(delayMs: Int32) { playerVC?.whenEngineIsReady { $0.setSubtitleDelayMs(Int(delayMs)) } }
     func setSubtitleTextHandler(handler: SubtitleTextHandler?) {
         ensurePlayerViewController().subtitleTextHandler = handler
+    }
+
+    func setStartSubtitleChooser(chooser: StartSubtitleChooser?) {
+        ensurePlayerViewController().startSubtitleChooser = chooser
     }
 
     func applySubtitleStyle(
@@ -260,20 +270,22 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
         customizeAss: Bool,
         assScale: Double
     ) {
-        playerVC?.applySubtitleStyle(
-            textColor: textColor,
-            backgroundColor: backgroundColor,
-            outlineColor: outlineColor,
-            outlineSize: outlineSize,
-            bold: bold,
-            fontSize: fontSize,
-            subPos: Int(subPos),
-            stripSdh: stripSdh,
-            styledOverlay: styledOverlay,
-            outlineBlur: Int(outlineBlur),
-            customizeAss: customizeAss,
-            assScale: assScale
-        )
+        playerVC?.whenEngineIsReady {
+            $0.applySubtitleStyle(
+                textColor: textColor,
+                backgroundColor: backgroundColor,
+                outlineColor: outlineColor,
+                outlineSize: outlineSize,
+                bold: bold,
+                fontSize: fontSize,
+                subPos: Int(subPos),
+                stripSdh: stripSdh,
+                styledOverlay: styledOverlay,
+                outlineBlur: Int(outlineBlur),
+                customizeAss: customizeAss,
+                assScale: assScale
+            )
+        }
     }
 
     // State - refreshes position from mpv on each call (polled from Kotlin every 250ms)
@@ -467,6 +479,10 @@ final class MPVPlayerViewController: UIViewController {
     private let errorStateLock = NSLock()
     let metalLayer = MetalLayer()
     var subtitleTextHandler: SubtitleTextHandler?
+    /// Asked for each file before mpv loads any of its tracks. Choosing the subtitle later would load the start twice.
+    var startSubtitleChooser: StartSubtitleChooser?
+    private var asksForStartSubtitles = false
+    private let subtitlePlaces = MPVSubtitlePlaces()
     private var usesStyledSubtitles = false
     private var styledSubtitleVisible = false
     private var lastSubtitleText = ""
@@ -538,7 +554,13 @@ final class MPVPlayerViewController: UIViewController {
     /// opened player waits for the previous MoltenVK/Metal/VideoToolbox context to finish
     /// tearing down instead of overlapping two `gpu-next` instances back-to-back.
     private static let activeTeardownGroup = DispatchGroup()
-    private static let activeTeardownWaitTimeout: TimeInterval = 1.5
+    /// The longest a player waits for the one before it. The screen goes on meanwhile.
+    private static let previousEngineWaitTimeout: TimeInterval = 3
+    /// The longest a player that starts its own engine again holds up the screen for it.
+    private static let rebuildWaitTimeout: TimeInterval = 1.5
+    private var isWaitingForPreviousEngine = false
+    /// What was asked of the engine while it waits, in that order.
+    private var callsForEngine: [(MPVPlayerViewController) -> Void] = []
 
     private func onMpvQueue(_ work: @escaping () -> Void) {
         if DispatchQueue.getSpecific(key: Self.mpvQueueKey) != nil {
@@ -646,6 +668,8 @@ final class MPVPlayerViewController: UIViewController {
     private var lastMuted: Bool?
     private var lastSelectedAudioTrackId: Int?
     private var lastSelectedSubtitleTrackId: Int?
+    /// The add-on's subtitle that is shown. A new mpv has to load it again.
+    private var lastSubtitleUrl: String?
     private var isRecoveringFromDeviceLoss = false
     private var isDeviceLossRecoveryPending = false
     private var hasGivenUpOnDeviceLossRecovery = false
@@ -793,7 +817,7 @@ final class MPVPlayerViewController: UIViewController {
             pictureInPictureController = pip
             pip.setDolbyVisionColorspace(isDolbyVisionColorspace)
             if mpv != nil {
-                pip.setSubtitleText(getString("sub-text") ?? "", bold: lastSubtitleStyle?.bold ?? false)
+                pip.setSubtitleText(shownSubtitle("sub-text") ?? "", bold: lastSubtitleStyle?.bold ?? false)
             }
             view.layer.addSublayer(pip.displayLayer)
         }
@@ -801,28 +825,7 @@ final class MPVPlayerViewController: UIViewController {
         layoutPlayerSurfaces()
 
         retireOtherPlayers()
-        setupMpv()
-        if let settings = lastVideoOutputSettings {
-            configureVideoOutput(
-                hardwareDecoder: settings.hardwareDecoder,
-                targetColorspaceHint: settings.targetColorspaceHint,
-                toneMapping: settings.toneMapping,
-                hdrComputePeak: settings.hdrComputePeak,
-                targetPrimaries: settings.targetPrimaries,
-                targetTransfer: settings.targetTransfer,
-                extendedDynamicRange: settings.extendedDynamicRange,
-                deband: settings.deband,
-                interpolation: settings.interpolation,
-                brightness: settings.brightness,
-                contrast: settings.contrast,
-                saturation: settings.saturation,
-                gamma: settings.gamma
-            )
-        }
-        if let audioOutput = lastAudioOutput { setStringProperty("ao", audioOutput) }
-        if !isEmbeddedPreviewMode {
-            activateAudioSessionForPlayback()
-        }
+        startEngineOncePreviousIsClosed()
         setupNotifications()
         refreshImmersiveSystemUI()
     }
@@ -1070,10 +1073,83 @@ final class MPVPlayerViewController: UIViewController {
 
     // MARK: - MPV Setup
 
-    private func setupMpv() {
-        if Self.activeTeardownGroup.wait(timeout: .now() + Self.activeTeardownWaitTimeout) == .timedOut {
+    /// Starts the engine at once, or as soon as the player before this one is closed. That takes up to a second, which
+    /// must not hold up the screen.
+    private func startEngineOncePreviousIsClosed() {
+        isWaitingForPreviousEngine = true
+        waitForPreviousEngine(since: .now())
+    }
+
+    private func waitForPreviousEngine(since start: DispatchTime) {
+        guard isWaitingForPreviousEngine, !isPlayerDestroyed else { return }
+        if Self.activeTeardownGroup.wait(timeout: .now()) == .timedOut {
+            let deadline = start + Self.previousEngineWaitTimeout
+            if DispatchTime.now() < deadline {
+                let lookAgain: () -> Void = { [weak self] in self?.waitForPreviousEngine(since: start) }
+                Self.activeTeardownGroup.notify(queue: .main, execute: lookAgain)
+                DispatchQueue.main.asyncAfter(deadline: deadline, execute: lookAgain)
+                return
+            }
             InAppLogBridge.shared.warn(tag: "MPV/iOS", message: "Timed out waiting for previous mpv teardown before setup")
         }
+        let waitedMs = (DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000
+        isWaitingForPreviousEngine = false
+        let startedAt = CACurrentMediaTime()
+        startEngine()
+        InAppLogBridge.shared.info(
+            tag: "MPV/iOS",
+            message: "mpv core started in \(Self.milliseconds(since: startedAt)) ms after waiting \(waitedMs) ms for the previous one"
+        )
+    }
+
+    private func startEngine() {
+        setupMpv()
+        if let settings = lastVideoOutputSettings {
+            configureVideoOutput(
+                hardwareDecoder: settings.hardwareDecoder,
+                targetColorspaceHint: settings.targetColorspaceHint,
+                toneMapping: settings.toneMapping,
+                hdrComputePeak: settings.hdrComputePeak,
+                targetPrimaries: settings.targetPrimaries,
+                targetTransfer: settings.targetTransfer,
+                extendedDynamicRange: settings.extendedDynamicRange,
+                deband: settings.deband,
+                interpolation: settings.interpolation,
+                brightness: settings.brightness,
+                contrast: settings.contrast,
+                saturation: settings.saturation,
+                gamma: settings.gamma
+            )
+        }
+        if let audioOutput = lastAudioOutput { setStringProperty("ao", audioOutput) }
+        if smallFilmScreenSize != nil { applySubtitleMargins() }
+        if !isEmbeddedPreviewMode {
+            activateAudioSessionForPlayback()
+        }
+        let calls = callsForEngine
+        callsForEngine = []
+        calls.forEach { $0(self) }
+        attemptStartPendingLoad()
+    }
+
+    /// Runs `call` now, or in its turn once the engine has started if that still waits.
+    func whenEngineIsReady(_ call: @escaping (MPVPlayerViewController) -> Void) {
+        guard isWaitingForPreviousEngine else {
+            call(self)
+            return
+        }
+        if Thread.isMainThread {
+            callsForEngine.append(call)
+        } else {
+            DispatchQueue.main.async { self.whenEngineIsReady(call) }
+        }
+    }
+
+    private nonisolated static func milliseconds(since start: CFTimeInterval) -> Int {
+        Int((CACurrentMediaTime() - start) * 1000)
+    }
+
+    private func setupMpv() {
         mpv = mpv_create()
         guard mpv != nil else {
             print("[MPV] Failed to create mpv instance")
@@ -1108,6 +1184,9 @@ final class MPVPlayerViewController: UIViewController {
         setSetupOption("subs-match-os-language", "yes")
         setSetupOption("subs-fallback", "yes")
         setSetupOption("sub-ass-override", "no")
+        // Both subtitles look the same, see MPVSubtitlePlaces.
+        setSetupOption("secondary-sub-ass-override", "no")
+        setSetupOption("secondary-sub-pos", "100")
         if !animeShaderPaths.isEmpty {
             setSetupOption("glsl-shaders", animeShaderPaths.joined(separator: ":"))
         }
@@ -1135,6 +1214,8 @@ final class MPVPlayerViewController: UIViewController {
         checkError(mpv_initialize(mpv))
         isNightModeFilterAttached = false
         applyNightModeFilter()
+        asksForStartSubtitles = false
+        if let mpv { subtitlePlaces.start(in: mpv) }
 
         mpv_observe_property(mpv, 0, "pause", MPV_FORMAT_FLAG)
         mpv_observe_property(mpv, 0, "paused-for-cache", MPV_FORMAT_FLAG)
@@ -1143,7 +1224,9 @@ final class MPVPlayerViewController: UIViewController {
         mpv_observe_property(mpv, 0, "seeking", MPV_FORMAT_FLAG)
         mpv_observe_property(mpv, 0, "track-list/count", MPV_FORMAT_INT64)
         mpv_observe_property(mpv, 0, "current-tracks/sub/id", MPV_FORMAT_INT64)
+        mpv_observe_property(mpv, 0, "current-tracks/sub2/id", MPV_FORMAT_INT64)
         mpv_observe_property(mpv, 0, "sub-text", MPV_FORMAT_STRING)
+        mpv_observe_property(mpv, 0, "secondary-sub-text", MPV_FORMAT_STRING)
         mpv_observe_property(mpv, 0, "video-params/colormatrix", MPV_FORMAT_STRING)
 
         mpv_set_wakeup_callback(mpv, { ctx in
@@ -1358,6 +1441,10 @@ final class MPVPlayerViewController: UIViewController {
 
     @objc private func enterBackground() {
         metalLayer.releasePendingDrawable()
+        if isWaitingForPreviousEngine {
+            whenEngineIsReady { if UIApplication.shared.applicationState == .background { $0.enterBackground() } }
+            return
+        }
         guard mpv != nil else { return }
         if isEmbeddedPreviewMode {
             pausePreviewForBackground()
@@ -1605,6 +1692,10 @@ final class MPVPlayerViewController: UIViewController {
         invalidateMediaInfoCache()
         isFileLoaded = false
         startupSubtitles = request.subtitles
+        if startSubtitleChooser != nil, !asksForStartSubtitles {
+            asksForStartSubtitles = true
+            checkError(mpv_hook_add(mpv, 0, "on_preloaded", 0))
+        }
         // Opens the file there instead of showing its beginning and seeking afterwards. The option stays
         // set for the files that follow, so each load gives its own value.
         let startPosition = isRecoveringFromDeviceLoss
@@ -1873,6 +1964,9 @@ final class MPVPlayerViewController: UIViewController {
             self.metalLayer.releasePendingDrawable()
             self.reattachMetalLayerIfNeeded()
 
+            if Self.activeTeardownGroup.wait(timeout: .now() + Self.rebuildWaitTimeout) == .timedOut {
+                InAppLogBridge.shared.warn(tag: "MPV/iOS", message: "Timed out waiting for previous mpv teardown before setup")
+            }
             self.setupMpv()
             guard self.mpv != nil else {
                 self.giveUpOnDeviceLossRecovery(reason: "could not create a new mpv core")
@@ -1960,12 +2054,16 @@ final class MPVPlayerViewController: UIViewController {
         pendingLoadRequest = nil
         detachMetalLayerBeforeTeardown()
 
+        let closingSince = CACurrentMediaTime()
         Self.activeTeardownGroup.enter()
         mpvQueue.async { [weak self, eventQueue, metalLayer] in
             defer { Self.activeTeardownGroup.leave() }
             eventQueue.sync {}
             mpv_terminate_destroy(ctx)
             withExtendedLifetime(metalLayer) {}
+            InAppLogBridge.shared.info(
+                tag: "MPV/iOS", message: "mpv core closed in \(Self.milliseconds(since: closingSince)) ms"
+            )
             eventQueue.async { self?.sawDeviceLossInLog = false }
             if let completion {
                 DispatchQueue.main.async(execute: completion)
@@ -2041,7 +2139,9 @@ final class MPVPlayerViewController: UIViewController {
         if let volume = lastVolume { setVolume(volume) }
         if let muted = lastMuted { setMuted(muted) }
         if let audioTrack = lastSelectedAudioTrackId { selectAudio(audioTrack) }
+        let subtitleUrl = lastSubtitleUrl
         if let subtitleTrack = lastSelectedSubtitleTrackId { selectSubtitle(subtitleTrack) }
+        if let subtitleUrl { pendingSubtitleUrl = subtitleUrl }
     }
 
     func retryPlayback() {
@@ -2274,15 +2374,72 @@ final class MPVPlayerViewController: UIViewController {
 
     func selectSubtitle(_ trackId: Int) {
         lastSelectedSubtitleTrackId = trackId
-        guard mpv != nil else { return }
-        if trackId < 0 {
-            setStringProperty("sid", "no")
-        } else {
-            setIntProperty("sid", Int64(trackId))
+        lastSubtitleUrl = nil
+        showSubtitle(trackId < 0 ? nil : trackId)
+    }
+
+    private func showSubtitle(_ trackId: Int?) {
+        withMpvOnQueue { [weak self] ctx in
+            guard let self else { return }
+            self.subtitlePlaces.show(trackId, in: ctx)
+            // Showing one that is loaded already changes nothing in mpv that would tell about it.
+            DispatchQueue.main.async { self.updateState() }
         }
     }
 
+    /// Loads a subtitle file and shows it. The arguments are those of mpv's `sub-add` after the flag.
+    private func addAndShowSubtitle(_ path: String, title: String? = nil, language: String? = nil) {
+        withMpvOnQueue { [weak self] ctx in
+            guard let self else { return }
+            let known = Set(self.externalSubtitleTrackIds())
+            var args: [String?] = [path, "auto"]
+            if let title {
+                args.append(title)
+                if let language { args.append(language) }
+            }
+            self.command("sub-add", args: args, checkForErrors: false)
+            guard let added = self.externalSubtitleTrackIds().last(where: { !known.contains($0) }) else {
+                InAppLogBridge.shared.warn(tag: "MPV/iOS", message: "subtitle file could not be loaded")
+                return
+            }
+            self.subtitlePlaces.show(added, in: ctx)
+            DispatchQueue.main.async { self.updateState() }
+        }
+    }
+
+    private func externalSubtitleTrackIds() -> [Int] {
+        (0..<getInt("track-list/count"))
+            .filter { getString("track-list/\($0)/type") == "sub" && getFlag("track-list/\($0)/external") }
+            .map { getInt("track-list/\($0)/id") }
+    }
+
+    /// A property of the subtitle that is shown, nil while subtitles are off.
+    private func shownSubtitle(_ property: String) -> String? {
+        subtitlePlaces.shown.flatMap { getString($0.prefix + property) }
+    }
+
+    /// mpv has opened a file and waits until it is told to go on. It has not loaded any of the tracks yet.
+    private func openWithStartSubtitles(hookId: UInt64, tracks: (audio: [TrackInfo], subtitles: [TrackInfo])?, generation: UInt64) {
+        // An mpv that is closed no longer waits.
+        guard mpvGeneration == generation else { return }
+        if let tracks { applyTracks(tracks) }
+        // A film that goes on after the graphics were lost keeps the subtitle it had.
+        let start = isRecoveringFromDeviceLoss ? nil : startSubtitleChooser?.choose()
+        let trackIds = start?.trackIds.compactMap { Int($0) }
+        let showsFirst = start?.showsFirst == true
+        if let first = trackIds?.first { lastSelectedSubtitleTrackId = showsFirst ? first : -1 }
+        withMpvOnQueue { [weak self] ctx in
+            self?.subtitlePlaces.open(trackIds: trackIds, showsFirst: showsFirst, in: ctx)
+            mpv_hook_continue(ctx, hookId)
+        }
+        InAppLogBridge.shared.info(
+            tag: "MPV/iOS",
+            message: "subtitles loaded with the film: \(trackIds?.map(String.init).joined(separator: ",") ?? "mpv's choice") shown=\(showsFirst)"
+        )
+    }
+
     func addSubtitleUrl(_ url: String) {
+        lastSubtitleUrl = url
         guard mpv != nil, isFileLoaded else {
             // Upstream: an add-on subtitle picked before mpv has loaded the file is queued and
             // added on MPV_EVENT_FILE_LOADED.
@@ -2299,9 +2456,9 @@ final class MPVPlayerViewController: UIViewController {
             guard let self, self.mpvGeneration == coreGeneration else { return }
             if let localPath {
                 InAppLogBridge.shared.info(tag: "MPV/SubRtl", message: "using RTL-fixed subtitle copy")
-                self.command("sub-add", args: [localPath, "select", title])
+                self.addAndShowSubtitle(localPath, title: title)
             } else {
-                self.command("sub-add", args: [url, "select"])
+                self.addAndShowSubtitle(url)
             }
         }
     }
@@ -2310,6 +2467,7 @@ final class MPVPlayerViewController: UIViewController {
     /// under that track's title and language, then drops the replaced track and earlier AutoSync
     /// copies (files named `autosync_*` next to `path`).
     func replaceExternalSubtitle(_ replacedUrl: String, path: String) {
+        lastSubtitleUrl = path
         guard mpv != nil, isFileLoaded else {
             pendingSubtitleUrl = path
             return
@@ -2328,12 +2486,7 @@ final class MPVPlayerViewController: UIViewController {
                 language = self.getString("track-list/\(i)/lang")
                 break
             }
-            var args: [String?] = [path, "select"]
-            if let title {
-                args.append(title)
-                if let language { args.append(language) }
-            }
-            self.command("sub-add", args: args, checkForErrors: false)
+            self.addAndShowSubtitle(path, title: title, language: language)
 
             let earlierCopyPrefix = (path as NSString).deletingLastPathComponent + "/autosync_"
             let updatedCount = self.getInt("track-list/count")
@@ -2377,17 +2530,19 @@ final class MPVPlayerViewController: UIViewController {
 
     func removeExternalSubtitles() {
         pendingSubtitleUrl = nil
+        lastSubtitleUrl = nil
         guard mpv != nil else { return }
         let coreGeneration = mpvGeneration
         onMpvQueue { [weak self] in
             guard let self, self.mpvGeneration == coreGeneration, self.mpv != nil else { return }
             self.removeExternalSubtitleTracksOnMpvQueue()
-            self.setStringProperty("sid", "no")
+            self.showSubtitle(nil)
         }
     }
 
     func removeExternalSubtitlesAndSelect(_ trackId: Int) {
         pendingSubtitleUrl = nil
+        lastSubtitleUrl = nil
         guard mpv != nil else { return }
         let coreGeneration = mpvGeneration
         onMpvQueue { [weak self] in
@@ -2396,7 +2551,7 @@ final class MPVPlayerViewController: UIViewController {
             if trackId >= 0 {
                 self.selectSubtitle(trackId)
             } else {
-                self.setStringProperty("sid", "no")
+                self.showSubtitle(nil)
             }
         }
     }
@@ -2416,7 +2571,8 @@ final class MPVPlayerViewController: UIViewController {
     func setSubtitleDelayMs(_ delayMs: Int) {
         lastSubtitleDelayMs = delayMs
         guard mpv != nil else { return }
-        setDoubleProperty("sub-delay", Double(max(-60_000, min(60_000, delayMs))) / 1000.0)
+        let seconds = Double(max(-60_000, min(60_000, delayMs))) / 1000.0
+        MPVSubtitlePlaces.Place.allCases.forEach { setDoubleProperty("\($0.prefix)sub-delay", seconds) }
     }
 
     func applySubtitleStyle(
@@ -2483,25 +2639,28 @@ final class MPVPlayerViewController: UIViewController {
 
     private func updateStyledSubtitle() {
         guard mpv != nil else { return }
-        let codec = getString("current-tracks/sub/codec") ?? ""
+        let places = MPVSubtitlePlaces.Place.allCases
+        let codec = subtitlePlaces.shown.flatMap { getString("\($0.track)/codec") } ?? ""
         let assOverride = SubtitleRendering.shared.assOverride(
             codec: codec,
             customizeAss: currentCustomizeAss,
             assScale: currentAssScale
         )
         if appliedAssOverride != assOverride {
-            checkError(mpv_set_property_string(mpv, "sub-ass-override", assOverride))
+            places.forEach { checkError(mpv_set_property_string(mpv, "\($0.prefix)sub-ass-override", assOverride)) }
             appliedAssOverride = assOverride
         }
         var scale = assOverride == "scale" ? currentAssScale : 1.0
         if appliedAssScale != scale {
             checkError(mpv_set_property(mpv, "sub-scale", MPV_FORMAT_DOUBLE, &scale))
+            // Only since mpv 0.42. Before that the one above is for both.
+            mpv_set_property(mpv, "secondary-sub-scale", MPV_FORMAT_DOUBLE, &scale)
             appliedAssScale = scale
         }
         let targetSubPos = assOverride == "scale" ? 100 : currentSubtitlePos
         if appliedSubPos != targetSubPos {
             var position = Int64(targetSubPos)
-            checkError(mpv_set_property(mpv, "sub-pos", MPV_FORMAT_INT64, &position))
+            places.forEach { checkError(mpv_set_property(mpv, "\($0.prefix)sub-pos", MPV_FORMAT_INT64, &position)) }
             appliedSubPos = targetSubPos
         }
         let assBold: Bool? = assOverride == "force" ? currentSubtitleBold : nil
@@ -2515,12 +2674,12 @@ final class MPVPlayerViewController: UIViewController {
         }
         let styled = usesStyledSubtitles && SubtitleRendering.shared.supportsTextOverlay(codec: codec)
         if styled != styledSubtitleVisible {
-            setStringProperty("sub-visibility", styled ? "no" : "yes")
+            withMpvOnQueue { [subtitlePlaces] ctx in subtitlePlaces.setDrawnByApp(styled, in: ctx) }
             styledSubtitleVisible = styled
         }
-        let cueText = getString("sub-text") ?? ""
+        let cueText = shownSubtitle("sub-text") ?? ""
         pictureInPictureController?.setSubtitleText(cueText, bold: lastSubtitleStyle?.bold ?? false)
-        let text = styled ? (getString("sub-text/ass") ?? cueText) : ""
+        let text = styled ? (shownSubtitle("sub-text/ass") ?? cueText) : ""
         if text != lastSubtitleText {
             lastSubtitleText = text
             subtitleTextHandler?.onTextChanged(text: text)
@@ -2555,22 +2714,29 @@ final class MPVPlayerViewController: UIViewController {
             nowPlayingController.invalidate()
         }
         clearPlaybackError()
-        if !isEmbeddedPreviewMode {
-            deactivateAudioSession()
-        }
+        let switchOffAudioSession = isEmbeddedPreviewMode ? nil : audioSessionController.deactivate()
         isPlayerDestroyed = true
+        isWaitingForPreviousEngine = false
+        callsForEngine = []
         isRecoveringFromDeviceLoss = false
         releaseGpuProbeResources()
         flushPendingCoalescedLog()
         teardownMpvCore()
+        guard let switchOffAudioSession else { return }
+        // On the queue that closes the engine, so that this comes right after it and before the next engine starts.
+        Self.activeTeardownGroup.enter()
+        mpvQueue.async {
+            defer { Self.activeTeardownGroup.leave() }
+            let start = CACurrentMediaTime()
+            switchOffAudioSession()
+            InAppLogBridge.shared.info(
+                tag: "MPV/iOS", message: "Audio session switched off in \(Self.milliseconds(since: start)) ms"
+            )
+        }
     }
 
     private func activateAudioSessionForPlayback() {
         audioSessionController.activate()
-    }
-
-    private func deactivateAudioSession() {
-        audioSessionController.deactivate()
     }
 
     // MARK: - Media Info
@@ -2924,17 +3090,20 @@ final class MPVPlayerViewController: UIViewController {
             let tracks = self.readTracks()
 
             guard let tracks else { return }
-            DispatchQueue.main.async {
-                guard tracks.audio != self.audioTracks || tracks.subtitles != self.subtitleTracks else { return }
-                self.audioTracks = tracks.audio
-                self.tracksGeneration &+= 1
-                self.subtitleTracks = tracks.subtitles
-            }
+            DispatchQueue.main.async { self.applyTracks(tracks) }
         }
     }
 
+    private func applyTracks(_ tracks: (audio: [TrackInfo], subtitles: [TrackInfo])) {
+        guard tracks.audio != audioTracks || tracks.subtitles != subtitleTracks else { return }
+        audioTracks = tracks.audio
+        tracksGeneration &+= 1
+        subtitleTracks = tracks.subtitles
+    }
+
     private func readTracks() -> (audio: [TrackInfo], subtitles: [TrackInfo])? {
-        guard mpv != nil else { return nil }
+        guard let mpv else { return nil }
+        let shownSubtitleId = subtitlePlaces.shownTrackId(in: mpv)
         var audio = [TrackInfo]()
         var subs = [TrackInfo]()
         let count = getInt("track-list/count")
@@ -2966,7 +3135,7 @@ final class MPVPlayerViewController: UIViewController {
                 audio.append(TrackInfo(index: audioIdx, id: id, type: type, title: displayTitle, lang: lang, codec: codec, selected: selected))
                 audioIdx += 1
             } else if type == "sub" {
-                subs.append(TrackInfo(index: subIdx, id: id, type: type, title: displayTitle, lang: lang, codec: codec, selected: selected))
+                subs.append(TrackInfo(index: subIdx, id: id, type: type, title: displayTitle, lang: lang, codec: codec, selected: id == shownSubtitleId))
                 subIdx += 1
             }
         }
@@ -3280,7 +3449,7 @@ final class MPVPlayerViewController: UIViewController {
                 case MPV_EVENT_PROPERTY_CHANGE:
                     let property = eventPtr.pointee.data?.assumingMemoryBound(to: mpv_event_property.self)
                     let name = property?.pointee.name.map { String(cString: $0) }
-                    if name == "sub-text" {
+                    if name == "sub-text" || name == "secondary-sub-text" {
                         DispatchQueue.main.async { self.updateStyledSubtitle() }
                     } else if name == "video-params/colormatrix" {
                         let matrix = property?.pointee.format == MPV_FORMAT_STRING
@@ -3297,6 +3466,13 @@ final class MPVPlayerViewController: UIViewController {
                         }
                     } else {
                         DispatchQueue.main.async { self.updateState() }
+                    }
+                case MPV_EVENT_HOOK:
+                    guard let hook = eventPtr.pointee.data?.assumingMemoryBound(to: mpv_event_hook.self) else { break }
+                    let hookId = hook.pointee.id
+                    let tracks = self.readTracks()
+                    DispatchQueue.main.async {
+                        self.openWithStartSubtitles(hookId: hookId, tracks: tracks, generation: coreGeneration)
                     }
                 case MPV_EVENT_FILE_LOADED:
                     DispatchQueue.main.async {

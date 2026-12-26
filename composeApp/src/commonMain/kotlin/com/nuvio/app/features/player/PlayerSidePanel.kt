@@ -41,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -102,13 +101,14 @@ internal fun PlayerSidePanel(
 
     // Together with the film it comes and goes the film's way. When only the panel changes, it fades by itself.
     val glide = LocalFilmGlide.current.takeIf { stage != null }
-    val comesWithFilm = Snapshot.withoutReadObservation { glide?.isMoving == true }
+    val comesWithFilm = rememberComesWithFilm(visible, glide, stage)
     val leavesWithFilm = rememberLeavesWithFilm(visible, onStage = currentStage != null) && glide != null
+    val inSight = rememberPanelInSight(glide, stage)
 
     PlatformBackHandler(enabled = visible, onBack = onDismiss)
 
     AnimatedVisibility(
-        visible = visible || (leavesWithFilm && glide?.showsStage == true),
+        visible = visible || (leavesWithFilm && inSight.value),
         enter = when {
             comesWithFilm -> EnterTransition.None
             stage != null -> sideStagePanelFadeIn()
@@ -136,13 +136,6 @@ internal fun PlayerSidePanel(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (stage != null && glide != null) {
-                        Modifier.panelWithFilm(glide, stage, slideDirection)
-                    } else {
-                        Modifier
-                    },
-                )
-                .then(
                     if (modal && !floating && stage == null) {
                         Modifier
                             .background(Color.Black.copy(alpha = 0.34f))
@@ -151,6 +144,9 @@ internal fun PlayerSidePanel(
                                 indication = null,
                                 onClick = onDismiss,
                             )
+                    } else if (stage != null && !visible && glide?.showsStage != true) {
+                        // The player has its own buttons back while the panel is still on its way out.
+                        Modifier
                     } else if (floating || stage != null) {
                         Modifier.clickable(
                             interactionSource = backgroundInteraction,
@@ -174,7 +170,9 @@ internal fun PlayerSidePanel(
                     )
                     .then(
                         if (stage != null) {
-                            Modifier.offset(x = stage.panel.x, y = stage.panel.y)
+                            Modifier
+                                .offset(x = stage.panel.x, y = stage.panel.y)
+                                .then(if (glide != null) Modifier.panelWithFilm(glide, stage, slideDirection) else Modifier)
                         } else if (floating) {
                             Modifier.padding(
                                 start = safeLeft + 16.dp,
@@ -223,6 +221,7 @@ internal fun PlayerSidePanel(
                             Modifier
                         },
                     )
+                    .then(if (stage != null && !visible) Modifier.ignoresTouches() else Modifier)
                     .clickable(
                         interactionSource = panelInteraction,
                         indication = null,
