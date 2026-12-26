@@ -45,6 +45,7 @@ object DebridSettingsRepository {
         loadFromDisk()
     }
 
+    /** Forgets the signed-out account's settings; the next use reads the storage again. */
     fun clearLocalState() {
         hasLoaded = false
         enabled = false

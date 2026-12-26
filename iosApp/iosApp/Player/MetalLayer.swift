@@ -141,8 +141,7 @@ class MetalLayer: CAMetalLayer {
     private var desiredColorspaceSet = false
     private var desiredColorspace: CGColorSpace?
     private var colorspaceGeneration: UInt64 = 0
-    private var desiredFramebufferOnly: Bool?
-    private var framebufferOnlyGeneration: UInt64 = 0
+    private var appliedColorspaceGeneration: UInt64 = 0
     private var desiredMaximumDrawableCount: Int?
     private var maximumDrawableCountGeneration: UInt64 = 0
     private var desiredDeviceSet = false
@@ -194,6 +193,11 @@ class MetalLayer: CAMetalLayer {
         }
     }
 
+    // MoltenVK and mpv configure this layer on mpv's "vo" thread, which has no run loop. A property
+    // change there leaves an implicit Core Animation transaction that commits when the thread exits,
+    // and that lays out the app's window off the main thread (SIGTRAP). So changes move to the main
+    // thread. Never use a sync hop: the vo thread can hold mpv's core lock while the main thread
+    // waits for it.
     private func applyOnMain(critical: Bool, _ change: @escaping () -> Void) {
         if Thread.isMainThread {
             change()
@@ -268,7 +272,6 @@ class MetalLayer: CAMetalLayer {
     private func setSuperDrawableSize(_ value: CGSize) { super.drawableSize = value }
     private func setSuperPixelFormat(_ value: MTLPixelFormat) { super.pixelFormat = value }
     private func setSuperColorspace(_ value: CGColorSpace?) { super.colorspace = value }
-    private func setSuperFramebufferOnly(_ value: Bool) { super.framebufferOnly = value }
     private func setSuperMaximumDrawableCount(_ value: Int) { super.maximumDrawableCount = value }
     private func setSuperDevice(_ value: MTLDevice?) { super.device = value }
     private func setSuperPresentsWithTransaction(_ value: Bool) { super.presentsWithTransaction = value }
@@ -304,8 +307,16 @@ class MetalLayer: CAMetalLayer {
         }
     }
 
+    // mpv reads the color space before a resize and writes it back afterwards. Until the main thread
+    // has applied the last write, reads must return it, or mpv would restore an outdated one.
     override var colorspace: CGColorSpace? {
-        get { return super.colorspace }
+        get {
+            propertyLock.lock()
+            let isPending = appliedColorspaceGeneration != colorspaceGeneration
+            let pending = desiredColorspace
+            propertyLock.unlock()
+            return isPending ? pending : super.colorspace
+        }
         set {
             propertyLock.lock()
             if !Thread.isMainThread && desiredColorspaceSet && desiredColorspace == newValue {
@@ -323,33 +334,26 @@ class MetalLayer: CAMetalLayer {
                 self.propertyLock.lock()
                 let isCurrent = self.colorspaceGeneration == generation
                 self.propertyLock.unlock()
-                if isCurrent { self.setSuperColorspace(newValue) }
+                guard isCurrent else { return }
+                self.setSuperColorspace(newValue)
+                self.propertyLock.lock()
+                self.appliedColorspaceGeneration = generation
+                self.propertyLock.unlock()
             }
         }
     }
 
+    // Always off. MoltenVK needs it off, but mpv turns it on first at every video output start:
+    // two real changes, and the next drawable would wait for both.
     override var framebufferOnly: Bool {
         get { return super.framebufferOnly }
         set {
-            propertyLock.lock()
-            if !Thread.isMainThread && desiredFramebufferOnly == newValue {
-                propertyLock.unlock()
-                return
-            }
-            desiredFramebufferOnly = newValue
-            framebufferOnlyGeneration &+= 1
-            let generation = framebufferOnlyGeneration
-            propertyLock.unlock()
-
-            applyOnMain(critical: true) { [weak self] in
-                guard let self else { return }
-                self.propertyLock.lock()
-                let isCurrent = self.framebufferOnlyGeneration == generation
-                self.propertyLock.unlock()
-                if isCurrent { self.setSuperFramebufferOnly(newValue) }
-            }
+            guard super.framebufferOnly else { return }
+            applyOnMain(critical: true) { [weak self] in self?.turnOffFramebufferOnly() }
         }
     }
+
+    private func turnOffFramebufferOnly() { super.framebufferOnly = false }
 
     override var maximumDrawableCount: Int {
         get { return super.maximumDrawableCount }
@@ -604,6 +608,16 @@ class MetalLayer: CAMetalLayer {
                 if isCurrent { self.setSuperWantsExtendedDynamicRangeContent(newValue) }
             }
         }
+    }
+
+    // MoltenVK may request this for every frame. Frames appear through their drawables, so requests
+    // from the vo thread are dropped instead of committing on the main thread per frame.
+    override func setNeedsDisplay() {
+        if Thread.isMainThread { super.setNeedsDisplay() }
+    }
+
+    override func setNeedsDisplay(_ rect: CGRect) {
+        if Thread.isMainThread { super.setNeedsDisplay(rect) }
     }
 
     func setRenderingSuspended(_ suspended: Bool, reason: String) {

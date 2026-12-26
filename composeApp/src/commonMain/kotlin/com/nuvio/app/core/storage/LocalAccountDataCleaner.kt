@@ -15,6 +15,7 @@ import com.nuvio.app.core.sync.UnsyncedChanges
 import com.nuvio.app.core.tracking.ensureTrackingProvidersRegistered
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.catalog.CatalogRepository
+import com.nuvio.app.features.cloud.CloudLibraryRepository
 import com.nuvio.app.features.collection.CollectionMobileSettingsRepository
 import com.nuvio.app.features.collection.CollectionRepository
 import com.nuvio.app.features.debrid.DebridSettingsRepository
@@ -157,6 +158,8 @@ internal object LocalAccountDataCleaner {
         try {
             wipeStorage()
         } finally {
+            DebridSettingsRepository.clearLocalState()
+            CloudLibraryRepository.clearLocalState()
             ContinueWatchingEnrichmentCache.clearLocalState()
         }
     }
