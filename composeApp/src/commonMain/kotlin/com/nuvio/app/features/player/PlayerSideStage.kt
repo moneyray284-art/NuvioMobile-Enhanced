@@ -98,6 +98,9 @@ internal data class SideStageLayout(
 /** The stage the open panel belongs to, or null when the panel lies over the film. */
 internal val LocalPlayerSideStage = compositionLocalOf<SideStageLayout?> { null }
 
+/** Whether panels go beside the film here. The menu over the full film then has the color of those panels too. */
+internal val LocalPanelsGoBesideFilm = compositionLocalOf { false }
+
 /**
  * A film that is zoomed in or stretched to the whole screen keeps the shape of the screen when it gets
  * small. With the shape of the video it would first arrive as a cut-out and then jump to the whole
