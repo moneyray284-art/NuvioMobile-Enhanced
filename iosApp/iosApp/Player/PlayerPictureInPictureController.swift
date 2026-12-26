@@ -51,6 +51,14 @@ final class PlayerPictureInPictureController: NSObject,
     private var inlinePresentationPrepared = false
     private var inlinePresentationTimeout: DispatchWorkItem?
     private var parksOnStart = false
+    private static let returnPictureTimeout: TimeInterval = 0.6
+    /// How long the film gets to come into view under Picture in Picture before that is told to go.
+    private static let returnPictureLeadTime: TimeInterval = 0.15
+    private var latestSample: CMSampleBuffer?
+    private var enqueueReturnFrame: ((CMSampleBuffer) -> Void)?
+    private var returnPicture: PictureInPictureReturnPicture?
+    /// When Picture in Picture was gone and the picture that lies over the player's own came into view.
+    private var returnPictureShownAt: TimeInterval?
 
     private var isParked: Bool {
         guard let owner else { return false }
@@ -67,6 +75,67 @@ final class PlayerPictureInPictureController: NSObject,
         feedingRestoreTransition = false
         frameLock.unlock()
         metalLayer?.cancelPresentationObserver()
+        removeReturnPicture()
+    }
+
+    /// Puts the film over the player's own picture while Picture in Picture still covers both.
+    private func showReturnPicture() {
+        guard inlinePresentationPrepared, returnPicture == nil, !isParked, let owner, !owner.isFilmSmall else { return }
+        frameLock.lock()
+        let sample = latestSample
+        frameLock.unlock()
+        guard let sample, let picture = PictureInPictureReturnPicture(sample: sample) else { return }
+        owner.placeReturnPicture(picture)
+        returnPicture = picture
+        let enqueue = picture.enqueue
+        frameLock.lock()
+        enqueueReturnFrame = enqueue
+        frameLock.unlock()
+        frameQueue.async { [weak self] in
+            guard let self else { return }
+            self.frameLock.lock()
+            let newest = self.latestSample
+            self.frameLock.unlock()
+            enqueue(newest ?? sample)
+        }
+    }
+
+    /// `size` is nil when the film no longer has the whole screen.
+    func layoutReturnPicture(size: CGSize?) {
+        guard let returnPicture, let owner else { return }
+        guard let size else {
+            removeReturnPicture()
+            return
+        }
+        let scale = owner.returnPictureScale(for: returnPicture.pictureSize)
+        if returnPicture.layout(size: size, scale: scale) {
+            // The screen may have turned, which the film was waiting for.
+            DispatchQueue.main.async { [weak self] in self?.leaveReturnPictureIfReady() }
+        }
+    }
+
+    private func leaveReturnPictureIfReady(timedOut: Bool = false) {
+        guard let returnPicture, let owner, let returnPictureShownAt, !returnPicture.isLeaving else { return }
+        if !timedOut {
+            guard !waitingForInlinePresentation, !owner.isScreenAboutToTurn else { return }
+        }
+        let waitedMs = Int((ProcessInfo.processInfo.systemUptime - returnPictureShownAt) * 1000)
+        owner.logPictureInPictureReturn(waitedMs: waitedMs, timedOut: timedOut)
+        returnPicture.leave(growingBy: owner.returnPictureScale(for: returnPicture.pictureSize)) { [weak self] in
+            guard let self, self.returnPicture === returnPicture else { return }
+            self.removeReturnPicture()
+        }
+    }
+
+    private func removeReturnPicture() {
+        returnPictureShownAt = nil
+        guard let returnPicture else { return }
+        self.returnPicture = nil
+        frameLock.lock()
+        enqueueReturnFrame = nil
+        feedingRestoreTransition = false
+        frameLock.unlock()
+        returnPicture.remove()
     }
 
     private func prepareInlinePresentation() {
@@ -78,6 +147,7 @@ final class PlayerPictureInPictureController: NSObject,
               let metalLayer else { return }
         inlinePresentationPrepared = true
         waitingForInlinePresentation = true
+        showReturnPicture()
         if owner.isPlayerPlaying {
             frameLock.lock()
             feedingRestoreTransition = true
@@ -91,6 +161,7 @@ final class PlayerPictureInPictureController: NSObject,
             if !self.isActive, !self.isStarting {
                 self.owner?.setPictureInPicturePlaceholderVisible(false)
             }
+            self.leaveReturnPictureIfReady()
         }
         metalLayer.nuvioPiPConsumesVideo = false
         if !owner.isPlayerPlaying {
@@ -103,6 +174,7 @@ final class PlayerPictureInPictureController: NSObject,
                 if !self.isActive, !self.isStarting {
                     self.owner?.setPictureInPicturePlaceholderVisible(false)
                 }
+                self.leaveReturnPictureIfReady()
             }
             inlinePresentationTimeout = timeout
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: timeout)
@@ -227,6 +299,8 @@ final class PlayerPictureInPictureController: NSObject,
         frameLock.lock()
         let firstFrame = !hasReceivedFrame
         hasReceivedFrame = true
+        latestSample = sample
+        let enqueueReturnFrame = self.enqueueReturnFrame
         frameLock.unlock()
         if firstFrame {
             DispatchQueue.main.async { [weak self] in
@@ -238,6 +312,7 @@ final class PlayerPictureInPictureController: NSObject,
             }
         }
         enqueueFrame(sample)
+        enqueueReturnFrame?(sample)
     }
 
     func setDolbyVisionColorspace(_ enabled: Bool) {
@@ -360,6 +435,7 @@ final class PlayerPictureInPictureController: NSObject,
         frameLock.lock()
         acceptingFrames = false
         pendingFrame = nil
+        latestSample = nil
         frameLock.unlock()
         controller?.delegate = nil
         controller?.stopPictureInPicture()
@@ -421,11 +497,14 @@ final class PlayerPictureInPictureController: NSObject,
 
     func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
         prepareInlinePresentation()
+        showReturnPicture()
         restoringInline = false
-        frameLock.lock()
-        feedingRestoreTransition = false
-        frameLock.unlock()
-        if !inlinePresentationPrepared || !waitingForInlinePresentation {
+        if returnPicture == nil {
+            frameLock.lock()
+            feedingRestoreTransition = false
+            frameLock.unlock()
+        }
+        if returnPicture != nil || !inlinePresentationPrepared || !waitingForInlinePresentation {
             owner?.setPictureInPicturePlaceholderVisible(false)
         }
         handoffGeneration &+= 1
@@ -438,6 +517,14 @@ final class PlayerPictureInPictureController: NSObject,
         if !isBackground, !inlinePresentationPrepared,
            owner?.isPlayerPlaying != true, owner?.isPlayerLoading == false {
             owner?.requestInlineVideoRedraw()
+        }
+        if let returnPicture {
+            returnPictureShownAt = ProcessInfo.processInfo.systemUptime
+            leaveReturnPictureIfReady()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.returnPictureTimeout) { [weak self] in
+                guard let self, self.returnPicture === returnPicture else { return }
+                self.leaveReturnPictureIfReady(timedOut: true)
+            }
         }
         NotificationCenter.default.post(name: playerPictureInPictureDidStopNotification, object: nil)
         if isBackground { owner?.pauseBackgroundPlayback() }
@@ -456,7 +543,13 @@ final class PlayerPictureInPictureController: NSObject,
                     guard let self else { completionHandler(false); return }
                     self.restoringInline = true
                     self.prepareInlinePresentation()
-                    completionHandler(restored && self.owner?.isViewLoaded == true)
+                    // The player was still put away if Picture in Picture got here first.
+                    self.showReturnPicture()
+                    guard restored else { completionHandler(false); return }
+                    // Picture in Picture stays until it gets the answer.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.returnPictureLeadTime) { [weak self] in
+                        completionHandler(self?.owner?.isViewLoaded == true)
+                    }
                 }
             }
             if handled { return }

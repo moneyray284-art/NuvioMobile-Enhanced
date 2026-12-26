@@ -1,7 +1,10 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.player.skip.PlayerNextEpisodeRules
+import com.nuvio.app.features.player.skip.SkipInterval
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ChapterSkipIntervalsTest {
@@ -192,4 +195,45 @@ class ChapterSkipIntervalsTest {
         val intervals = ChapterSkipIntervals.fromChapters(chapters, durationMs)
         assertTrue(intervals.none { it.type == "outro" })
     }
+
+    @Test
+    fun outroChapterIsReadAsTheCredits() {
+        val movieMs = 6_191_000L
+        val intervals = ChapterSkipIntervals.fromChapters(chapters(0L to "Movie", 5_873_000L to "Outro"), movieMs)
+        assertEquals(5_873.0, intervals.single { it.type == "outro" }.startTime)
+        assertFalse(creditsScreenOpens(5_872_000L, movieMs, intervals))
+        assertTrue(creditsScreenOpens(5_873_000L, movieMs, intervals))
+    }
+
+    @Test
+    fun creditsScreenWaitsForTheSceneAfterAnOutroChapter() {
+        val movieMs = 6_191_000L
+        val named = ChapterSkipIntervals.fromChapters(
+            chapters(0L to "Movie", 5_700_000L to "Outro", 5_900_000L to "Post-Credits", 6_100_000L to "Logo"),
+            movieMs,
+        )
+        assertFalse(creditsScreenOpens(5_950_000L, movieMs, named))
+        assertTrue(creditsScreenOpens(6_100_000L, movieMs, named))
+
+        val unnamed = ChapterSkipIntervals.fromChapters(
+            chapters(0L to "Movie", 5_700_000L to "Outro", 5_900_000L to "Chapter 12"),
+            movieMs,
+        )
+        assertFalse(creditsScreenOpens(6_100_000L, movieMs, unnamed))
+        assertTrue(creditsScreenOpens(6_161_000L, movieMs, unnamed))
+    }
+
+    @Test
+    fun chapterNamesThatOnlyContainOutroDoNotMatch() {
+        val chapters = chapters(0L to "Movie", 5_700_000L to "The Outro Tape", 5_900_000L to "Outroad")
+        assertTrue(ChapterSkipIntervals.fromChapters(chapters, 6_191_000L).isEmpty())
+    }
+
+    private fun creditsScreenOpens(positionMs: Long, durationMs: Long, intervals: List<SkipInterval>): Boolean =
+        PlayerNextEpisodeRules.shouldUseCreditsPipForMovie(
+            positionMs = positionMs,
+            durationMs = durationMs,
+            isEnded = false,
+            skipIntervals = intervals,
+        )
 }

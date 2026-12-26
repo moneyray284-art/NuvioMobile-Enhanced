@@ -835,6 +835,34 @@ final class MPVPlayerViewController: UIViewController {
         SystemUI.shared.setPictureInPicturePlaceholder(self, visible: visible)
     }
 
+    func placeReturnPicture(_ picture: PictureInPictureReturnPicture) {
+        picture.place(over: view.layer, size: externallyManagedViewSize ?? view.bounds.size)
+    }
+
+    func logPictureInPictureReturn(waitedMs: Int, timedOut: Bool) {
+        let detail = timedOut ? ", without word of its own picture" : ""
+        InAppLogBridge.shared.info(tag: "Player/PiP", message: "back in the player after \(waitedMs) ms\(detail)")
+    }
+
+    func returnPictureScale(for picture: CGSize) -> CGSize {
+        PictureInPictureReturnScale.scale(
+            picture: picture,
+            screen: externallyManagedViewSize ?? view.bounds.size,
+            resizeMode: lastResizeMode ?? 0,
+            zoom: lastVideoZoom ?? 1
+        )
+    }
+
+    /// The player comes back upright from the Home Screen or the rest of the app, and only then turns the screen.
+    var isScreenAboutToTurn: Bool {
+        guard traitCollection.userInterfaceIdiom == .phone else { return false }
+        let size = externallyManagedViewSize ?? view.bounds.size
+        let orientations = OrientationLockCoordinator.shared.supportedOrientations
+        if orientations == .landscape { return size.width < size.height }
+        if orientations == .portrait { return size.width > size.height }
+        return false
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         refreshImmersiveSystemUI()
@@ -1059,6 +1087,7 @@ final class MPVPlayerViewController: UIViewController {
         )
         metalLayer.bounds = CGRect(origin: .zero, size: size)
         pictureInPictureController?.displayLayer.frame = CGRect(origin: .zero, size: space)
+        pictureInPictureController?.layoutReturnPicture(size: smallFilmScreenSize == nil ? space : nil)
         metalLayer.preferredDrawableSize = drawableSize
         let drawableSizeChanged = drawableSize != lastAppliedDrawableSize || metalLayer.drawableSize != drawableSize
         if drawableSizeChanged {

@@ -10,7 +10,7 @@ import com.nuvio.app.features.player.skip.segmentCategory
  * the segment label itself (with an optional number suffix) are matched, to avoid
  * false positives on scene-named chapters like "The Opening" or "Alternate Ending".
  *
- * Matched types: OP/Opening, ED/Ending/Credits, Recap/Previously, Intro, Post-Credits.
+ * Matched types: OP/Opening, ED/Ending/Credits/Outro, Recap/Previously, Intro, Post-Credits.
  * "Intro" is promoted to opening only when no dedicated OP/Opening chapter exists.
  */
 internal object ChapterSkipIntervals {
@@ -24,7 +24,7 @@ internal object ChapterSkipIntervals {
     private const val SONG_SUFFIX = "(\\s*[-:|(\"\\u2013\\u2014]\\s*.*)?"
     private val OPENING_PATTERN = Regex("^\\s*(op(ening)?)(\\s*(credits|theme))?\\s*\\d*$SONG_SUFFIX\\s*$", RegexOption.IGNORE_CASE)
     private val ENDING_PATTERN = Regex("^\\s*(ed|ending)(\\s*(credits|theme))?\\s*\\d*$SONG_SUFFIX\\s*$", RegexOption.IGNORE_CASE)
-    private val CREDITS_PATTERN = Regex("^\\s*(end|closing)?\\s*credits\\s*$", RegexOption.IGNORE_CASE)
+    private val CREDITS_PATTERN = Regex("^\\s*((end|closing)?\\s*credits|outro)\\s*$", RegexOption.IGNORE_CASE)
     private val RECAP_PATTERN = Regex("^\\s*(recap|previously(\\s+on.*)?)\\s*$", RegexOption.IGNORE_CASE)
     private val INTRO_PATTERN = Regex("^\\s*intro\\s*$", RegexOption.IGNORE_CASE)
 
