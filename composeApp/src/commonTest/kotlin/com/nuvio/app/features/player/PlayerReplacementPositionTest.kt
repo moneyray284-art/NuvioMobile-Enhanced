@@ -84,12 +84,42 @@ class PlayerReplacementPositionTest {
         val runtime = runtime(initialPositionMs = 1_200_000L).apply { scope = backgroundScope }
         runtime.initialSeekApplied = true
         runtime.updatePlaybackSnapshot(playingAt(400L))
-        runtime.scheduleProgressSyncAfterSeek()
+        runtime.scheduleProgressSyncAfterSeek(5_000L)
         runtime.updatePlaybackSnapshot(playingAt(5_000L))
 
         runtime.switchToSource(otherSource)
 
         assertEquals(5_000L, runtime.activeInitialPositionMs)
+    }
+
+    @Test
+    fun linkThatDiesWhilePlayingIsReplacedWhereItGotTo() = runTest {
+        val runtime = runtime().apply { scope = backgroundScope }
+        runtime.updatePlaybackSnapshot(playingAt(900_000L))
+        runtime.updatePlaybackSnapshot(endedAtTheEnd)
+
+        assertTrue(runtime.playbackSnapshot.endedEarly)
+        runtime.switchToSource(otherSource)
+
+        assertEquals(900_000L, runtime.activeInitialPositionMs)
+    }
+
+    @Test
+    fun placeChosenOnALinkThatDiesIsWhereTheNextSourceStarts() = runTest {
+        val runtime = runtime().apply { scope = backgroundScope }
+        runtime.updatePlaybackSnapshot(playingAt(900_000L))
+        runtime.scheduleProgressSyncAfterSeek(4_000_000L)
+        runtime.updatePlaybackSnapshot(playingAt(4_000_000L).copy(isLoading = true, isPlaying = false))
+        // Without data there, mpv moves to the end of the file.
+        runtime.updatePlaybackSnapshot(playingAt(DURATION_MS).copy(isLoading = true, isPlaying = false))
+        runtime.updatePlaybackSnapshot(endedAtTheEnd)
+
+        assertTrue(runtime.playbackSnapshot.endedEarly)
+        // The chosen place never showed, so it is not saved as watched.
+        assertEquals(900_000L, runtime.reachedSnapshot.positionMs)
+        runtime.switchToSource(otherSource)
+
+        assertEquals(4_000_000L, runtime.activeInitialPositionMs)
     }
 
     @Test
@@ -172,6 +202,8 @@ class PlayerReplacementPositionTest {
 
         assertEquals(0, controller.plays)
     }
+
+    private val endedAtTheEnd = playingAt(DURATION_MS).copy(isPlaying = false, isEnded = true)
 
     private fun playingAt(positionMs: Long) = PlayerPlaybackSnapshot(
         isLoading = false, isPlaying = true, positionMs = positionMs, durationMs = DURATION_MS,

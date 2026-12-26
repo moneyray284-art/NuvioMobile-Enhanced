@@ -100,7 +100,7 @@ internal fun PlayerScreenRuntime.skipInterval(interval: SkipInterval) {
                     "startSec=${interval.startTime} endSec=${interval.endTime}",
             )
             playerController?.seekTo(seekMs)
-            scheduleProgressSyncAfterSeek()
+            scheduleProgressSyncAfterSeek(seekMs)
             publishPartyPlayback(positionMs = seekMs)
             skipIntervalDismissed = true
         }
@@ -128,7 +128,7 @@ internal fun PlayerScreenRuntime.startFromBeginning() {
     if (partyBlocksControl()) return
     playerController?.seekTo(0L)
     pendingSeekTarget = 0L to TimeSource.Monotonic.markNow()
-    scheduleProgressSyncAfterSeek()
+    scheduleProgressSyncAfterSeek(0L)
     setPlaybackPlaying(true)
     publishPartyPlayback(positionMs = 0L)
 }
@@ -153,6 +153,6 @@ internal fun PlayerScreenRuntime.finishTimelineDrag(positionMs: Long) {
     }
     finishTimelineScrub(targetMs)
     playerController?.seekTo(targetMs)
-    scheduleProgressSyncAfterSeek()
+    scheduleProgressSyncAfterSeek(targetMs)
     publishPartyPlayback(positionMs = targetMs)
 }

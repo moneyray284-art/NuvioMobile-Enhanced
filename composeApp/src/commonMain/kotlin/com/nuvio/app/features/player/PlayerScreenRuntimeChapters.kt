@@ -43,7 +43,7 @@ internal fun PlayerScreenRuntime.selectChapter(index: Int, keepPanelOpen: Boolea
     lastManualSkipSeekPositions = playbackSnapshot.positionMs to chapter.startMs
     finishTimelineScrub(chapter.startMs)
     playerController?.seekTo(chapter.startMs)
-    scheduleProgressSyncAfterSeek()
+    scheduleProgressSyncAfterSeek(chapter.startMs)
     if (!keepPanelOpen) controlsVisible = true
 }
 

@@ -754,6 +754,8 @@ internal fun PlayerScreenRuntime.playNextEpisode(automatic: Boolean = false) {
         settings = playerSettingsUiState,
         currentStreamBingeGroup = currentStreamBingeGroup,
         skipCountdown = skipCountdown,
+        currentAddonId = activeStream?.addonId,
+        currentAddonName = activeStream?.addonName,
         onDownloadedEpisodeSelected = { item, episode ->
             if (isCurrentRequest()) startBehindLoadingScreen { switchToDownloadedEpisode(item, episode, isAutoPlay = automatic) }
         },

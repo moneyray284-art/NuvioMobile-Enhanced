@@ -954,6 +954,9 @@ object WatchProgressRepository {
 
     private fun ProgressSyncRecord.toWatchProgressEntry(cached: WatchProgressEntry?): WatchProgressEntry {
         val effectiveContentType = if (season != null || episode != null) "series" else contentType
+        // A synced row carries no credits marker, so keep the one this device saved for the same release
+        // (same duration). Without it a playback stopped before the outro reads as finished at 90%.
+        val completionFraction = cached?.takeIf { it.durationMs == duration }?.completionFraction
         return WatchProgressEntry(
             contentType = contentType,
             parentMetaId = contentId,
@@ -980,8 +983,10 @@ object WatchProgressRepository {
                 positionMs = position,
                 durationMs = duration,
                 isEnded = false,
+                completionFraction = completionFraction?.toDouble(),
                 contentType = effectiveContentType,
             ),
+            completionFraction = completionFraction,
             progressKey = resolvedProgressKey(),
         )
     }
