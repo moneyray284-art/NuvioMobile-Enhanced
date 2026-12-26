@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
@@ -150,6 +151,19 @@ internal data class CinemaMoreMenuUtilityIcon(
 )
 
 @Composable
+internal fun Modifier.cinemaMenuSurface(shape: Shape): Modifier =
+    if (LocalPanelsGoBesideFilm.current) {
+        sideStagePanelSurface(shape)
+    } else {
+        playerFrostedPanelSurface(
+            shape = shape,
+            blurRadius = 20.dp,
+            rim = true,
+            artwork = LocalPlayerPanelArtwork.current,
+        )
+    }
+
+@Composable
 internal fun CinemaMoreMenuPopup(
     expanded: Boolean,
     showZoomBar: Boolean,
@@ -216,12 +230,7 @@ internal fun CinemaMoreMenuPopup(
                 .width(minOf(CinemaMoreMenuWidth, maxWidth))
                 .heightIn(max = maxHeight)
                 .shadow(16.dp, cardShape)
-                .playerFrostedPanelSurface(
-                    shape = cardShape,
-                    blurRadius = 20.dp,
-                    rim = true,
-                    artwork = LocalPlayerPanelArtwork.current,
-                )
+                .cinemaMenuSurface(cardShape)
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

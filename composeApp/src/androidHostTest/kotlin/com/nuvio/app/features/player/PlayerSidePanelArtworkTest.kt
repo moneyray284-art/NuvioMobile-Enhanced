@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -102,5 +103,41 @@ class PlayerSidePanelArtworkTest {
         openPanel(greenPicture(), titleArtwork = false)
 
         assertDarkPanel()
+    }
+
+    /** Yellow stands for the video, and the menu covers all but its corners. */
+    private fun openMenu(panelsGoBesideFilm: Boolean) {
+        compose.setContent {
+            view = LocalView.current
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalPlayerPanelArtwork provides greenPicture(),
+                    LocalPanelsGoBesideFilm provides panelsGoBesideFilm,
+                ) {
+                    Box(Modifier.size(360.dp).background(Color.Yellow)) {
+                        Box(Modifier.fillMaxSize().cinemaMenuSurface(RoundedCornerShape(22.dp)))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun theMenuOverTheFilmHasTheColorOfThePanelsBesideTheFilm() {
+        openMenu(panelsGoBesideFilm = true)
+
+        assertEquals(Color(0xFF1A2238), pixel(180, 60))
+        assertEquals(Color(0xFF1A2238), pixel(180, 300))
+        assertEquals(Color.Yellow, pixel(1, 1))
+    }
+
+    @Test
+    fun theMenuShowsThePictureWherePanelsDoToo() {
+        openMenu(panelsGoBesideFilm = false)
+
+        val menu = pixel(180, 180)
+        assertEquals(0f, menu.red, 0.01f)
+        assertEquals(0.5f, menu.green, 0.01f)
     }
 }

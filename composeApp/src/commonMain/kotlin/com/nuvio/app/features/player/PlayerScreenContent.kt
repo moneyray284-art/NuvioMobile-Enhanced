@@ -249,6 +249,7 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
             LocalNativeGlassSurfaceHost provides nativePlayerGlassHost,
             LocalPlayerControlGlassEnabled provides playerSettingsUiState.playerControlGlassEnabled,
             LocalPlayerPanelArtwork provides panelArtwork,
+            LocalPanelsGoBesideFilm provides runtime.canMoveFilmAside,
             LocalPlayerAvoidDisplayCutout provides playerSettingsUiState.avoidDisplayCutout,
             LocalAppGlass provides null,
         ) {
