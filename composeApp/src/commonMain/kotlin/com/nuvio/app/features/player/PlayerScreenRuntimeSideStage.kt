@@ -134,6 +134,7 @@ private fun PlayerScreenRuntime.RenderAroundSmallFilm(
                 null
             },
             dock = { maxWidth -> RenderSideStageDock(maxWidth, leaves, metrics) },
+            modifier = Modifier.belowFilm(layout),
         )
         Box(Modifier.sideStageRect(layout.video).consumeWindowInsets(WindowInsets.safeContent)) {
             RenderSideStageSeekPicture()

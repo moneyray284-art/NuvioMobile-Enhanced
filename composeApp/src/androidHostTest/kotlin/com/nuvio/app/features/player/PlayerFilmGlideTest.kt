@@ -1,13 +1,16 @@
 package com.nuvio.app.features.player
 
 import android.app.Application
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,13 +24,18 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,47 +65,70 @@ class PlayerFilmGlideTest {
     private var subtitleMeasured = 0
     private lateinit var subtitle: LayoutCoordinates
     private var leaves = false
+    private var panelComposed = 0
+    private var taps = 0
+    private var behindTaps = 0
+    private lateinit var panelAt: LayoutCoordinates
+    private lateinit var stripAt: LayoutCoordinates
     private var stripLayout: SideStageLayout? = null
     private val dismissed = mutableListOf<String>()
     private lateinit var glide: FilmGlide
 
     /** Like the player: what is open decides where the film is. */
-    private fun start() {
+    private fun start(stage: SideStageLayout = this.stage, full: SideStageRect = this.full, rightToLeft: Boolean = false) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            MaterialTheme {
-                Box(Modifier.size(844.dp, 390.dp)) {
-                    val onStage = stage.takeIf { panel != null }
-                    glide = rememberFilmGlide(onStage, 844.dp, 390.dp, canGlide)
-                    small = rememberSmallFilm(glide, Color.Black)
-                    composed++
-                    small?.let { film ->
-                        Box(
-                            Modifier.onSmallFilm(film)
-                                .layout { measurable, constraints ->
-                                    subtitleMeasured++
-                                    val placeable = measurable.measure(constraints)
-                                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                                }
-                                .onGloballyPositioned { subtitle = it },
-                        )
-                    }
-                    CompositionLocalProvider(LocalFilmGlide provides glide, LocalPlayerSideStage provides onStage) {
-                        listOf("Sources", "Audio").forEach { name ->
-                            PlayerSidePanel(visible = panel == name, onDismiss = { dismissed += name; panel = null }) {
-                                Box(Modifier.fillMaxSize().testTag(name)) { Text(name) }
+            val direction = if (rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr
+            CompositionLocalProvider(LocalLayoutDirection provides direction) { Player(stage, full) }
+        }
+        advance(64)
+    }
+
+    @Composable
+    private fun Player(stage: SideStageLayout, full: SideStageRect) {
+        MaterialTheme {
+            Box(Modifier.size(full.width, full.height)) {
+                val onStage = stage.takeIf { panel != null }
+                glide = rememberFilmGlide(onStage, full.width, full.height, canGlide)
+                small = rememberSmallFilm(glide, Color.Black)
+                composed++
+                small?.let { film ->
+                    Box(
+                        Modifier.onSmallFilm(film)
+                            .layout { measurable, constraints ->
+                                subtitleMeasured++
+                                val placeable = measurable.measure(constraints)
+                                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                            }
+                            .onGloballyPositioned { subtitle = it },
+                    )
+                }
+                // The player's own buttons.
+                Box(Modifier.fillMaxSize().clickable { behindTaps++ })
+                CompositionLocalProvider(LocalFilmGlide provides glide, LocalPlayerSideStage provides onStage) {
+                    listOf("Sources", "Audio").forEach { name ->
+                        PlayerSidePanel(visible = panel == name, onDismiss = { dismissed += name; panel = null }) {
+                            Box(
+                                Modifier.fillMaxSize().testTag(name)
+                                    .onGloballyPositioned { if (panel == name) panelAt = it }
+                                    .clickable { taps++ },
+                            ) {
+                                SideEffect { panelComposed++ }
+                                Text(name)
                             }
                         }
-                        BesideFilm(onStage) { layout, leaving ->
-                            stripLayout = layout
-                            leaves = leaving
-                            Box(Modifier.testTag("strip"))
-                        }
+                    }
+                    BesideFilm(onStage) { layout, leaving ->
+                        stripLayout = layout
+                        leaves = leaving
+                        Box(
+                            Modifier.belowFilm(layout).sideStageRect(layout.info).testTag("strip")
+                                .onGloballyPositioned { stripAt = it },
+                        )
                     }
                 }
             }
         }
-        advance(64)
     }
 
     private fun change(block: () -> Unit) {
@@ -326,12 +357,226 @@ class PlayerFilmGlideTest {
         assertThere("strip")
         assertTrue(leaves)
         assertEquals(stage, stripLayout)
-        // Gone before the film has arrived, so the player's own buttons can already be tapped.
+        // The strip is gone before the player's own buttons come, and the panel as soon as it is out of the screen.
         while (glide.showsStage) advance(16)
         advance(48)
         assertTrue(glide.isMoving)
-        assertGone("Sources")
         assertGone("strip")
+        assertThere("Sources")
+        while (glide.showsPanel(stage)) advance(16)
+        advance(48)
+        assertTrue(glide.isMoving)
+        assertGone("Sources")
+    }
+
+    /** Goes there and back and looks at every frame in which the film moves. */
+    private fun thereAndBack(look: (film: SideStageRect) -> Unit) {
+        listOf("Sources", null).forEach { open ->
+            change { panel = open }
+            assertTrue(glide.isMoving)
+            var frames = 0
+            while (glide.isMoving) {
+                if (panelAt.isAttached) {
+                    look(glide.rect)
+                    frames++
+                }
+                advance(16)
+            }
+            assertTrue(frames > 8, "Only $frames frames with the panel")
+        }
+    }
+
+    @Test
+    fun thePanelHangsOnTheEdgeOfTheFilmAllTheWay() {
+        start()
+        thereAndBack { film ->
+            val gap = stage.panel.x - stage.video.x - stage.video.width
+            assertEquals((film.x + film.width + gap).value, panelAt.positionInRoot().x, 0.6f)
+            assertEquals(stage.panel.y.value, panelAt.positionInRoot().y, 0.6f)
+            if (glide.showsStage && stripAt.isAttached) {
+                val below = stage.info.y - stage.video.y - stage.video.height
+                assertEquals((film.y + film.height + below).value, stripAt.positionInRoot().y, 0.6f)
+                assertEquals(film.x.value, stripAt.positionInRoot().x, 0.6f)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    fun uprightThePanelComesFromBelowWithTheFilm() {
+        val whole = SideStageRect(0.dp, 0.dp, 390.dp, 844.dp)
+        val upright = checkNotNull(sideStageLayout(390.dp, 844.dp, 0.dp, 0.dp, 59.dp, 34.dp, 16f / 9f))
+        start(upright, whole)
+        thereAndBack { film ->
+            val gap = upright.panel.y - upright.video.y - upright.video.height
+            assertEquals((film.y + film.height + gap).value, panelAt.positionInRoot().y, 0.6f)
+            assertEquals(upright.panel.x.value, panelAt.positionInRoot().x, 0.6f)
+            // The title and the buttons keep their place between the two.
+            if (glide.showsStage && stripAt.isAttached) {
+                val strip = stripAt.positionInRoot().y
+                assertEquals((upright.panel.y - upright.info.y).value, panelAt.positionInRoot().y - strip, 0.6f)
+                assertEquals(upright.info.x.value, stripAt.positionInRoot().x, 0.6f)
+            }
+        }
+        assertGone("Sources")
+    }
+
+    @Test
+    fun fromRightToLeftThePanelComesFromTheOtherSide() {
+        start(rightToLeft = true)
+        thereAndBack { film ->
+            val gap = stage.panel.x - stage.video.x - stage.video.width
+            val end = panelAt.positionInRoot().x + panelAt.size.width
+            assertEquals(844f - (film.x + film.width + gap).value, end, 0.6f)
+        }
+    }
+
+    /** The list is built before anything moves. After that the panel is only drawn at another place. */
+    @Test
+    fun thePanelIsNotComposedAgainWhileItMoves() {
+        start()
+        change { panel = "Sources" }
+        assertTrue(glide.aside < 0.05f, "At ${glide.aside}")
+        var before = panelComposed
+        assertTrue(before > 0)
+        fun whileItMoves() {
+            while (true) {
+                advance(16)
+                if (!glide.isMoving) break
+                assertEquals(before, panelComposed, "Composed again at ${glide.aside}")
+            }
+        }
+        whileItMoves()
+        advance(64)
+        change { panel = null }
+        before = panelComposed
+        whileItMoves()
+    }
+
+    @Test
+    fun aPanelOnItsWayOutCannotBeTappedAndDoesNotCoverTheButtons() {
+        start()
+        change { panel = "Sources" }
+        advance(700)
+        fun tap(x: Float) {
+            compose.onRoot().performTouchInput { click(Offset(x, 200f)) }
+            advance(16)
+        }
+        tap(600f)
+        assertEquals(1, taps)
+        change { panel = null }
+        advance(32)
+        assertTrue(glide.showsStage && panelAt.positionInRoot().x < 600f)
+        tap(700f)
+        assertEquals(1, taps, "The row was tapped again")
+        while (glide.showsStage) advance(16)
+        advance(16)
+        assertTrue(panelAt.isAttached && panelAt.positionInRoot().x < 840f)
+        assertEquals(0, behindTaps)
+        tap(300f)
+        assertEquals(1, behindTaps, "The panel is in the way of the player's buttons")
+    }
+
+    @Test
+    fun theFilmCanBeTappedToCloseThePanelBeforeItStands() {
+        start()
+        change { panel = "Sources" }
+        advance(64)
+        assertTrue(glide.isMoving && glide.aside < 0.6f, "At ${glide.aside}")
+        compose.onRoot().performTouchInput { click(Offset(100f, 100f)) }
+        advance(32)
+        assertEquals(listOf("Sources"), dismissed)
+    }
+
+    /** Halfway back there is already a panel, so the other one fades in instead of standing there at once. */
+    @Test
+    fun anotherPanelOpenedOnTheWayBackDoesNotPopIn() {
+        start()
+        change { panel = "Sources" }
+        advance(700)
+        change { panel = null }
+        advance(80)
+        assertTrue(glide.showsPanel(stage) && glide.aside < 0.9f)
+        change { panel = "Audio" }
+        assertThere("Audio")
+        // It slides in by itself on top of the film's way, as when only the panel changes.
+        val gap = stage.panel.x - stage.video.x - stage.video.width
+        assertTrue(panelAt.positionInRoot().x > (glide.rect.x + glide.rect.width + gap).value + 10f)
+        advance(900)
+        assertTrue(glide.standsAside)
+        assertGone("Sources")
+        assertEquals(stage.panel.x.value, panelAt.positionInRoot().x, 0.6f)
+    }
+
+    /** In the whole screen's own places, because the panel moves away under the finger. */
+    private fun swipe(frames: Int, step: Float, waits: Boolean) = compose.onRoot().performTouchInput {
+        down(Offset(560f, 200f))
+        repeat(frames) { moveBy(Offset(step, 0f), delayMillis = 8) }
+        if (waits) {
+            advanceEventTime(400)
+            moveBy(Offset(0.1f, 0f))
+        }
+    }
+
+    @Test
+    fun thePanelStaysUnderTheFinger() {
+        start()
+        change { panel = "Sources" }
+        advance(700)
+        val from = panelAt.positionInRoot().x
+        swipe(frames = 10, step = 10f, waits = true)
+        advance(16)
+        val first = panelAt.positionInRoot().x - from
+        // All but the few dp it takes to tell a swipe from a tap.
+        assertTrue(first in 75f..101f, "$first of 100")
+        repeat(5) {
+            compose.onRoot().performTouchInput { moveBy(Offset(12f, 0f)) }
+            advance(16)
+        }
+        assertEquals(first + 60f, panelAt.positionInRoot().x - from, 0.6f)
+        repeat(5) {
+            compose.onRoot().performTouchInput { moveBy(Offset(-12f, 0f)) }
+            advance(16)
+        }
+        assertEquals(first, panelAt.positionInRoot().x - from, 0.6f)
+        compose.onRoot().performTouchInput { advanceEventTime(400); moveBy(Offset(0.1f, 0f)); up() }
+        advance(700)
+        assertTrue(glide.standsAside)
+        assertEquals(emptyList(), dismissed)
+    }
+
+    @Test
+    fun aQuickSwipeThrowsThePanelOutAtTheSpeedOfTheFinger() {
+        start()
+        change { panel = "Sources" }
+        advance(700)
+        compose.onRoot().performTouchInput { down(Offset(560f, 200f)) }
+        repeat(6) {
+            // The panel is drawn at its new place between the steps, as on the phone.
+            compose.onRoot().performTouchInput { moveBy(Offset(20f, 0f), delayMillis = 16) }
+            advance(16)
+        }
+        val before = panelAt.positionInRoot().x
+        compose.onRoot().performTouchInput { up() }
+        advance(48)
+        assertEquals(listOf("Sources"), dismissed)
+        assertTrue(panelAt.positionInRoot().x - before > 24f, "It hardly goes on: ${panelAt.positionInRoot().x - before}")
+        untilItStands()
+        assertTrue(glide.isFull)
+        assertGone("Sources")
+    }
+
+    /** Upright the way is long. The finger needs no longer way than before. */
+    @Test
+    fun aLongWayDoesNotNeedALongSwipe() {
+        arrived().run {
+            pull(0.3f)
+            assertTrue(letGo(0f, staysFrom = 0.73f))
+        }
+        arrived().run {
+            pull(0.25f)
+            assertFalse(letGo(0f, staysFrom = 0.73f))
+        }
     }
 
     @Test
