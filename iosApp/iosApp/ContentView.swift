@@ -2616,7 +2616,8 @@ struct ContentView: View {
         .statusBarHidden(systemUI.isPlayerImmersive)
         .overlay {
             if let message = systemUI.pictureInPictureMessage {
-                Color.black
+                // Not quite solid, so the film behind it is still drawn and is there as soon as this goes away.
+                Color.black.opacity(0.995)
                     .ignoresSafeArea()
                     .overlay {
                         VStack(spacing: 16) {

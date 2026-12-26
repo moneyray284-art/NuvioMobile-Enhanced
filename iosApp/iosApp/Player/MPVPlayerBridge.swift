@@ -835,6 +835,19 @@ final class MPVPlayerViewController: UIViewController {
         SystemUI.shared.setPictureInPicturePlaceholder(self, visible: visible)
     }
 
+    func placeReturnPicture(_ picture: PictureInPictureReturnPicture) {
+        picture.place(over: view.layer, size: externallyManagedViewSize ?? view.bounds.size)
+    }
+
+    func returnPictureScale(for picture: CGSize) -> CGSize {
+        PictureInPictureReturnScale.scale(
+            picture: picture,
+            screen: externallyManagedViewSize ?? view.bounds.size,
+            resizeMode: lastResizeMode ?? 0,
+            zoom: lastVideoZoom ?? 1
+        )
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         refreshImmersiveSystemUI()
@@ -1059,6 +1072,7 @@ final class MPVPlayerViewController: UIViewController {
         )
         metalLayer.bounds = CGRect(origin: .zero, size: size)
         pictureInPictureController?.displayLayer.frame = CGRect(origin: .zero, size: space)
+        pictureInPictureController?.layoutReturnPicture(size: smallFilmScreenSize == nil ? space : nil)
         metalLayer.preferredDrawableSize = drawableSize
         let drawableSizeChanged = drawableSize != lastAppliedDrawableSize || metalLayer.drawableSize != drawableSize
         if drawableSizeChanged {
