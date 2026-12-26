@@ -853,6 +853,16 @@ final class MPVPlayerViewController: UIViewController {
         )
     }
 
+    /// The player comes back upright from the Home Screen or the rest of the app, and only then turns the screen.
+    var isScreenAboutToTurn: Bool {
+        guard traitCollection.userInterfaceIdiom == .phone else { return false }
+        let size = externallyManagedViewSize ?? view.bounds.size
+        let orientations = OrientationLockCoordinator.shared.supportedOrientations
+        if orientations == .landscape { return size.width < size.height }
+        if orientations == .portrait { return size.width > size.height }
+        return false
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         refreshImmersiveSystemUI()

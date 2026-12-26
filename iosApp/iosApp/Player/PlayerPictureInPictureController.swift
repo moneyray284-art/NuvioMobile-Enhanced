@@ -52,6 +52,8 @@ final class PlayerPictureInPictureController: NSObject,
     private var inlinePresentationTimeout: DispatchWorkItem?
     private var parksOnStart = false
     private static let returnPictureTimeout: TimeInterval = 0.6
+    /// How long the film gets to come into view under Picture in Picture before that is told to go.
+    private static let returnPictureLeadTime: TimeInterval = 0.15
     private var latestSample: CMSampleBuffer?
     private var enqueueReturnFrame: ((CMSampleBuffer) -> Void)?
     private var returnPicture: PictureInPictureReturnPicture?
@@ -100,17 +102,23 @@ final class PlayerPictureInPictureController: NSObject,
 
     /// `size` is nil when the film no longer has the whole screen.
     func layoutReturnPicture(size: CGSize?) {
-        guard let returnPicture else { return }
-        if let size {
-            returnPicture.layout(size: size)
-        } else {
+        guard let returnPicture, let owner else { return }
+        guard let size else {
             removeReturnPicture()
+            return
+        }
+        let scale = owner.returnPictureScale(for: returnPicture.pictureSize)
+        if returnPicture.layout(size: size, scale: scale) {
+            // The screen may have turned, which the film was waiting for.
+            DispatchQueue.main.async { [weak self] in self?.leaveReturnPictureIfReady() }
         }
     }
 
     private func leaveReturnPictureIfReady(timedOut: Bool = false) {
-        guard let returnPicture, let owner, let returnPictureShownAt, !returnPicture.isLeaving,
-              timedOut || !waitingForInlinePresentation else { return }
+        guard let returnPicture, let owner, let returnPictureShownAt, !returnPicture.isLeaving else { return }
+        if !timedOut {
+            guard !waitingForInlinePresentation, !owner.isScreenAboutToTurn else { return }
+        }
         let waitedMs = Int((ProcessInfo.processInfo.systemUptime - returnPictureShownAt) * 1000)
         owner.logPictureInPictureReturn(waitedMs: waitedMs, timedOut: timedOut)
         returnPicture.leave(growingBy: owner.returnPictureScale(for: returnPicture.pictureSize)) { [weak self] in
@@ -537,7 +545,11 @@ final class PlayerPictureInPictureController: NSObject,
                     self.prepareInlinePresentation()
                     // The player was still put away if Picture in Picture got here first.
                     self.showReturnPicture()
-                    completionHandler(restored && self.owner?.isViewLoaded == true)
+                    guard restored else { completionHandler(false); return }
+                    // Picture in Picture stays until it gets the answer.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.returnPictureLeadTime) { [weak self] in
+                        completionHandler(self?.owner?.isViewLoaded == true)
+                    }
                 }
             }
             if handled { return }

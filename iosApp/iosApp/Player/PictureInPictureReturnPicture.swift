@@ -73,12 +73,19 @@ final class PictureInPictureReturnPicture {
         CATransaction.commit()
     }
 
-    func layout(size: CGSize) {
-        guard layer.bounds.size != size else { return }
+    /// `scale` is how much larger the player shows the picture on a screen of `size`. False when nothing changed.
+    func layout(size: CGSize, scale: CGSize) -> Bool {
+        guard layer.bounds.size != size else { return false }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         setSize(size)
+        if isLeaving {
+            // It was growing to the size it would have had on the old screen.
+            layer.removeAnimation(forKey: "grow")
+            layer.transform = CATransform3DMakeScale(scale.width, scale.height, 1)
+        }
         CATransaction.commit()
+        return true
     }
 
     /// Grows by `scale`, fades out over the player's picture, which is that large, and calls `completion`.
