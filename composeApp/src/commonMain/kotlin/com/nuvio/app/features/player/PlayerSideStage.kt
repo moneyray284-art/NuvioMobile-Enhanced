@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -62,8 +61,6 @@ import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
-import com.nuvio.app.core.ui.glass.PanelArtwork
-import com.nuvio.app.core.ui.glass.panelArtwork
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_play
 import nuvio.composeapp.generated.resources.compose_action_pause
@@ -206,14 +203,17 @@ internal fun SideStageLayout.aboveKeyboard(screenHeight: Dp): SideStageLayout {
     return aboveKeyboard(screenHeight, keyboard)
 }
 
-internal val StageBackground = Color(0xFF090B10)
+/** Sapphire: always the same behind the small film and the panel, whatever the title or the theme. */
+internal val StageBackground = Color(0xFF0F1422)
+private val StagePanelColor = Color(0xFF1A2238)
+private val StagePanelRim = Color.White.copy(alpha = 0.12f)
 
 /**
- * Fills the space around the film with the title's colors. It lies on top of the film and is open where the film is, so
- * the two meet in one clean edge. The picture is already blurred, so this only draws it.
+ * Fills the space around the film with [StageBackground]. It lies on top of the film and is open where the film is, so
+ * the two meet in one clean edge.
  */
 @Composable
-internal fun SideStageBackdrop(glide: FilmGlide, artwork: PanelArtwork?, modifier: Modifier = Modifier) {
+internal fun SideStageBackdrop(glide: FilmGlide, modifier: Modifier = Modifier) {
     if (glide.isFull) return
     val screenCorner = rememberScreenCorner()
     val film = remember { Path() }
@@ -226,8 +226,7 @@ internal fun SideStageBackdrop(glide: FilmGlide, artwork: PanelArtwork?, modifie
                 film.addSmoothCorners(open, glide.corner(screenCorner).toPx())
                 clipPath(film, ClipOp.Difference) { this@drawWithContent.drawContent() }
             }
-            .background(StageBackground)
-            .then(if (artwork != null) Modifier.panelArtwork(artwork) else Modifier),
+            .background(StageBackground),
     )
 }
 
@@ -286,20 +285,9 @@ internal object SideStageVideoShape : Shape {
     }
 }
 
-private val StagePanelTint = Brush.verticalGradient(
-    0f to Color(0xFF222531).copy(alpha = 0.42f),
-    1f to Color(0xFF0E0F13).copy(alpha = 0.56f),
-)
-
-private val StagePanelRim = Brush.verticalGradient(
-    0f to Color.White.copy(alpha = 0.26f),
-    0.4f to Color.White.copy(alpha = 0.14f),
-    1f to Color.White.copy(alpha = 0.08f),
-)
-
-/** A see-through panel: what lies behind it is already blurred, so a light tint is enough. */
+/** One color, a little lighter than what is around it. */
 internal fun Modifier.sideStagePanelSurface(shape: Shape): Modifier =
-    clip(shape).background(StagePanelTint).border(0.85.dp, StagePanelRim, shape)
+    clip(shape).background(StagePanelColor).border(0.85.dp, StagePanelRim, shape)
 
 internal fun Modifier.sideStageRect(rect: SideStageRect): Modifier =
     offset(x = rect.x, y = rect.y).size(width = rect.width, height = rect.height)

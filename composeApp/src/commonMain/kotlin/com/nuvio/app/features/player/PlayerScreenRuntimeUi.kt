@@ -317,8 +317,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     )
     // Also true on the way there and back.
     val filmBeside = !filmGlide.isFull
-    val panelArtwork = LocalPlayerPanelArtwork.current
-    val smallFilm = rememberSmallFilm(filmGlide, behind = panelArtwork?.averageColor ?: StageBackground)
+    val smallFilm = rememberSmallFilm(filmGlide, behind = StageBackground)
     val filmFitsStage = rememberFilmFitsStage(sideStageActive, filmGlide) && !keepsScreenShape
     LaunchedEffect(playerController, creditsInCorner, filmFitsStage) {
         if (videoZoom != 1f) {
@@ -722,7 +721,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             }
         }
 
-        SideStageBackdrop(glide = filmGlide, artwork = panelArtwork, modifier = Modifier.fillMaxSize())
+        SideStageBackdrop(glide = filmGlide, modifier = Modifier.fillMaxSize())
 
         if (!isMiniPresentation) {
         AnimatedVisibility(

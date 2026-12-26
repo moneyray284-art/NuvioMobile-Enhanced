@@ -43,7 +43,7 @@ class PlayerSideStageUiTest {
     private var playPauseTaps = 0
     private var dismissals = 0
 
-    /** Red stands for the video, green for the title's picture. */
+    /** Red stands for the video, green for the title's picture, which is not to be seen here. */
     private fun openStage() {
         val picture = Bitmap.createBitmap(40, 22, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF00FF00.toInt()) }
         val artwork = PanelArtwork(picture.asImageBitmap(), ColorMatrix().apply { setToScale(0.5f, 0.5f, 0.5f, 1f) })
@@ -53,7 +53,7 @@ class PlayerSideStageUiTest {
                 Box(Modifier.size(844.dp, 390.dp)) {
                     // The film's own view is larger than its place. What is drawn around it covers the rest.
                     Box(Modifier.fillMaxSize().background(Color.Red))
-                    SideStageBackdrop(glide = glide, artwork = artwork, modifier = Modifier.fillMaxSize())
+                    SideStageBackdrop(glide = glide, modifier = Modifier.fillMaxSize())
                     CompositionLocalProvider(
                         LocalPlayerPanelArtwork provides artwork,
                         LocalPlayerSideStage provides stage,
@@ -89,17 +89,16 @@ class PlayerSideStageUiTest {
     private fun SideStageRect.center() = pixel((x + width / 2f).value, (y + height / 2f).value)
 
     @Test
-    fun theVideoIsNotCoveredOrDimmedAndThePictureShowsThroughThePanel() {
+    fun theVideoIsNotCoveredOrDimmedAndEverythingAroundItIsSapphire() {
         openStage()
 
         assertEquals(Color.Red, stage.video.center())
         assertEquals(Color.Red, pixel(stage.video.x.value + 6f, stage.video.y.value + 6f))
         val corner = pixel(stage.video.x.value + 1f, stage.video.y.value + 1f)
-        assertTrue(corner.red < 0.2f && corner.green > 0.4f, "The corner of the film is not round, was $corner")
-        val around = pixel(844f - 20f, 195f)
-        val panel = stage.panel.center()
-        assertEquals(0.5f, around.green, 0.02f)
-        assertTrue(panel.green in 0.2f..0.4f && panel.green > panel.red * 1.5f, "see-through panel, was $panel")
+        assertTrue(corner.red < 0.2f, "The corner of the film is not round, was $corner")
+        assertEquals(Color(0xFF0F1422), pixel(844f - 20f, 195f))
+        assertEquals(Color(0xFF0F1422), pixel(4f, 4f))
+        assertEquals(Color(0xFF1A2238), stage.panel.center())
     }
 
     @Test
