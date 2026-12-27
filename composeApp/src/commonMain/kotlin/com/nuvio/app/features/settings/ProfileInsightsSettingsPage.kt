@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -60,6 +61,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -362,9 +364,55 @@ private fun ProfileInsightsBody(
             )
         )
     }
+    val pinnedFavoritesByProfile by ProfilePinnedFavoritesRepository.favoritesByProfile.collectAsStateWithLifecycle()
+    val pinnedFavorites = pinnedFavoritesByProfile[activeProfileIndex].orEmpty()
+    LaunchedEffect(activeProfileIndex) {
+        ProfilePinnedFavoritesRepository.ensureLoaded(activeProfileIndex)
+    }
+    val favoriteCandidates = remember(baseInsightCollections) {
+        buildList {
+            listOf(
+                ProfileInsightCollectionKind.Watched,
+                ProfileInsightCollectionKind.Completed,
+                ProfileInsightCollectionKind.Ongoing,
+                ProfileInsightCollectionKind.Continue,
+                ProfileInsightCollectionKind.Library,
+            ).forEach { kind ->
+                baseInsightCollections[kind]?.items.orEmpty().forEach { item ->
+                    val type = item.lookupType?.trim()?.takeIf { it.isNotBlank() } ?: return@forEach
+                    val id = item.lookupId?.trim()?.takeIf { it.isNotBlank() } ?: return@forEach
+                    val name = item.title.profileDisplayName(id) ?: return@forEach
+                    add(
+                        ProfilePinnedFavorite(
+                            id = id,
+                            type = type,
+                            name = name,
+                            poster = item.imageUrl?.trim()?.takeIf { it.isNotBlank() },
+                            releaseInfo = item.releaseInfo?.trim()?.takeIf { it.isNotBlank() },
+                        ),
+                    )
+                }
+            }
+        }
+            .sortedByDescending { !it.poster.isNullOrBlank() }
+            .distinctBy(ProfilePinnedFavorite::selectionKey)
+    }
+    val milestones = remember(stats) {
+        buildProfileMilestones(
+            bestStreakDays = stats.streak.bestDays,
+            episodesWatched = stats.episodesWatchedCount,
+            watchedMovies = stats.watchedMovieCount,
+            lateNightDays = stats.streak.lateNightDays,
+            completedSeries = stats.completedCount,
+            libraryCount = stats.libraryCount,
+        )
+    }
+    val unlockedMilestoneCount = remember(milestones) { milestones.count(ProfileMilestone::unlocked) }
+    var showFavoritesPicker by remember { mutableStateOf(false) }
     var selectedInsightCollection by remember { mutableStateOf<ProfileInsightCollection?>(null) }
     LaunchedEffect(activeProfileIndex) {
         selectedInsightCollection = null
+        showFavoritesPicker = false
     }
     val isCollectionAvailable: (ProfileInsightCollectionKind) -> Boolean = { kind ->
         insightCollections[kind]?.items?.isNotEmpty() == true
@@ -401,6 +449,25 @@ private fun ProfileInsightsBody(
             )
             ProfileWatchTimeRow(stats = stats)
             SettingsSection(
+                title = stringResource(Res.string.profile_insights_section_favorites),
+                isTablet = isTablet,
+                actions = {
+                    TextButton(onClick = { showFavoritesPicker = true }) {
+                        Text(
+                            text = stringResource(Res.string.profile_insights_favorites_edit),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.nuvio.colors.accent,
+                        )
+                    }
+                },
+            ) {
+                ProfilePinnedFavoritesCard(
+                    favorites = pinnedFavorites,
+                    onFavoriteClick = onPosterClick,
+                    onEditClick = { showFavoritesPicker = true },
+                )
+            }
+            SettingsSection(
                 title = stringResource(Res.string.profile_insights_section_taste),
                 isTablet = isTablet,
             ) {
@@ -411,7 +478,36 @@ private fun ProfileInsightsBody(
                     onGenreClick = { selectedInsightCollection = it },
                 )
             }
+            SettingsSection(
+                title = stringResource(Res.string.profile_insights_section_milestones),
+                isTablet = isTablet,
+                actions = {
+                    Text(
+                        text = stringResource(
+                            Res.string.profile_insights_milestones_count,
+                            unlockedMilestoneCount,
+                            milestones.size,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.nuvio.colors.textMuted,
+                    )
+                },
+            ) {
+                ProfileMilestonesRow(milestones = milestones)
+            }
         }
+    }
+
+    if (showFavoritesPicker) {
+        ProfilePinnedFavoritesPickerSheet(
+            candidates = favoriteCandidates,
+            initialSelection = pinnedFavorites,
+            isTablet = isTablet,
+            onSave = { updated ->
+                ProfilePinnedFavoritesRepository.saveFavorites(activeProfileIndex, updated)
+            },
+            onDismiss = { showFavoritesPicker = false },
+        )
     }
 
     selectedInsightCollection?.let { collection ->
@@ -509,7 +605,7 @@ private fun ProfileInsightsHeroBounded(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(320.dp)
+            .heightIn(min = 320.dp)
             .clip(shape)
             .border(1.dp, Color.White.copy(alpha = 0.12f), shape),
     ) {
@@ -557,6 +653,7 @@ private fun ProfileInsightsHeroBounded(
                 avatarBackgroundColor = avatarItem?.bgColor?.let(::parseHexColor) ?: accent,
                 isTablet = true,
             )
+            ProfileStreakPill(streakDays = stats.streak.currentDays)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(28.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -691,6 +788,7 @@ private fun ProfileInsightsHeroCinematic(
                     avatarBackgroundColor = avatarItem?.bgColor?.let(::parseHexColor) ?: accent,
                     isTablet = false,
                 )
+                ProfileStreakPill(streakDays = stats.streak.currentDays)
                 Text(
                     text = stringResource(Res.string.profile_insights_title, profileName),
                     style = MaterialTheme.typography.headlineLarge,
@@ -1006,6 +1104,7 @@ private fun ProfileWatchTimeRow(stats: ProfileInsightsStats) {
                 color = tokens.colors.textMuted,
                 textAlign = TextAlign.Center,
             )
+            ProfileStreakSummaryRow(streak = stats.streak)
         }
     }
 }
@@ -1649,6 +1748,11 @@ private suspend fun buildProfileInsightsCore(
         progressEntries = progressEntries,
         recentCutoff = recentCutoff,
     )
+    val streak = computeProfileWatchStreak(
+        activityTimestampsMs = watchedItems.map(WatchedItem::markedAtEpochMs) +
+            progressEntries.map(WatchProgressEntry::lastUpdatedEpochMs),
+        nowEpochMs = now,
+    )
     currentCoroutineContext().ensureActive()
     val upcomingLibraryCount = libraryItems.count { item ->
         item.profileReleaseIsoDate()?.let { releaseDate -> releaseDate >= todayIsoDate } == true
@@ -1667,6 +1771,7 @@ private suspend fun buildProfileInsightsCore(
         topType = normalizedTypes
             .mapNotNull(String::profileNormalizedType)
             .profileMostCommonValue(),
+        streak = streak,
     )
 
     return ProfileInsightsCore(
@@ -3237,6 +3342,7 @@ private data class ProfileInsightsStats(
     val movieShare: Float = 0.5f,
     val movieTitleShare: Float? = null,
     val typeBalanceLabel: ProfileTasteBalanceLabel = ProfileTasteBalanceLabel.Learning,
+    val streak: ProfileWatchStreak = ProfileWatchStreak(),
 )
 
 

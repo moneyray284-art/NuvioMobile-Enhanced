@@ -71,4 +71,35 @@
     <string name="profile_insights_taste_balance_balanced">Balanced</string>
 
     <string name="profile_insights_details_progress_paused">Loading title details · %1$d of %2$d · continues in %3$d min</string>
+
+    <string name="profile_insights_streak_days">%1$dd streak</string>
+    <string name="profile_insights_streak_best">Best streak: %1$dd</string>
+    <string name="profile_insights_streak_current_and_best">%1$dd streak · Best %2$dd</string>
+
+    <string name="profile_insights_section_favorites">Favorites</string>
+    <string name="profile_insights_favorites_edit">Edit</string>
+    <string name="profile_insights_favorites_empty">Pin up to 4 favorite titles</string>
+    <string name="profile_insights_favorites_picker_title">Pin Favorites</string>
+    <string name="profile_insights_favorites_selected_count">%1$d of %2$d selected</string>
+    <string name="profile_insights_favorites_search_placeholder">Search your titles</string>
+    <string name="profile_insights_favorites_clear">Clear</string>
+    <string name="profile_insights_favorites_save">Save</string>
+    <string name="profile_insights_favorites_no_candidates">No matching titles yet</string>
+
+    <string name="profile_insights_section_milestones">Milestones</string>
+    <string name="profile_insights_milestones_count">%1$d / %2$d unlocked</string>
+    <string name="profile_insights_milestone_unlocked">Unlocked</string>
+    <string name="profile_insights_milestone_progress">%1$d / %2$d</string>
+    <string name="profile_insights_milestone_streak_title">7-Day Streak</string>
+    <string name="profile_insights_milestone_streak_req">%1$dd run</string>
+    <string name="profile_insights_milestone_marathoner_title">Marathoner</string>
+    <string name="profile_insights_milestone_marathoner_req">%1$d eps</string>
+    <string name="profile_insights_milestone_filmbuff_title">Film Buff</string>
+    <string name="profile_insights_milestone_filmbuff_req">%1$d films</string>
+    <string name="profile_insights_milestone_nightowl_title">Night Owl</string>
+    <string name="profile_insights_milestone_nightowl_req">%1$d nights</string>
+    <string name="profile_insights_milestone_completionist_title">Completionist</string>
+    <string name="profile_insights_milestone_completionist_req">%1$d series</string>
+    <string name="profile_insights_milestone_collector_title">Collector</string>
+    <string name="profile_insights_milestone_collector_req">%1$d saved</string>
 </resources>
