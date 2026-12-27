@@ -18,6 +18,8 @@ class BackendRateLimitTest {
             ),
         )
         assertEquals(1_000L, retryAfterDelayMillis("invalid", nowEpochMs = 0L))
+        assertEquals(30_000L, retryAfterDelayMillis("900", nowEpochMs = 0L))
+        assertEquals(900_000L, retryAfterDelayMillis("900", nowEpochMs = 0L, maximumDelayMs = Long.MAX_VALUE))
     }
 
     @Test

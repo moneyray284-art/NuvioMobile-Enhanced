@@ -57,6 +57,7 @@ internal class TraktWatchedPageClient(
                     retryAfterHeader = retryAfter,
                     nowEpochMs = TraktPlatformClock.nowEpochMs(),
                     fallbackDelayMs = TRAKT_AUTOMATIC_REFRESH_INTERVAL_MS,
+                    maximumDelayMs = Long.MAX_VALUE,
                 )
                 throw TraktActivityRateLimit(response.status, delayMs.coerceAtLeast(TRAKT_ERROR_RETRY_INTERVAL_MS))
             }
