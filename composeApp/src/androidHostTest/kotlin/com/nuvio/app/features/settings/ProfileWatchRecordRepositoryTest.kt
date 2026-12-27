@@ -76,6 +76,30 @@ class ProfileWatchRecordRepositoryTest {
     }
 
     @Test
+    fun aStreakLevelFromTheLongestStreakHasToBeEarnedAgain() {
+        val streak = ProfileMilestoneKind.Streak
+        ProfileWatchRecordStorage.savePayload(1, """{"b":{"Streak":14,"Marathoner":500},"w":"Marathoner"}""")
+        fun milestone(days: Int) =
+            buildProfileMilestones(ProfileBadgeCounts(streakDays = days), record(1).badges).first { it.kind == streak }
+        fun remember(days: Int) = ProfileWatchRecordRepository.rememberBadges(1, listOf(milestone(days)))
+
+        assertEquals(500, record(1).badges[marathoner])
+        assertEquals(2, milestone(13).reachedLevels)
+        assertEquals(14, milestone(13).target)
+        // These were celebrated before.
+        assertEquals(emptySet(), remember(13))
+        assertEquals(7, stored(1).badges[streak])
+
+        assertEquals(setOf(streak), remember(14))
+        assertEquals(14, stored(1).badges[streak])
+        assertEquals(30, milestone(14).target)
+        // A streak that ends takes nothing away that was earned.
+        assertEquals(3, milestone(0).reachedLevels)
+        assertEquals(emptySet(), remember(0))
+        assertEquals(14, stored(1).badges[streak])
+    }
+
+    @Test
     fun theNextProfileWithTheNumberInheritsNothing() {
         listOf(1, 2).forEach { profileId ->
             ProfilePinnedFavoritesRepository.saveFavorites(profileId, listOf(ProfilePinnedFavorite("tt1", "movie", "Dune")))

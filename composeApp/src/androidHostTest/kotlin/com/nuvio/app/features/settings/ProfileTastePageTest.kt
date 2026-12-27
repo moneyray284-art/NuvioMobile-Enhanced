@@ -378,6 +378,20 @@ class ProfileTastePageTest {
     }
 
     @Test
+    fun theStreakBadgeGoesByTheStreakOnThePicture() {
+        val profile = ProfileRepository.activeProfileId
+        // 13 days up to now, and 25 in a row before that.
+        ((0..12) + (20..44)).forEach { daysAgo ->
+            ProfileWatchRecordRepository.recordWatched(profile, now - daysAgo * day)
+        }
+        show()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("13-day streak"), 10_000)
+        compose.onNode(hasText("Daily Streak") and hasText("Level 2 of 7"))
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntilAtLeastOneExists(hasText("13 / 14"), 5_000)
+    }
+
+    @Test
     @Config(qualifiers = "w320dp-h640dp-xhdpi")
     fun theStreakLeavesTheHeaderOfANarrowPhoneAsItWas() {
         ProfileWatchRecordRepository.recordWatched(ProfileRepository.activeProfileId, now)

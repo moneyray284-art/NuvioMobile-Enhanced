@@ -19,11 +19,10 @@ class ProfileHighlightsTest {
     fun `empty timestamps yield zero streak`() {
         val streak = computeProfileWatchStreak(emptyList(), nowEpochMs = atUtc(2026, 12, 27), timeZone = utc)
         assertEquals(0, streak.currentDays)
-        assertEquals(0, streak.bestDays)
     }
 
     @Test
-    fun `consecutive days ending today count current and best streak`() {
+    fun `consecutive days ending today count as the streak`() {
         val now = atUtc(2026, 12, 27, hour = 20)
         val timestamps = listOf(
             atUtc(2026, 12, 24),
@@ -35,7 +34,6 @@ class ProfileHighlightsTest {
         )
         val streak = computeProfileWatchStreak(timestamps, nowEpochMs = now, timeZone = utc)
         assertEquals(4, streak.currentDays)
-        assertEquals(4, streak.bestDays)
     }
 
     @Test
@@ -48,11 +46,10 @@ class ProfileHighlightsTest {
         )
         val streak = computeProfileWatchStreak(timestamps, nowEpochMs = now, timeZone = utc)
         assertEquals(3, streak.currentDays)
-        assertEquals(3, streak.bestDays)
     }
 
     @Test
-    fun `older longer streak is preserved as best while current resets after gap`() {
+    fun `a day without anything ends even a long streak`() {
         val now = atUtc(2026, 12, 27)
         val timestamps = listOf(
             atUtc(2026, 12, 1),
@@ -65,7 +62,6 @@ class ProfileHighlightsTest {
         )
         val streak = computeProfileWatchStreak(timestamps, nowEpochMs = now, timeZone = utc)
         assertEquals(0, streak.currentDays)
-        assertEquals(5, streak.bestDays)
     }
 
     @Test
@@ -78,7 +74,6 @@ class ProfileHighlightsTest {
         )
         val streak = computeProfileWatchStreak(timestamps, nowEpochMs = now, timeZone = utc)
         assertEquals(1, streak.currentDays)
-        assertEquals(1, streak.bestDays)
     }
 
     @Test
@@ -182,7 +177,7 @@ class ProfileHighlightsTest {
     @Test
     fun `earned badges come first and then the closest`() {
         val milestones = buildProfileMilestones(
-            ProfileBadgeCounts(bestStreakDays = 6, episodes = 24, movies = 5, lateNights = 1, topGenre = "Crime", topGenreTitles = 11),
+            ProfileBadgeCounts(streakDays = 6, episodes = 24, movies = 5, lateNights = 1, topGenre = "Crime", topGenreTitles = 11),
             earned = mapOf(ProfileMilestoneKind.Collector to 10),
         )
         assertEquals(ProfileMilestoneKind.entries.size, milestones.size)

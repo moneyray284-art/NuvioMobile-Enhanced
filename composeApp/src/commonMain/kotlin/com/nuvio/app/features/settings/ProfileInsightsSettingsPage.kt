@@ -1729,7 +1729,7 @@ private class ProfileBadgeSources(
         fun titleCount(keys: List<String>) = keys.mapTo(HashSet()) { key -> canonicalKeys[key] ?: key }.size
         fun List<ProfileCompletedContentItem>.titleKeys() = map { item -> "${item.kind}:${item.id.trim()}" }
         return ProfileBadgeCounts(
-            bestStreakDays = streak.bestDays,
+            streakDays = streak.currentDays,
             episodes = profileCanonicalActivityCount(episodeKeys, canonicalKeys),
             movies = titleCount(movies.titleKeys()),
             lateNights = streak.lateNights,

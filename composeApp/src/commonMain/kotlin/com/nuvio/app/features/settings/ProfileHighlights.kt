@@ -8,7 +8,6 @@ import kotlinx.datetime.toLocalDateTime
 
 internal data class ProfileWatchStreak(
     val currentDays: Int = 0,
-    val bestDays: Int = 0,
     val lateNights: Int = 0,
 )
 
@@ -38,7 +37,7 @@ internal sealed interface ProfileAvatarFrame {
 
 /** What the badges are measured by. A title stored under several ids counts once. */
 internal data class ProfileBadgeCounts(
-    val bestStreakDays: Int = 0,
+    val streakDays: Int = 0,
     val episodes: Int = 0,
     val movies: Int = 0,
     val lateNights: Int = 0,
@@ -98,8 +97,8 @@ internal fun profileWatchMoment(epochMs: Long, timeZone: TimeZone): ProfileWatch
 }
 
 /**
- * Counts the days in a row with something watched, from the times the history still has and the days
- * [recorded] while playing.
+ * Counts the days in a row with something watched up to now, from the times the history still has and
+ * the days [recorded] while playing.
  */
 internal fun computeProfileWatchStreak(
     activityTimestampsMs: Iterable<Long>,
@@ -119,25 +118,19 @@ internal fun computeProfileWatchStreak(
     val lateNights = moments.mapNotNullTo(HashSet()) { moment -> moment.lateNight }
     recorded.lateNights.filterTo(lateNights) { night -> night <= today }
 
-    var bestDays = 0
-    activeDays.forEach { day ->
-        if (day - 1L !in activeDays) bestDays = maxOf(bestDays, activeDays.daysInARowUntil(day, step = 1L))
-    }
     return ProfileWatchStreak(
         // Nothing watched yet today does not end the streak, the day is not over.
-        currentDays = activeDays.daysInARowUntil(if (today in activeDays) today else today - 1L, step = -1L),
-        bestDays = bestDays,
+        currentDays = activeDays.daysInARowUntil(if (today in activeDays) today else today - 1L),
         lateNights = lateNights.size,
     )
 }
 
-/** How many days in a row are in this set, going from [start] in the direction of [step]. */
-private fun Set<Long>.daysInARowUntil(start: Long, step: Long): Int {
-    var day = start
+private fun Set<Long>.daysInARowUntil(last: Long): Int {
+    var day = last
     var count = 0
     while (day in this) {
         count += 1
-        day += step
+        day -= 1L
     }
     return count
 }
@@ -224,7 +217,7 @@ internal fun isProfileTimeWarp(releaseInfos: List<String?>): Boolean =
     profileDecadeCount(releaseInfos) >= TIME_WARP_DECADES
 
 private fun ProfileMilestoneKind.countIn(counts: ProfileBadgeCounts): Int = when (this) {
-    ProfileMilestoneKind.Streak -> counts.bestStreakDays
+    ProfileMilestoneKind.Streak -> counts.streakDays
     ProfileMilestoneKind.Marathoner -> counts.episodes
     ProfileMilestoneKind.FilmBuff -> counts.movies
     ProfileMilestoneKind.NightOwl -> counts.lateNights

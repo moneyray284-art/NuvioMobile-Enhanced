@@ -42,6 +42,7 @@ private data class StoredProfileWatchRecord(
     @SerialName("s") val secrets: List<String> = emptyList(),
     @SerialName("u") val newSecrets: List<String> = emptyList(),
     @SerialName("w") val frame: String? = null,
+    @SerialName("v") val version: Int = 0,
 )
 
 @Serializable
@@ -55,7 +56,13 @@ private data class StoredFinishedTitle(
 
 private const val SECRET_FRAME = "Secret"
 
+/** Before this version the streak badge went by the longest streak ever, and not by the one shown on the picture. */
+private const val RECORD_VERSION_CURRENT_STREAK = 1
+
 private val watchRecordJson = Json { ignoreUnknownKeys = true }
+
+/** Stands for a level that was shown as reached and has to be earned again. */
+private const val TAKEN_BACK = 0
 
 internal fun encodeProfileWatchRecord(record: ProfileWatchRecord): String =
     watchRecordJson.encodeToString(
@@ -73,6 +80,7 @@ internal fun encodeProfileWatchRecord(record: ProfileWatchRecord): String =
                 ProfileAvatarFrame.Secret -> SECRET_FRAME
                 null -> null
             },
+            version = RECORD_VERSION_CURRENT_STREAK,
         ),
     )
 
@@ -86,7 +94,15 @@ internal fun decodeProfileWatchRecord(payload: String?): ProfileWatchRecord {
         lateNights = stored.lateNights.toSet(),
         badges = ProfileMilestoneKind.entries
             .mapNotNull { kind -> stored.badges[kind.name]?.let { level -> kind to level } }
-            .toMap(),
+            .toMap()
+            .let { badges ->
+                val countsLongestStreak = stored.version < RECORD_VERSION_CURRENT_STREAK
+                if (countsLongestStreak && ProfileMilestoneKind.Streak in badges) {
+                    badges + (ProfileMilestoneKind.Streak to TAKEN_BACK)
+                } else {
+                    badges
+                }
+            },
         finishedLately = stored.finishedLately.map { title ->
             ProfileFinishedTitle(title.type, title.id, title.finishedAtMs, title.season, title.episode)
         },
@@ -257,7 +273,8 @@ internal object ProfileWatchRecordRepository {
                 .associate { milestone -> milestone.kind to milestone.kind.levels[milestone.reachedLevels - 1] }
                 .filter { (kind, level) -> level > (current.badges[kind] ?: 0) }
             if (raised.isNotEmpty()) store(profileId, current.copy(badges = current.badges + raised))
-            raised.keys
+            // One that was taken back has been celebrated already.
+            raised.keys.filterTo(LinkedHashSet()) { kind -> current.badges[kind] != TAKEN_BACK }
         }
 
     fun removeProfile(profileId: Int) {
