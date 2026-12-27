@@ -259,6 +259,20 @@ class PlayerScreenRuntimeStateTest {
     }
 
     @Test
+    fun nextSourceKeepsThePendingResumePositionUntilTheCurrentOnePlays() {
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs().copy(initialPositionMs = 351_000L))
+        runtime.initialSeekApplied = true
+
+        runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot(positionMs = 0L))
+        runtime.continueFromReachedPosition()
+        assertEquals(351_000L, runtime.activeInitialPositionMs)
+
+        runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot(isLoading = false, positionMs = 400_000L))
+        runtime.continueFromReachedPosition()
+        assertEquals(400_000L, runtime.activeInitialPositionMs)
+    }
+
+    @Test
     fun restoredLaunchFollowsTheActiveEpisode() {
         val runtime = PlayerScreenRuntime(testPlayerScreenArgs())
         runtime.updatePlaybackSnapshot(

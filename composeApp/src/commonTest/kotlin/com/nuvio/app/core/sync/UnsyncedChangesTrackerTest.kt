@@ -28,7 +28,7 @@ class UnsyncedChangesTrackerTest {
         val restarted = tracker()
         assertTrue(restarted.hasPending(SyncedData.ProfileSettings, 1))
         assertFalse(restarted.hasPending(SyncedData.ProfileSettings, 2))
-        assertFalse(restarted.hasPending(SyncedData.Addons, 1))
+        assertFalse(restarted.hasPending(SyncedData.Collections, 1))
 
         restarted.markSynced(SyncedData.ProfileSettings, 1, restarted.revision(SyncedData.ProfileSettings, 1))
         assertFalse(tracker().hasPending(SyncedData.ProfileSettings, 1))
@@ -49,13 +49,13 @@ class UnsyncedChangesTrackerTest {
 
     @Test
     fun changeMadeBeforeTheSessionIsRestoredIsRemembered() {
-        tracker().run { markSynced(SyncedData.Addons, 1, revision(SyncedData.Addons, 1)) }
+        tracker().run { markSynced(SyncedData.Collections, 1, revision(SyncedData.Collections, 1)) }
         auth = AuthState.Loading
 
-        tracker().markChanged(SyncedData.Addons, 1)
+        tracker().markChanged(SyncedData.Collections, 1)
 
         auth = account("one")
-        assertTrue(tracker().hasPending(SyncedData.Addons, 1))
+        assertTrue(tracker().hasPending(SyncedData.Collections, 1))
     }
 
     @Test
@@ -74,18 +74,18 @@ class UnsyncedChangesTrackerTest {
     fun signingOutAndDeletingAProfileForgetPendingChanges() {
         val tracker = tracker()
         for (profile in 1..2) {
-            tracker.markSynced(SyncedData.Addons, profile, tracker.revision(SyncedData.Addons, profile))
-            tracker.markChanged(SyncedData.Addons, profile)
+            tracker.markSynced(SyncedData.Collections, profile, tracker.revision(SyncedData.Collections, profile))
+            tracker.markChanged(SyncedData.Collections, profile)
         }
 
         tracker.forgetProfile(2)
-        assertTrue(tracker.hasPending(SyncedData.Addons, 1))
-        assertFalse(tracker.hasPending(SyncedData.Addons, 2))
+        assertTrue(tracker.hasPending(SyncedData.Collections, 1))
+        assertFalse(tracker.hasPending(SyncedData.Collections, 2))
 
         tracker.clear()
-        assertFalse(tracker.hasPending(SyncedData.Addons, 1))
-        tracker.markChanged(SyncedData.Addons, 1)
-        assertFalse(tracker().hasPending(SyncedData.Addons, 1))
+        assertFalse(tracker.hasPending(SyncedData.Collections, 1))
+        tracker.markChanged(SyncedData.Collections, 1)
+        assertFalse(tracker().hasPending(SyncedData.Collections, 1))
     }
 
     private fun tracker() = UnsyncedChangesTracker(
