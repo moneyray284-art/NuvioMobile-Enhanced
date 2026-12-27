@@ -23,8 +23,6 @@
     <string name="profile_insights_stat_watched">已觀看電影</string>
     <string name="profile_insights_stat_completed">已完成</string>
     <string name="profile_insights_stat_completed_caption">你從頭看到尾的影集</string>
-    <string name="profile_insights_stat_ongoing">進行中</string>
-    <string name="profile_insights_stat_ongoing_caption">你已開始但尚未看完的影集</string>
     <string name="profile_insights_stat_library">媒體庫</string>
     <string name="profile_insights_stat_library_caption">已儲存至媒體庫的作品</string>
     <string name="profile_insights_stat_time">觀看時間</string>

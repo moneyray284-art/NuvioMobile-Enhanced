@@ -23,8 +23,6 @@
     <string name="profile_insights_stat_watched">Filmes assistidos</string>
     <string name="profile_insights_stat_completed">Concluídas</string>
     <string name="profile_insights_stat_completed_caption">Séries que você assistiu até o final</string>
-    <string name="profile_insights_stat_ongoing">Contínuo</string>
-    <string name="profile_insights_stat_ongoing_caption">Séries que você começou, mas ainda não terminou</string>
     <string name="profile_insights_stat_library">Biblioteca</string>
     <string name="profile_insights_stat_library_caption">Títulos salvos na sua biblioteca</string>
     <string name="profile_insights_stat_time">Tempo assistido</string>

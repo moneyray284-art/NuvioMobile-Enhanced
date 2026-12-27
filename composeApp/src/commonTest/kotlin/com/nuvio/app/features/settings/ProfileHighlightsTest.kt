@@ -222,22 +222,6 @@ class ProfileHighlightsTest {
     }
 
     @Test
-    fun `a title is offered once however often it is stored`() {
-        val pinned = ProfilePinnedFavorite("tmdb:900", "movie", "Night Ferry")
-        val candidates = profileFavoriteCandidates(
-            pinned = listOf(pinned),
-            titles = listOf(
-                ProfilePinnedFavorite("tt200", "movie", "Night Ferry", poster = "https://img/1"),
-                ProfilePinnedFavorite("tt300", "tv", "Low Tide"),
-                ProfilePinnedFavorite("tt300", "series", "Low Tide", poster = "https://img/2"),
-            ),
-            canonicalTitleKeys = mapOf("movie:tt200" to "movie:tt200", "movie:tmdb:900" to "movie:tt200"),
-        )
-        assertEquals(listOf("tmdb:900", "tt300"), candidates.map(ProfilePinnedFavorite::id))
-        assertEquals("https://img/2", candidates.last().poster)
-    }
-
-    @Test
     fun `pinned favorites round-trip sanitizes duplicates and caps at limit`() {
         val raw = listOf(
             ProfilePinnedFavorite("tt1", "movie", "Dune: Part Two", poster = "https://img/1"),

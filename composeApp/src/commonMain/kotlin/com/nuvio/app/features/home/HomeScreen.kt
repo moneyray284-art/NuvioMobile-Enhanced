@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -675,6 +676,12 @@ fun HomeScreen(
         )
     }
     val hasContinueWatchingRows = continueWatchingItems.isNotEmpty() || upcomingItems.isNotEmpty()
+    LaunchedEffect(activeProfileId, continueWatchingItems, visibleContinueWatchingEntries) {
+        HomeContinueWatchingRowHolder.show(activeProfileId, continueWatchingItems, visibleContinueWatchingEntries)
+    }
+    DisposableEffect(activeProfileId) {
+        onDispose(HomeContinueWatchingRowHolder::clear)
+    }
 
     ScreenActivityEffect(activeProfileId, continueWatchingItems.isNotEmpty(), hasUserScrolledContinueWatching) { active ->
         if (!active) return@ScreenActivityEffect

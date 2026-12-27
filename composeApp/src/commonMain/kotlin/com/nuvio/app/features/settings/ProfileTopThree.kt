@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,8 +18,10 @@ import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -155,19 +158,81 @@ internal fun ProfileTopThreeSwapSheet(
                                 scope.launch { dismissNuvioBottomSheet(sheetState, onDismiss) }
                             },
                         )
-                        Text(
-                            text = pin.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tokens.colors.textMuted,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        ProfilePinName(name = pin.name)
                     }
                 }
             }
         }
     }
+}
+
+/** Just the pinned ones, to take one out. Adding is done from the poster of a title. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ProfileTopThreeEditSheet(
+    favorites: List<ProfilePinnedFavorite>,
+    onRemove: (ProfilePinnedFavorite) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    LaunchedEffect(favorites.isEmpty()) {
+        if (favorites.isEmpty()) dismissNuvioBottomSheet(sheetState, onDismiss)
+    }
+    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            ProfileSheetHeader(
+                title = stringResource(Res.string.profile_insights_section_favorites),
+                subtitle = stringResource(Res.string.profile_insights_top_three_edit_subtitle),
+                sheetState = sheetState,
+                onDismiss = onDismiss,
+            )
+            Row(
+                modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                favorites.forEachIndexed { index, pin ->
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ProfileRankedPosterSlot(item = pin, rank = index + 1, onClick = null)
+                        ProfilePinName(name = pin.name)
+                        TextButton(onClick = { onRemove(pin) }) {
+                            Text(
+                                text = stringResource(Res.string.action_remove),
+                                color = MaterialTheme.nuvio.colors.danger,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                // The free places, so that the rest keeps its size.
+                repeat(PROFILE_PINNED_FAVORITES_LIMIT - favorites.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfilePinName(name: String) {
+    Text(
+        text = name,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.nuvio.colors.textMuted,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
