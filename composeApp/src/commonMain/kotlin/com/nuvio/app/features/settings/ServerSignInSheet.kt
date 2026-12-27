@@ -124,6 +124,7 @@ internal fun ServerSignInSheet(
     NuvioModalBottomSheet(
         onDismissRequest = { if (!connecting) onDismiss() },
         sheetState = sheetState,
+        closeEnabled = !connecting,
     ) {
         Column(
             modifier = Modifier

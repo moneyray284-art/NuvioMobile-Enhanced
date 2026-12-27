@@ -107,7 +107,7 @@ internal fun ProfileTopThreeSwapSheet(
     val profileId = remember { ProfileRepository.activeProfileId }
     val pins = remember { ProfilePinnedFavoritesRepository.favoritesFor(profileId) }
     val message = stringResource(Res.string.profile_insights_top_three_added)
-    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, showCloseButton = false) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -178,7 +178,7 @@ internal fun ProfileTopThreeEditSheet(
     LaunchedEffect(favorites.isEmpty()) {
         if (favorites.isEmpty()) dismissNuvioBottomSheet(sheetState, onDismiss)
     }
-    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, showCloseButton = false) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

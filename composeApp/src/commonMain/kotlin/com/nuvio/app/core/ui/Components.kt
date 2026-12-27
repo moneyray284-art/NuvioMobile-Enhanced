@@ -592,6 +592,8 @@ fun NuvioStatusModal(
         modifier = modifier,
         title = title,
         message = message,
+        showCloseButton = false,
+        closeEnabled = !isBusy,
     ) {
         DialogButtons {
             if (!isBusy && dismissText != null && onDismiss != null) {

@@ -434,7 +434,7 @@ internal fun ProfileMilestoneSheet(
     val tokens = MaterialTheme.nuvio
     val tint = milestone.kind.color(tokens.colors.accent)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, showCloseButton = false) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -559,7 +559,7 @@ internal fun ProfileNewLevelsSheet(
         pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
     }
     val close = { scope.launch { dismissNuvioBottomSheet(sheetState, onDismiss) } }
-    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, showCloseButton = false) {
         // There is nothing to do here but look, so a tap anywhere is enough to go on.
         Box(modifier = Modifier.pointerInput(Unit) { detectTapGestures { close() } }) {
             // Behind the badges and their names, so it never covers them.

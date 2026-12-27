@@ -68,6 +68,7 @@ fun PinEntryDialog(
 
     DialogSurface(
         onDismissRequest = onDismiss,
+        showCloseButton = true,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),

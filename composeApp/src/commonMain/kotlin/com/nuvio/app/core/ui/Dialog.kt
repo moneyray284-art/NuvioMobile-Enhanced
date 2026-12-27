@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +58,9 @@ fun DialogSurface(
     message: String? = null,
     properties: DialogProperties = DialogProperties(),
     scrollContent: Boolean = true,
+    showCloseButton: Boolean = title != null,
+    closeEnabled: Boolean = true,
+    swipeDownCloses: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -73,6 +77,7 @@ fun DialogSurface(
             modifier = modifier
                 .fillMaxWidth()
                 .widthIn(max = tokens.components.dialogMaxWidth)
+                .dragDownToClose(enabled = swipeDownCloses && closeEnabled, onClose = onDismissRequest)
                 .appGlassBackdrop(tokens.shapes.dialog)
                 .then(
                     if (dialogGlassReady) {
@@ -95,15 +100,31 @@ fun DialogSurface(
             Column(
                 modifier = Modifier
                     .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(tokens.spacing.dialogPadding),
+                    .padding(
+                        start = tokens.spacing.dialogPadding,
+                        end = tokens.spacing.dialogPadding,
+                        // The X is taller than the title beside it.
+                        top = if (showCloseButton) NuvioTokens.Space.s12 else tokens.spacing.dialogPadding,
+                        bottom = tokens.spacing.dialogPadding,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.listGap),
             ) {
-                if (title != null) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = tokens.colors.textPrimary,
-                    )
+                if (title != null || showCloseButton) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = title.orEmpty(),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = tokens.colors.textPrimary,
+                        )
+                        if (showCloseButton) {
+                            PanelCloseButton(
+                                onClick = onDismissRequest,
+                                enabled = closeEnabled,
+                                modifier = Modifier.offset(x = NuvioTokens.Space.s6),
+                            )
+                        }
+                    }
                 }
                 if (message != null) {
                     Text(

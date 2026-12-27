@@ -256,6 +256,7 @@ internal fun ServerTrustDialog(
     DialogSurface(
         onDismissRequest = { if (!isSwitching) onDismiss() },
         title = stringResource(Res.string.server_review_title),
+        closeEnabled = !isSwitching,
     ) {
         Text(
             text = stringResource(Res.string.server_review_description),
@@ -332,6 +333,7 @@ internal fun OfficialServerDialog(
     DialogSurface(
         onDismissRequest = { if (!isSwitching) onDismiss() },
         title = stringResource(Res.string.server_official_title),
+        closeEnabled = !isSwitching,
     ) {
         Text(
             text = stringResource(Res.string.server_official_body),

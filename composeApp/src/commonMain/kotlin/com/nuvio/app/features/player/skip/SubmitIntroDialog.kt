@@ -92,6 +92,7 @@ fun SubmitIntroDialog(
     DialogSurface(
         scrollContent = false,
         onDismissRequest = onDismiss,
+        swipeDownCloses = false,
         modifier = Modifier.heightIn(max = 560.dp),
     ) {
         SubmitIntroFields(
