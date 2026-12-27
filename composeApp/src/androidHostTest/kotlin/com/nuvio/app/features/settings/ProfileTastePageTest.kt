@@ -4,10 +4,13 @@ import android.app.Application
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,8 +19,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.features.library.LibraryItem
 import com.nuvio.app.features.library.LibraryRepository
@@ -41,6 +46,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /** The whole way from the stored history to the cards on the profile page. */
 @OptIn(ExperimentalTestApi::class)
@@ -88,6 +94,8 @@ class ProfileTastePageTest {
         LibraryStorage.initialize(context)
         WatchProgressStorage.initialize(context)
         ProfileTitleFactsStorage.initialize(context)
+        ProfileWatchRecordStorage.initialize(context)
+        ProfilePinnedFavoritesStorage.initialize(context)
         clear()
 
         val profile = ProfileRepository.activeProfileId
@@ -137,6 +145,11 @@ class ProfileTastePageTest {
             profile,
             WatchProgressCodec.encodeEntries(moreProgress),
         )
+        // Celebrated before, so nothing opens over the page.
+        ProfileWatchRecordRepository.rememberBadges(
+            profile,
+            ProfileMilestoneKind.entries.map { kind -> ProfileMilestone(kind, current = kind.levels[1]) },
+        )
         WatchedRepository.ensureLoaded()
         LibraryRepository.ensureLoaded()
         WatchProgressRepository.ensureLoaded()
@@ -147,7 +160,7 @@ class ProfileTastePageTest {
         WatchedRepository.clearLocalState()
         LibraryRepository.clearLocalState()
         WatchProgressRepository.clearLocalState()
-        clearProfileInsightsSnapshot()
+        clearProfileHighlights()
     }
 
     private fun show(titles: Int = 5) {
@@ -213,7 +226,9 @@ class ProfileTastePageTest {
         compose.waitUntilDoesNotExist(hasText("so far", substring = true), 10_000)
     }
 
+    // Tall enough to have the cards on screen, a touch outside of it reaches nothing.
     @Test
+    @Config(qualifiers = "w393dp-h2000dp-xhdpi")
     fun theCardsAreSwipedOrReachedByTheirDots() {
         show()
         compose.onAllNodesWithText("Mostly Harbour Nine").onFirst().performScrollTo().performTouchInput { swipeLeft() }
@@ -223,5 +238,58 @@ class ProfileTastePageTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Romance").assertIsSelected()
         compose.onNodeWithText("Mostly Paper Kingdoms").assertIsDisplayed()
+    }
+
+    @Test
+    fun badgesAreEarnedOnceAndOpenTheirLevels() {
+        clearProfileHighlights()
+        show()
+        // Explorer for five genres, Time Traveler for two decades and Screen Time for a day of watching.
+        compose.waitUntilAtLeastOneExists(hasText("3 badges leveled up!"), 10_000)
+        compose.onNodeWithText("Nice!").performClick()
+        compose.waitUntilDoesNotExist(hasText("3 badges leveled up!"), 10_000)
+
+        compose.onNodeWithText("Marathoner").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntilAtLeastOneExists(hasText("5000 episodes watched"), 5_000)
+        compose.onAllNodesWithText("22 / 25").onFirst().assertExists()
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.waitUntilDoesNotExist(hasText("5000 episodes watched"), 5_000)
+        // Three movies, two of which are kept under two ids.
+        compose.onAllNodesWithText("3 / 10").onFirst().assertExists()
+    }
+
+    @Test
+    fun aStreakComesFromTheDaysSomethingWasPlayed() {
+        val profile = ProfileRepository.activeProfileId
+        (0..3).forEach { daysAgo -> ProfileWatchRecordRepository.recordWatched(profile, now - daysAgo * day) }
+        show()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("4-day streak"), 10_000)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun theStreakLeavesTheHeaderOfANarrowPhoneAsItWas() {
+        ProfileWatchRecordRepository.recordWatched(ProfileRepository.activeProfileId, now)
+        compose.setContent {
+            NuvioTheme {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    profileInsightsContent(
+                        isTablet = false,
+                        onSwitchProfile = {},
+                        onEditProfile = {},
+                        onBack = {},
+                        onPosterClick = {},
+                    )
+                }
+            }
+        }
+        compose.waitUntilAtLeastOneExists(hasContentDescription("1-day streak"), 10_000)
+        val pill = compose.onNodeWithContentDescription("1-day streak").getBoundsInRoot()
+        // The page title is at the top, the same word is also the name of a profile without one.
+        val titles = compose.onAllNodesWithText("Profile")
+        val titleBottom = titles.fetchSemanticsNodes().indices.minOf { index -> titles[index].getBoundsInRoot().bottom }
+        // The pill hangs 6dp out of the 78dp avatar.
+        val avatarTop = pill.bottom - 84.dp
+        assertTrue(avatarTop >= titleBottom, "avatar starts at $avatarTop, title ends at $titleBottom")
     }
 }

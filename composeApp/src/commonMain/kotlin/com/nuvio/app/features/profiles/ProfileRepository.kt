@@ -37,6 +37,7 @@ import com.nuvio.app.features.search.SearchHistoryRepository
 import com.nuvio.app.features.search.SearchRepository
 import com.nuvio.app.features.servers.ServerRepository
 import com.nuvio.app.features.settings.ThemeSettingsRepository
+import com.nuvio.app.features.settings.removeProfileHighlights
 import com.nuvio.app.features.streams.PinnedStreamSourcesRepository
 import com.nuvio.app.features.streams.StreamBadgeSettingsRepository
 import com.nuvio.app.features.tracking.TrackingProviderRegistry
@@ -382,6 +383,7 @@ object ProfileRepository {
             }
             ServerRepository.removeProfile(profileIndex)
             SubtitleDevicePreferencesRepository.removeProfile(profileIndex)
+            removeProfileHighlights(profileIndex)
             UsenetRepository.removeProfile(profileIndex)
             _state.value = _state.value.copy(
                 profiles = remaining,
@@ -406,6 +408,7 @@ object ProfileRepository {
             UnsyncedChanges.forgetProfile(profileIndex)
             ServerRepository.removeProfile(profileIndex)
             SubtitleDevicePreferencesRepository.removeProfile(profileIndex)
+            removeProfileHighlights(profileIndex)
             // Remote deletion succeeded; remove device-local authentication artifacts even if
             // the subsequent profile refresh is interrupted or unavailable.
             val localLockCleanupSucceeded = withContext(Dispatchers.IO) {

@@ -195,7 +195,21 @@ class ProfileTasteScoringTest {
                 "series:tt1:1:3" to 900L,
                 "series:tt2:1:1" to 500L,
                 "movie:tt3:-1:-1" to 500L,
-            ).profileKeysWatchedOneByOne(),
+            ).profileWatchedOneByOne().map { (key, _) -> key }.toSet(),
+        )
+    }
+
+    @Test
+    fun `genres are counted by their titles and drama does not lead`() {
+        assertEquals(
+            listOf("Crime" to 2, "Science Fiction" to 2, "Drama" to 3),
+            profileGenreTitleCounts(
+                listOf(
+                    title("movie:1", "Crime", "Drama"),
+                    title("movie:2", "Drama", "Crime", "sci-fi"),
+                    title("movie:3", "Drama", "Science Fiction"),
+                ),
+            ),
         )
     }
 

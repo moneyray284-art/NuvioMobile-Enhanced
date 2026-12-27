@@ -125,7 +125,7 @@ internal object LocalAccountDataCleaner {
         CalendarRepository.clearLocalState()
         CollectionMobileSettingsRepository.clearLocalState()
         CollectionRepository.clearLocalState()
-        com.nuvio.app.features.settings.ProfilePinnedFavoritesRepository.clearLocalState()
+        com.nuvio.app.features.settings.clearProfileHighlights()
         ThemeSettingsRepository.clearLocalState()
         PosterCardStyleRepository.clearLocalState()
         CustomPosterUrlRepository.clearLocalState()

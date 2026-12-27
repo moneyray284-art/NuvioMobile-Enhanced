@@ -120,6 +120,22 @@ internal fun buildProfileTasteGenres(
         .sortedWith(compareByDescending<ProfileTasteGenre> { it.share }.thenBy { it.label })
 }
 
+/**
+ * How many of [titles] each genre has, the most first. "Drama" and the like come last whatever their
+ * number, because services add them to almost everything.
+ */
+internal fun profileGenreTitleCounts(titles: List<ProfileTasteTitle>): List<Pair<String, Int>> =
+    titles
+        .flatMap { title -> title.genres.profileCleanGenres() }
+        .groupBy { genre -> genre.tasteGenreKey() }
+        .entries
+        .sortedWith(
+            compareBy<Map.Entry<String, List<String>>> { (key, _) -> key in tasteCatchAllGenres }
+                .thenByDescending { (_, labels) -> labels.size }
+                .thenBy { (key, _) -> key },
+        )
+        .map { (_, labels) -> labels.first() to labels.size }
+
 private fun tasteWorthMs(title: ProfileTasteTitle): Long = when {
     title.watchedMs <= 0L && title.finishedSeries -> TASTE_TITLE_CAP_MS
     else -> title.watchedMs.coerceIn(TASTE_TITLE_MIN_MS, TASTE_TITLE_CAP_MS)
@@ -177,9 +193,11 @@ internal fun profileTasteIdAliases(
 /** Two movies with the same name and year are the same movie. Without a year that is only a guess. */
 internal fun profileTasteMovieNameAlias(name: String?, releaseInfo: String?): String? {
     val cleanName = name?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
-    val year = releaseInfo?.let { tasteYear.find(it)?.value } ?: return null
+    val year = releaseInfo?.profileReleaseYear() ?: return null
     return "movie-name:$cleanName:$year"
 }
+
+internal fun String.profileReleaseYear(): Int? = tasteYear.find(this)?.value?.toInt()
 
 private val tasteYear = Regex("\\b(?:19|20)\\d{2}\\b")
 
@@ -192,10 +210,10 @@ internal fun String.profileTasteTitleKeyOfActivity(): String =
  * same time, and so does a service that only knows when the show was last watched. Episodes that were
  * played never end at the same moment.
  */
-internal fun List<Pair<String, Long>>.profileKeysWatchedOneByOne(): Set<String> =
+internal fun List<Pair<String, Long>>.profileWatchedOneByOne(): List<Pair<String, Long>> =
     groupBy { (key, watchedAt) -> key.profileTasteTitleKeyOfActivity() to watchedAt }
         .values
-        .mapNotNullTo(mutableSetOf()) { together -> together.map { (key, _) -> key }.distinct().singleOrNull() }
+        .mapNotNull { together -> together.distinct().singleOrNull() }
 
 /** How many movies and episodes [activityKeys] stand for, when each may be stored under several ids of its title. */
 internal fun profileCanonicalActivityCount(
@@ -203,7 +221,7 @@ internal fun profileCanonicalActivityCount(
     canonicalKeys: Map<String, String>,
 ): Int = activityKeys.mapTo(HashSet()) { key -> key.profileCanonicalActivityKey(canonicalKeys) }.size
 
-private fun String.profileCanonicalActivityKey(canonicalKeys: Map<String, String>): String {
+internal fun String.profileCanonicalActivityKey(canonicalKeys: Map<String, String>): String {
     val titleKey = profileTasteTitleKeyOfActivity()
     return (canonicalKeys[titleKey] ?: titleKey) + removePrefix(titleKey)
 }
