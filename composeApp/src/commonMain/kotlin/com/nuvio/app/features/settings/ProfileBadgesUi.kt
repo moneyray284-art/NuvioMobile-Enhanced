@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,6 +72,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -556,8 +558,10 @@ internal fun ProfileNewLevelsSheet(
     LaunchedEffect(Unit) {
         pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
     }
+    val close = { scope.launch { dismissNuvioBottomSheet(sheetState, onDismiss) } }
     NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Box {
+        // There is nothing to do here but look, so a tap anywhere is enough to go on.
+        Box(modifier = Modifier.pointerInput(Unit) { detectTapGestures { close() } }) {
             // Behind the badges and their names, so it never covers them.
             if (animate) {
                 ProfileConfetti(
@@ -603,7 +607,7 @@ internal fun ProfileNewLevelsSheet(
                 }
                 NuvioPrimaryButton(
                     text = stringResource(Res.string.profile_insights_new_level_done),
-                    onClick = { scope.launch { dismissNuvioBottomSheet(sheetState, onDismiss) } },
+                    onClick = { close() },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

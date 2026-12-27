@@ -3,15 +3,19 @@ package com.nuvio.app.features.settings
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.nuvio.app.core.ui.NuvioPosterZoomActionOverlay
@@ -108,6 +112,28 @@ class ProfileTopThreeTest {
         compose.onNode(hasClickAction() and hasText("Red Static")).performClick()
         compose.waitUntil(5_000) { savedNames() == listOf("Low Tide", "Night Ferry", "Blue Hour") }
         compose.waitUntilDoesNotExist(hasText("Your Top 3 is full"), 5_000)
+    }
+
+    @Test
+    fun editingShowsJustTheThreeAndTakesOneOut() {
+        pin("Low Tide", "Red Static", "Blue Hour")
+        compose.setContent {
+            NuvioTheme {
+                val pins by ProfilePinnedFavoritesRepository.favoritesByProfile.collectAsState()
+                ProfileTopThreeEditSheet(
+                    favorites = pins[profile].orEmpty(),
+                    onRemove = { pin ->
+                        ProfilePinnedFavoritesRepository.saveFavorites(profile, pins[profile].orEmpty() - pin)
+                    },
+                    onDismiss = {},
+                )
+            }
+        }
+        compose.onAllNodesWithText("Remove").assertCountEquals(3)
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onAllNodesWithText("Remove")[1].performClick()
+        compose.waitUntil(5_000) { savedNames() == listOf("Low Tide", "Blue Hour") }
+        compose.onAllNodesWithText("Remove").assertCountEquals(2)
     }
 
     @Test

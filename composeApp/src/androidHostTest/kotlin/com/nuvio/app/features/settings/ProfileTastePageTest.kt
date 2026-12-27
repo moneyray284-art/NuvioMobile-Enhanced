@@ -9,7 +9,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioTheme
+import com.nuvio.app.features.home.HomeContinueWatchingRowHolder
 import com.nuvio.app.features.library.LibraryItem
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.library.LibraryStorage
@@ -37,16 +40,17 @@ import com.nuvio.app.features.watchprogress.WatchProgressCodec
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.WatchProgressStorage
+import com.nuvio.app.features.watchprogress.toContinueWatchingItem
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
-import kotlin.test.assertTrue
 
 /** The whole way from the stored history to the cards on the profile page. */
 @OptIn(ExperimentalTestApi::class)
@@ -161,6 +165,7 @@ class ProfileTastePageTest {
         LibraryRepository.clearLocalState()
         WatchProgressRepository.clearLocalState()
         clearProfileHighlights()
+        HomeContinueWatchingRowHolder.clear()
     }
 
     private fun show(titles: Int = 5) {
@@ -219,6 +224,27 @@ class ProfileTastePageTest {
     }
 
     @Test
+    fun watchingIsTheRowOfTheHomeScreen() {
+        fun started(id: String, name: String) = progress(episode = 3, percent = 12f).copy(
+            parentMetaId = id, videoId = "$id:1:3", title = name, lastUpdatedEpochMs = now - 4 * day,
+        )
+        // All of Harbour Nine was watched after its third episode was left halfway.
+        val entries = listOf(started("tt100", "Harbour Nine"), started("tt102", "Low Tide"), started("tt103", "Blue Hour"))
+        fillHistory(moreWatched = emptyList(), moreSaved = emptyList(), moreProgress = entries)
+        HomeContinueWatchingRowHolder.show(
+            profileId = ProfileRepository.activeProfileId,
+            items = entries.take(2).map(WatchProgressEntry::toContinueWatchingItem),
+            startedEntries = entries,
+        )
+        show()
+        compose.onNodeWithText("Ongoing").assertDoesNotExist()
+        compose.onNode(hasClickAction() and hasText("Watching") and hasText("1")).performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Continue Watching"), 5_000)
+        compose.onNodeWithText("Low Tide").assertExists()
+        compose.onNodeWithText("Blue Hour").assertDoesNotExist()
+    }
+
+    @Test
     fun theLoadingLineGoesWhenNothingMoreCanBeFound() {
         show()
         // No service knows the title kept as trakt:55.
@@ -246,7 +272,8 @@ class ProfileTastePageTest {
         show()
         // Explorer for five genres, Time Traveler for two decades and Screen Time for a day of watching.
         compose.waitUntilAtLeastOneExists(hasText("3 badges leveled up!"), 10_000)
-        compose.onNodeWithText("Nice!").performClick()
+        // A tap anywhere on it is enough.
+        compose.onNodeWithText("3 badges leveled up!").performTouchInput { click() }
         compose.waitUntilDoesNotExist(hasText("3 badges leveled up!"), 10_000)
 
         compose.onNodeWithText("Marathoner").performSemanticsAction(SemanticsActions.OnClick)

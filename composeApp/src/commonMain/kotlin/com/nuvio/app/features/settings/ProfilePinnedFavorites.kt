@@ -69,15 +69,6 @@ internal fun toggleProfilePinnedFavorite(
     return (current + candidate).distinctBy(ProfilePinnedFavorite::selectionKey).take(limit)
 }
 
-/** The titles to choose from, each once. A pinned one keeps the id it was pinned with. */
-internal fun profileFavoriteCandidates(
-    pinned: List<ProfilePinnedFavorite>,
-    titles: List<ProfilePinnedFavorite>,
-    canonicalTitleKeys: Map<String, String>,
-): List<ProfilePinnedFavorite> =
-    (pinned + titles.sortedByDescending { title -> title.poster != null })
-        .distinctBy { title -> title.selectionKey().let { key -> canonicalTitleKeys[key] ?: key } }
-
 internal object ProfilePinnedFavoritesRepository {
     private val _favoritesByProfile = MutableStateFlow<Map<Int, List<ProfilePinnedFavorite>>>(emptyMap())
     val favoritesByProfile: StateFlow<Map<Int, List<ProfilePinnedFavorite>>> = _favoritesByProfile.asStateFlow()

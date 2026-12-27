@@ -19,8 +19,6 @@
     <string name="profile_insights_stat_watched">Film Ditonton</string>
     <string name="profile_insights_stat_completed">Selesai</string>
     <string name="profile_insights_stat_completed_caption">Serial yang Anda tonton sampai tamat</string>
-    <string name="profile_insights_stat_ongoing">Berlangsung</string>
-    <string name="profile_insights_stat_ongoing_caption">Serial yang sudah dimulai tetapi belum selesai</string>
     <string name="profile_insights_stat_library">Pustaka</string>
     <string name="profile_insights_stat_library_caption">Judul yang disimpan ke pustaka Anda</string>
     <string name="profile_insights_stat_time">Waktu Tonton</string>

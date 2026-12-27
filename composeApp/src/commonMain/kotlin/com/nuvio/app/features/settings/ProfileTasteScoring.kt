@@ -52,7 +52,7 @@ private val tasteGenreAliases = mapOf(
     "scifi" to "science fiction",
 )
 
-private val tasteSeparateSeasonIds = setOf("kitsu", "mal", "anilist", "anidb")
+internal val tasteSeparateSeasonIds = setOf("kitsu", "mal", "anilist", "anidb")
 
 private fun String.tasteGenreKey(): String {
     val key = trim().lowercase().replace('-', ' ').replace('_', ' ').replace(tasteSpaces, " ")

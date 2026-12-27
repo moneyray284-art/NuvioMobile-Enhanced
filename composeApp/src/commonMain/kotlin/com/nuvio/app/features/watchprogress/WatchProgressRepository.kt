@@ -1979,7 +1979,7 @@ internal fun WatchProgressPlaybackSession.isLiveTvSession(): Boolean =
         providerName.equals("Live TV", ignoreCase = true) ||
         providerAddonId?.equals("live-tv", ignoreCase = true) == true
 
-private fun WatchProgressEntry.isLiveTvEntry(): Boolean =
+internal fun WatchProgressEntry.isLiveTvEntry(): Boolean =
     contentType.equals("live", ignoreCase = true) ||
         parentMetaType.equals("live", ignoreCase = true) ||
         providerName?.equals("Live TV", ignoreCase = true) == true ||

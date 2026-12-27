@@ -23,8 +23,6 @@
     <string name="profile_insights_stat_watched">Watched Movies</string>
     <string name="profile_insights_stat_completed">Completed</string>
     <string name="profile_insights_stat_completed_caption">Series you watched through to the end</string>
-    <string name="profile_insights_stat_ongoing">Ongoing</string>
-    <string name="profile_insights_stat_ongoing_caption">Series you started but have not finished</string>
     <string name="profile_insights_stat_library">Library</string>
     <string name="profile_insights_stat_library_caption">Titles saved to your library</string>
     <string name="profile_insights_stat_time">Watch Time</string>
@@ -77,16 +75,11 @@
     <string name="profile_insights_section_favorites">My Top 3</string>
     <string name="profile_insights_favorites_edit">Edit</string>
     <string name="profile_insights_favorites_empty">Press and hold a movie or series and choose “Add to Top 3”</string>
-    <string name="profile_insights_favorites_picker_title">Pick your Top 3</string>
-    <string name="profile_insights_favorites_selected_count">%1$d of %2$d selected</string>
-    <string name="profile_insights_favorites_search_placeholder">Search your titles</string>
-    <string name="profile_insights_favorites_clear">Clear</string>
-    <string name="profile_insights_favorites_save">Save</string>
-    <string name="profile_insights_favorites_no_candidates">No matching titles yet</string>
     <string name="profile_insights_top_three_add">Add to Top 3</string>
     <string name="profile_insights_top_three_remove">Remove from Top 3</string>
     <string name="profile_insights_top_three_added">Added to your Top 3</string>
     <string name="profile_insights_top_three_removed">Removed from your Top 3</string>
+    <string name="profile_insights_top_three_edit_subtitle">Remove one to make room</string>
     <string name="profile_insights_top_three_full_title">Your Top 3 is full</string>
     <string name="profile_insights_top_three_full_subtitle">Tap the one to replace</string>
 
