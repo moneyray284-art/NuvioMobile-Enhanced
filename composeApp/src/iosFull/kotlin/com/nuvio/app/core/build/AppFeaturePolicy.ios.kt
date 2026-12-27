@@ -12,7 +12,7 @@ actual object AppFeaturePolicy {
     actual val trailerPlaybackMode: TrailerPlaybackMode = TrailerPlaybackMode.IN_APP
     actual val youTubeTrailerPlaybackEnabled: Boolean = true
     actual val heroTrailerPlaybackSupported: Boolean = true
-    // The updater offers the releases of the upstream fork, which would replace this one.
+    // Off since the updater offered the upstream fork's releases. It offers our own now.
     actual val inAppUpdaterEnabled: Boolean = false
     actual val imdbRatingLogoEnabled: Boolean = true
     actual val mediaPlaybackForegroundServiceEnabled: Boolean = false
