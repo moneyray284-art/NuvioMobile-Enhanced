@@ -116,4 +116,30 @@
     <string name="profile_insights_milestone_weekend_req">%1$d episodes in one weekend</string>
     <string name="profile_insights_milestone_watchtime_title">Screen Time</string>
     <string name="profile_insights_milestone_watchtime_req">%1$d hours watched</string>
+
+    <string name="profile_insights_level_up_title">%1$s level %2$d!</string>
+    <string name="profile_insights_frame_title">Avatar frame</string>
+    <string name="profile_insights_frame_subtitle">Finish a badge to wear its frame</string>
+    <string name="profile_insights_frame_none">None</string>
+    <string name="profile_insights_frame_secret">Secret</string>
+    <string name="profile_insights_frame_wearing">Wearing</string>
+    <string name="profile_insights_frame_unlocked">Unlocked</string>
+    <string name="profile_insights_frame_progress">%1$d of %2$d</string>
+    <string name="profile_insights_frame_wear">Wear this frame</string>
+    <string name="profile_insights_frame_take_off">Take off this frame</string>
+    <string name="profile_insights_frame_change">Change avatar frame</string>
+    <string name="profile_insights_frame_worn">Looking good</string>
+    <string name="profile_insights_secret_badge">Secret badge</string>
+    <string name="profile_insights_secret_hint">Nobody tells you how to earn this one. Keep watching and it may find you.</string>
+    <string name="profile_insights_secret_found">Found</string>
+    <string name="profile_insights_secret_found_title">Secret badge found!</string>
+    <string name="profile_insights_secret_wear">Wear its rainbow frame</string>
+    <string name="profile_insights_secret_one_sitting_title">One Sitting</string>
+    <string name="profile_insights_secret_one_sitting_story">You finished a whole season in one day</string>
+    <string name="profile_insights_secret_sunrise_title">Sunrise</string>
+    <string name="profile_insights_secret_sunrise_story">You were still watching at 5 in the morning</string>
+    <string name="profile_insights_secret_time_warp_title">Time Warp</string>
+    <string name="profile_insights_secret_time_warp_story">Three movies from three decades in one day</string>
+    <string name="profile_insights_secret_new_year_title">Happy New Year</string>
+    <string name="profile_insights_secret_new_year_story">You were watching when the year turned</string>
 </resources>

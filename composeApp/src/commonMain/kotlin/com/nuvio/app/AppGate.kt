@@ -2,6 +2,9 @@ package com.nuvio.app
 
 import com.nuvio.app.features.settings.PreloadAppBrandWordmark
 import com.nuvio.app.features.settings.ThemeSettingsRepository
+import com.nuvio.app.features.settings.color
+import com.nuvio.app.features.settings.rememberProfileFrame
+import com.nuvio.app.features.player.toStorageHexString
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -151,6 +154,8 @@ internal fun AppGate(
         DeviceSessionRegistration.registerIfAuthenticated(force = true)
     }
 
+    val avatarFrameColor = rememberProfileFrame(profileState.activeProfile?.profileIndex)
+        ?.color(MaterialTheme.nuvio.colors.accent)
     LaunchedEffect(
         profileState.activeProfile?.profileIndex,
         profileState.activeProfile?.name,
@@ -158,6 +163,7 @@ internal fun AppGate(
         profileState.activeProfile?.avatarId,
         profileState.activeProfile?.avatarUrl,
         profileAvatars,
+        avatarFrameColor,
     ) {
         val activeProfile = profileState.activeProfile
         val avatarItem = activeProfile?.avatarId?.let { avatarId ->
@@ -168,6 +174,7 @@ internal fun AppGate(
             avatarColorHex = activeProfile?.avatarColorHex,
             avatarImageUrl = activeProfile?.let { profileAvatarImageUrl(it, avatarItem) },
             avatarBackgroundColorHex = avatarItem?.bgColor,
+            avatarFrameColorHex = avatarFrameColor?.let { color -> "#" + color.toStorageHexString().takeLast(6) },
         )
     }
 

@@ -85,12 +85,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import com.nuvio.app.core.format.resolveReleaseInfoForDisplay
 import com.nuvio.app.core.ui.NuvioSurfaceCard
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
@@ -99,6 +103,8 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.themePalette
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.NuvioAsyncImage
+import com.nuvio.app.features.calendar.CalendarEntry
+import com.nuvio.app.features.calendar.CalendarRepository
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaLookupOutcome
 import com.nuvio.app.features.details.MetaDetails
@@ -108,11 +114,6 @@ import com.nuvio.app.features.downloads.DownloadNetworkGuard
 import com.nuvio.app.features.library.LibraryItem
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.library.LibraryUiState
-import com.nuvio.app.features.library.LibraryUpcomingEpisode
-import com.nuvio.app.features.library.libraryUpcomingEpisodesFlow
-import com.nuvio.app.features.library.forceRefreshLibraryReleaseSchedule
-import com.nuvio.app.features.library.warmLibraryReleaseSchedule
-import com.nuvio.app.features.profiles.AvatarCatalogItem
 import com.nuvio.app.features.profiles.AvatarRepository
 import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -199,16 +200,14 @@ private fun ProfileInsightsBody(
         WatchProgressRepository.ensureLoaded()
         WatchedRepository.ensureLoaded()
     }
-    val libraryState by remember {
-        LibraryRepository.ensureLoaded()
-        LibraryRepository.uiState
-    }.collectAsStateWithLifecycle()
     val todayIsoDate = remember { CurrentDateProvider.todayIsoDate() }
-    val scheduledEpisodes by remember {
-        libraryUpcomingEpisodesFlow(days = PROFILE_UPCOMING_EPISODE_DAYS)
+    // The shows of the calendar: the saved ones and those that are being watched without being saved.
+    val calendarEpisodes by remember {
+        CalendarRepository.ensureSourcesLoaded()
+        CalendarRepository.upcoming
     }.collectAsStateWithLifecycle(initialValue = emptyList())
-    LaunchedEffect(libraryState.items) {
-        warmLibraryReleaseSchedule(libraryState.items)
+    LaunchedEffect(Unit) {
+        CalendarRepository.refreshOnTargetChanges()
     }
 
     LaunchedEffect(Unit) {
@@ -299,11 +298,8 @@ private fun ProfileInsightsBody(
     val watchingItems = remember(watching, homeRow, activeProfileIndex) {
         watching?.matching(homeRow?.takeIf { row -> row.profileId == activeProfileIndex }).orEmpty()
     }
-    val upcomingEpisodes = remember(scheduledEpisodes, libraryState.items, watching) {
-        scheduledEpisodes.stillFollowed(
-            libraryItems = libraryState.items,
-            isDropped = { type, id -> watching?.isDropped(type, id) == true },
-        )
+    val upcomingEpisodes = remember(calendarEpisodes, watching) {
+        calendarEpisodes.filterNot { entry -> watching?.isDropped(entry.contentType, entry.contentId) == true }
     }
     val titleFacts by ProfileTitleFactsStore.facts.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
@@ -352,7 +348,6 @@ private fun ProfileInsightsBody(
     }
     val refreshContext = ProfileInsightsRefreshContext(
         profileId = activeProfileIndex,
-        libraryItems = libraryState.items,
         hydrationRequest = hydrationRequest,
     )
     SideEffect {
@@ -403,7 +398,7 @@ private fun ProfileInsightsBody(
             ProfileInsightCollectionKind.Upcoming to ProfileInsightCollection(
                 title = upcomingTitle,
                 subtitle = "",
-                items = upcomingEpisodes.map(LibraryUpcomingEpisode::toProfileInsightPosterItem),
+                items = upcomingEpisodes.map(CalendarEntry::toProfileInsightPosterItem),
             )
         )
     }
@@ -422,12 +417,34 @@ private fun ProfileInsightsBody(
         hydratedRequest === hydrationRequest &&
         !isLoadingFacts
     var newBadgeLevels by remember(activeProfileIndex) { mutableStateOf<Set<ProfileMilestoneKind>>(emptySet()) }
-    LaunchedEffect(badgeCountsSettled, milestones) {
-        if (!badgeCountsSettled || ProfileTitleFactsStore.facts.value !== statsFacts) return@LaunchedEffect
+    // While the page is out of sight the levels are told by ProfileLevelUpHost.
+    val isPageVisible = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
+        .isAtLeast(Lifecycle.State.STARTED)
+    DisposableEffect(isPageVisible) {
+        if (isPageVisible) ProfileLevelUps.pageOpened()
+        onDispose { if (isPageVisible) ProfileLevelUps.pageClosed() }
+    }
+    LaunchedEffect(badgeCountsSettled, milestones, isPageVisible) {
+        if (!badgeCountsSettled || !isPageVisible || ProfileTitleFactsStore.facts.value !== statsFacts) return@LaunchedEffect
         newBadgeLevels += ProfileWatchRecordRepository.rememberBadges(activeProfileIndex, milestones)
     }
     var selectedMilestone by remember(activeProfileIndex) { mutableStateOf<ProfileMilestoneKind?>(null) }
     var showTopThree by remember { mutableStateOf(false) }
+    var showFrames by remember(activeProfileIndex) { mutableStateOf(false) }
+    var openedSecret by remember(activeProfileIndex) { mutableStateOf<ProfileSecretChoice?>(null) }
+    val onWearFrame: (ProfileAvatarFrame?) -> Unit = { frame ->
+        ProfileWatchRecordRepository.wearFrame(activeProfileIndex, frame)
+    }
+    val avatarLook = ProfileAvatarLook(
+        name = profileName,
+        imageUrl = remember(activeProfile, avatarItem) {
+            activeProfile?.let { profile -> profileAvatarImageUrl(profile, avatarItem) }
+        },
+        color = activeProfile?.avatarColorHex?.let(::parseHexColor) ?: MaterialTheme.nuvio.colors.accent,
+        backgroundColor = avatarItem?.bgColor?.let(::parseHexColor)
+            ?: activeProfile?.avatarColorHex?.let(::parseHexColor)
+            ?: MaterialTheme.nuvio.colors.accent,
+    )
     var selectedInsightCollection by remember { mutableStateOf<ProfileInsightCollection?>(null) }
     LaunchedEffect(activeProfileIndex) {
         selectedInsightCollection = null
@@ -443,7 +460,6 @@ private fun ProfileInsightsBody(
     Column(modifier = Modifier.fillMaxWidth()) {
         ProfileInsightsHero(
             profile = activeProfile,
-            avatarItem = avatarItem,
             profileName = profileName,
             isTablet = isTablet,
             stats = stats,
@@ -452,6 +468,15 @@ private fun ProfileInsightsBody(
             onEditProfile = onEditProfile,
             onSwitchProfile = onSwitchProfile,
             onBack = onBack.takeUnless { isTablet },
+            avatar = {
+                ProfileHeroAvatar(
+                    look = avatarLook,
+                    frame = watchRecord.frame,
+                    isTablet = isTablet,
+                    streakDays = stats.streak.currentDays,
+                    onClick = { showFrames = true },
+                )
+            },
         )
         Column(
             modifier = Modifier
@@ -516,6 +541,8 @@ private fun ProfileInsightsBody(
                 ProfileMilestonesRow(
                     milestones = milestones,
                     onMilestoneClick = { milestone -> selectedMilestone = milestone.kind },
+                    foundSecrets = watchRecord.secrets,
+                    onSecretClick = { secret -> openedSecret = ProfileSecretChoice(secret) },
                 )
             }
         }
@@ -535,11 +562,41 @@ private fun ProfileInsightsBody(
         ProfileMilestoneSheet(
             milestone = milestone,
             isTablet = isTablet,
+            wornFrame = watchRecord.frame,
+            onWearFrame = onWearFrame,
             onDismiss = { selectedMilestone = null },
         )
     }
 
-    if (newBadgeLevels.isNotEmpty() && selectedMilestone == null && selectedInsightCollection == null && !showTopThree) {
+    openedSecret?.let { choice ->
+        ProfileSecretBadgeSheet(
+            secret = choice.secret,
+            isTablet = isTablet,
+            wornFrame = watchRecord.frame,
+            onWearFrame = onWearFrame,
+            onDismiss = { openedSecret = null },
+        )
+    }
+
+    if (showFrames) {
+        ProfileFramesSheet(
+            look = avatarLook,
+            milestones = milestones,
+            hasSecretFrame = watchRecord.secrets.isNotEmpty(),
+            wornFrame = watchRecord.frame,
+            isTablet = isTablet,
+            onWearFrame = onWearFrame,
+            onLockedClick = { milestone ->
+                showFrames = false
+                selectedMilestone = milestone.kind
+            },
+            onDismiss = { showFrames = false },
+        )
+    }
+
+    val isPanelOpen = selectedMilestone != null || selectedInsightCollection != null || openedSecret != null ||
+        showTopThree || showFrames || watchRecord.newSecrets.isNotEmpty()
+    if (newBadgeLevels.isNotEmpty() && !isPanelOpen) {
         ProfileNewLevelsSheet(
             milestones = milestones.filter { milestone -> milestone.kind in newBadgeLevels },
             isTablet = isTablet,
@@ -557,6 +614,9 @@ private fun ProfileInsightsBody(
     }
 
 }
+
+/** The hidden badges are all alike, so there is none to name when one of them is opened. */
+private class ProfileSecretChoice(val secret: ProfileSecretBadge?)
 
 @Composable
 private fun ProfileHeaderIconButton(
@@ -585,7 +645,6 @@ private fun ProfileHeaderIconButton(
 @Composable
 private fun ProfileInsightsHero(
     profile: NuvioProfile?,
-    avatarItem: AvatarCatalogItem?,
     profileName: String,
     isTablet: Boolean,
     stats: ProfileInsightsStats,
@@ -593,29 +652,30 @@ private fun ProfileInsightsHero(
     onCollectionClick: (ProfileInsightCollectionKind) -> Unit,
     onEditProfile: (() -> Unit)?,
     onSwitchProfile: (() -> Unit)?,
+    avatar: @Composable () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
     if (isTablet) {
         ProfileInsightsHeroBounded(
             profile = profile,
-            avatarItem = avatarItem,
             profileName = profileName,
             stats = stats,
             isCollectionAvailable = isCollectionAvailable,
             onCollectionClick = onCollectionClick,
             onEditProfile = onEditProfile,
             onSwitchProfile = onSwitchProfile,
+            avatar = avatar,
         )
     } else {
         ProfileInsightsHeroCinematic(
             profile = profile,
-            avatarItem = avatarItem,
             profileName = profileName,
             stats = stats,
             isCollectionAvailable = isCollectionAvailable,
             onCollectionClick = onCollectionClick,
             onEditProfile = onEditProfile,
             onSwitchProfile = onSwitchProfile,
+            avatar = avatar,
             onBack = onBack,
         )
     }
@@ -624,19 +684,16 @@ private fun ProfileInsightsHero(
 @Composable
 private fun ProfileInsightsHeroBounded(
     profile: NuvioProfile?,
-    avatarItem: AvatarCatalogItem?,
     profileName: String,
     stats: ProfileInsightsStats,
     isCollectionAvailable: (ProfileInsightCollectionKind) -> Boolean,
     onCollectionClick: (ProfileInsightCollectionKind) -> Unit,
     onEditProfile: (() -> Unit)?,
     onSwitchProfile: (() -> Unit)?,
+    avatar: @Composable () -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
     val accent = profile?.avatarColorHex?.let(::parseHexColor) ?: tokens.colors.accent
-    val avatarImageUrl = remember(profile, avatarItem) {
-        profile?.let { profileAvatarImageUrl(it, avatarItem) }
-    }
     val shape = RoundedCornerShape(34.dp)
 
     Box(
@@ -683,14 +740,7 @@ private fun ProfileInsightsHeroBounded(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ProfileHeroAvatar(
-                profileName = profileName,
-                avatarImageUrl = avatarImageUrl,
-                avatarColor = accent,
-                avatarBackgroundColor = avatarItem?.bgColor?.let(::parseHexColor) ?: accent,
-                isTablet = true,
-                streakDays = stats.streak.currentDays,
-            )
+            avatar()
             Row(
                 horizontalArrangement = Arrangement.spacedBy(28.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -733,20 +783,17 @@ private fun ProfileInsightsHeroBounded(
 @Composable
 private fun ProfileInsightsHeroCinematic(
     profile: NuvioProfile?,
-    avatarItem: AvatarCatalogItem?,
     profileName: String,
     stats: ProfileInsightsStats,
     isCollectionAvailable: (ProfileInsightCollectionKind) -> Boolean,
     onCollectionClick: (ProfileInsightCollectionKind) -> Unit,
     onEditProfile: (() -> Unit)?,
     onSwitchProfile: (() -> Unit)?,
+    avatar: @Composable () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     val accent = profile?.avatarColorHex?.let(::parseHexColor) ?: tokens.colors.accent
-    val avatarImageUrl = remember(profile, avatarItem) {
-        profile?.let { profileAvatarImageUrl(it, avatarItem) }
-    }
 
     val bleedsUnderNativeNavBar = LocalUseNativeNavigation.current
     val floatingChromeTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp
@@ -818,14 +865,7 @@ private fun ProfileInsightsHeroCinematic(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                ProfileHeroAvatar(
-                    profileName = profileName,
-                    avatarImageUrl = avatarImageUrl,
-                    avatarColor = accent,
-                    avatarBackgroundColor = avatarItem?.bgColor?.let(::parseHexColor) ?: accent,
-                    isTablet = false,
-                    streakDays = stats.streak.currentDays,
-                )
+                avatar()
                 Text(
                     text = stringResource(Res.string.profile_insights_title, profileName),
                     style = MaterialTheme.typography.headlineLarge,
@@ -903,50 +943,34 @@ private fun ProfileInsightsHeroCinematic(
 
 @Composable
 private fun ProfileHeroAvatar(
-    profileName: String,
-    avatarImageUrl: String?,
-    avatarColor: Color,
-    avatarBackgroundColor: Color,
+    look: ProfileAvatarLook,
+    frame: ProfileAvatarFrame?,
     isTablet: Boolean,
     streakDays: Int,
+    onClick: () -> Unit,
 ) {
-    val size = if (isTablet) 92.dp else 78.dp
-    Box(contentAlignment = Alignment.BottomCenter) {
-        Box(
-            modifier = Modifier
-                .size(size)
-                .clip(CircleShape)
-                .background(
-                    if (avatarImageUrl.isNullOrBlank()) {
-                        avatarColor.copy(alpha = 0.18f)
-                    } else {
-                        avatarBackgroundColor
-                    },
-                )
-                .border(1.5.dp, Color.White.copy(alpha = 0.28f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (!avatarImageUrl.isNullOrBlank()) {
-                NuvioAsyncImage(
-                    imageUrl = avatarImageUrl,
-                    contentDescription = profileName,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop,
-                    animateIfPossible = true,
-                )
-            } else {
-                Text(
-                    text = profileName.take(1).uppercase(),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
+    Box(
+        // The frame reaches out of the picture, and the name must stay clear of it.
+        modifier = Modifier.padding(bottom = if (frame != null) 8.dp else 0.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        ProfileAvatarPicture(
+            look = look,
+            size = if (isTablet) 92.dp else 78.dp,
+            frame = frame,
+            modifier = Modifier.clickable(
+                interactionSource = null,
+                indication = null,
+                onClickLabel = stringResource(Res.string.profile_insights_frame_change),
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        )
         // Moved by an offset so it takes no room: the header is only as tall as the screen is wide.
-        ProfileStreakPill(streakDays = streakDays, modifier = Modifier.offset(y = 6.dp))
+        ProfileStreakPill(
+            streakDays = streakDays,
+            modifier = Modifier.offset(y = if (frame != null) 12.dp else 6.dp),
+        )
     }
 }
 
@@ -2341,6 +2365,64 @@ internal data class ProfilePosterMetadata(
     val title: String?,
 )
 
+private suspend fun profileMetaOf(type: String, id: String): MetaDetails? {
+    profileCachedMeta(type, id)?.let { meta -> return meta }
+    for ((lookupType, lookupId) in profileMetaLookupCandidates(type, id)) {
+        try {
+            MetaDetailsRepository.fetch(type = lookupType, id = lookupId)?.let { meta -> return meta }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            profileInsightsLog.w(error) { "Failed to look up a finished title" }
+        }
+    }
+    return null
+}
+
+/** Every episode of a season, the ones that are still to come too. */
+internal suspend fun profileSeasonEpisodes(type: String, id: String, season: Int): Set<Int> =
+    profileMetaOf(type, id)
+        ?.videos
+        .orEmpty()
+        .filter { video -> video.season == season }
+        .mapNotNullTo(HashSet()) { video -> video.episode }
+
+internal suspend fun profileReleaseInfo(type: String, id: String): String? = profileMetaOf(type, id)?.releaseInfo
+
+/** More titles than this without details are left for the profile page to look up. */
+private const val PROFILE_LEVEL_LOOKUPS_MAX = 25
+
+/** The badges as the profile page would count them, or null while too little is known about the titles. */
+internal suspend fun profileMilestonesNow(profileId: Int): List<ProfileMilestone>? {
+    if (ProfileRepository.activeProfileId != profileId) return null
+    TrackingSettingsRepository.ensureLoaded()
+    val core = withContext(Dispatchers.Default) {
+        buildProfileInsightsCore(
+            profileIndex = profileId,
+            watchProgressState = WatchProgressRepository.uiState.value,
+            watchedState = WatchedRepository.uiState.value,
+            fullyWatchedSeriesKeys = WatchedRepository.fullyWatchedSeriesKeys.value,
+            libraryState = LibraryRepository.uiState.value,
+            continueWatchingCutoffEpochMs = null,
+            todayIsoDate = CurrentDateProvider.todayIsoDate(),
+            continueTitle = "",
+            watchedTitle = "",
+            completedTitle = "",
+            libraryTitle = "",
+            upcomingTitle = "",
+        )
+    }
+    ProfileTitleFactsStore.ensureLoaded()
+    val request = core.hydrationRequest
+    if (ProfileTitleFactsStore.missingCount(request.fetchTargetKeys) > PROFILE_LEVEL_LOOKUPS_MAX) return null
+    ProfileTitleFactsStore.hydrate(request)
+    if (ProfileTitleFactsStore.resumeAtEpochMs.value != null || ProfileRepository.activeProfileId != profileId) return null
+    val facts = ProfileTitleFactsStore.facts.value
+    val record = ProfileWatchRecordRepository.records.value[profileId] ?: ProfileWatchRecord()
+    val stats = withContext(Dispatchers.Default) { core.resolveStats(facts, record) }
+    return buildProfileMilestones(counts = stats.badgeCounts, earned = record.badges)
+}
+
 internal suspend fun profileFetchPosterMetadata(type: String?, id: String?): ProfilePosterMetadata {
     var artwork: String? = null
     var releaseInfo: String? = null
@@ -2753,6 +2835,9 @@ private object ProfileTitleFactsStore {
         scheduleResume(resumeAt)
     }
 
+    fun missingCount(keys: List<String>): Int =
+        keys.count { key -> _facts.value[key]?.partial != false && key !in failures }
+
     fun fullSnapshotAt(profileId: Int): Long? = fullSnapshotAtByProfile[profileId]
 
     fun markFullSnapshot(profileId: Int, snapshotAtEpochMs: Long) {
@@ -3015,7 +3100,6 @@ internal fun resumeProfileInsightTitleFacts() {
 
 private class ProfileInsightsRefreshContext(
     val profileId: Int,
-    val libraryItems: List<LibraryItem>,
     val hydrationRequest: ProfileTitleHydrationRequest?,
 )
 
@@ -3072,7 +3156,10 @@ private object ProfileInsightsRefresher {
                         }
                     }
                     launch {
-                        runRefreshStep("calendar") { forceRefreshLibraryReleaseSchedule(target.libraryItems) }
+                        runRefreshStep("calendar") {
+                            CalendarRepository.expireAll()
+                            CalendarRepository.refresh()
+                        }
                     }
                     launch {
                         runRefreshStep("titles") { target.hydrationRequest?.let { ProfileTitleFactsStore.hydrate(it) } }
@@ -3375,8 +3462,6 @@ private data class ProfileInsightsStats(
 )
 
 
-private const val PROFILE_UPCOMING_EPISODE_DAYS = 7
-
 private fun ContinueWatchingItem.toProfileInsightPosterItem(): ProfileInsightPosterItem =
     ProfileInsightPosterItem(
         id = "continue:$parentMetaId:$videoId",
@@ -3387,15 +3472,15 @@ private fun ContinueWatchingItem.toProfileInsightPosterItem(): ProfileInsightPos
         lookupId = parentMetaId,
     )
 
-private fun LibraryUpcomingEpisode.toProfileInsightPosterItem(): ProfileInsightPosterItem =
+private fun CalendarEntry.toProfileInsightPosterItem(): ProfileInsightPosterItem =
     ProfileInsightPosterItem(
         id = "upcoming:$key",
-        title = item.name.trim().takeIf { it.isNotBlank() } ?: item.id,
-        secondaryText = subtitle,
-        releaseInfo = dateIso,
-        imageUrl = item.poster ?: imageUrl ?: item.banner,
-        lookupType = item.type,
-        lookupId = item.id,
+        title = name,
+        secondaryText = listOfNotNull("S${episode.season}E${episode.episode}", episode.title).joinToString(" - "),
+        releaseInfo = episode.released,
+        imageUrl = poster ?: episode.thumbnail ?: background,
+        lookupType = contentType,
+        lookupId = contentId,
     )
 
 private enum class ProfileInsightCollectionKind {

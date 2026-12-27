@@ -60,4 +60,30 @@
     <string name="profile_insights_taste_balance_series">Condong ke serial</string>
     <string name="profile_insights_taste_balance_balanced">Seimbang</string>
     <string name="profile_insights_details_progress_paused">Memuat detail judul · %1$d dari %2$d · lanjut dalam %3$d mnt</string>
+
+    <string name="profile_insights_level_up_title">%1$s level %2$d!</string>
+    <string name="profile_insights_frame_title">Bingkai avatar</string>
+    <string name="profile_insights_frame_subtitle">Selesaikan lencana untuk memakai bingkainya</string>
+    <string name="profile_insights_frame_none">Tanpa bingkai</string>
+    <string name="profile_insights_frame_secret">Rahasia</string>
+    <string name="profile_insights_frame_wearing">Dipakai</string>
+    <string name="profile_insights_frame_unlocked">Terbuka</string>
+    <string name="profile_insights_frame_progress">%1$d dari %2$d</string>
+    <string name="profile_insights_frame_wear">Pakai bingkai ini</string>
+    <string name="profile_insights_frame_take_off">Lepas bingkai ini</string>
+    <string name="profile_insights_frame_change">Ganti bingkai avatar</string>
+    <string name="profile_insights_frame_worn">Keren!</string>
+    <string name="profile_insights_secret_badge">Lencana rahasia</string>
+    <string name="profile_insights_secret_hint">Tidak ada yang memberi tahu cara mendapatkannya. Terus menonton, mungkin lencana ini menemukanmu.</string>
+    <string name="profile_insights_secret_found">Ditemukan</string>
+    <string name="profile_insights_secret_found_title">Lencana rahasia ditemukan!</string>
+    <string name="profile_insights_secret_wear">Pakai bingkai pelanginya</string>
+    <string name="profile_insights_secret_one_sitting_title">Sekali Duduk</string>
+    <string name="profile_insights_secret_one_sitting_story">Kamu menamatkan satu musim penuh dalam satu hari</string>
+    <string name="profile_insights_secret_sunrise_title">Matahari Terbit</string>
+    <string name="profile_insights_secret_sunrise_story">Kamu masih menonton pukul 5 pagi</string>
+    <string name="profile_insights_secret_time_warp_title">Lompatan Waktu</string>
+    <string name="profile_insights_secret_time_warp_story">Tiga film dari tiga dekade dalam satu hari</string>
+    <string name="profile_insights_secret_new_year_title">Selamat Tahun Baru</string>
+    <string name="profile_insights_secret_new_year_story">Kamu sedang menonton saat tahun berganti</string>
 </resources>

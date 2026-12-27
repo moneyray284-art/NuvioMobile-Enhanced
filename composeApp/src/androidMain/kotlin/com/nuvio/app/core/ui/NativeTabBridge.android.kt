@@ -28,4 +28,5 @@ internal actual fun publishNativeProfileTabIcon(
     avatarColorHex: String?,
     avatarImageUrl: String?,
     avatarBackgroundColorHex: String?,
+    avatarFrameColorHex: String?,
 ) = Unit

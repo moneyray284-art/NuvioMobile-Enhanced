@@ -1,12 +1,15 @@
 package com.nuvio.app.features.settings
 
 import com.nuvio.app.features.profiles.MAX_PROFILES
+import kotlin.time.Instant
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -22,6 +25,12 @@ internal data class ProfileWatchRecord(
     val lateNights: Set<Long> = emptySet(),
     /** What the highest level reached of each badge asked for, which outlives a change to the levels. */
     val badges: Map<ProfileMilestoneKind, Int> = emptyMap(),
+    /** What was played to its end within a day of the last one. */
+    val finishedLately: List<ProfileFinishedTitle> = emptyList(),
+    val secrets: Set<ProfileSecretBadge> = emptySet(),
+    /** Found, but not shown yet. */
+    val newSecrets: Set<ProfileSecretBadge> = emptySet(),
+    val frame: ProfileAvatarFrame? = null,
 )
 
 @Serializable
@@ -29,7 +38,22 @@ private data class StoredProfileWatchRecord(
     @SerialName("d") val days: List<Long> = emptyList(),
     @SerialName("n") val lateNights: List<Long> = emptyList(),
     @SerialName("b") val badges: Map<String, Int> = emptyMap(),
+    @SerialName("f") val finishedLately: List<StoredFinishedTitle> = emptyList(),
+    @SerialName("s") val secrets: List<String> = emptyList(),
+    @SerialName("u") val newSecrets: List<String> = emptyList(),
+    @SerialName("w") val frame: String? = null,
 )
+
+@Serializable
+private data class StoredFinishedTitle(
+    @SerialName("t") val type: String,
+    @SerialName("i") val id: String,
+    @SerialName("a") val finishedAtMs: Long,
+    @SerialName("s") val season: Int? = null,
+    @SerialName("e") val episode: Int? = null,
+)
+
+private const val SECRET_FRAME = "Secret"
 
 private val watchRecordJson = Json { ignoreUnknownKeys = true }
 
@@ -39,6 +63,16 @@ internal fun encodeProfileWatchRecord(record: ProfileWatchRecord): String =
             days = record.days.sorted(),
             lateNights = record.lateNights.sorted(),
             badges = record.badges.mapKeys { (kind, _) -> kind.name },
+            finishedLately = record.finishedLately.map { title ->
+                StoredFinishedTitle(title.type, title.id, title.finishedAtMs, title.season, title.episode)
+            },
+            secrets = record.secrets.map { secret -> secret.name },
+            newSecrets = record.newSecrets.map { secret -> secret.name },
+            frame = when (val frame = record.frame) {
+                is ProfileAvatarFrame.Badge -> frame.kind.name
+                ProfileAvatarFrame.Secret -> SECRET_FRAME
+                null -> null
+            },
         ),
     )
 
@@ -53,14 +87,37 @@ internal fun decodeProfileWatchRecord(payload: String?): ProfileWatchRecord {
         badges = ProfileMilestoneKind.entries
             .mapNotNull { kind -> stored.badges[kind.name]?.let { level -> kind to level } }
             .toMap(),
+        finishedLately = stored.finishedLately.map { title ->
+            ProfileFinishedTitle(title.type, title.id, title.finishedAtMs, title.season, title.episode)
+        },
+        secrets = stored.secrets.toSecretBadges(),
+        newSecrets = stored.newSecrets.toSecretBadges(),
+        frame = if (stored.frame == SECRET_FRAME) {
+            ProfileAvatarFrame.Secret
+        } else {
+            ProfileMilestoneKind.entries
+                .firstOrNull { kind -> kind.name == stored.frame }
+                ?.let(ProfileAvatarFrame::Badge)
+        },
     )
 }
+
+private fun List<String>.toSecretBadges(): Set<ProfileSecretBadge> =
+    ProfileSecretBadge.entries.filterTo(LinkedHashSet()) { secret -> secret.name in this }
 
 /** Playing this long makes it a day something was watched. Opening a title to look at it does not. */
 internal const val PROFILE_WATCH_DAY_MIN_MS = 5L * 60_000L
 
 /** Progress is reported every minute while playing. A longer gap was a pause, and a jump after it is no watching. */
 private const val WATCH_SAMPLE_MAX_MS = 90_000L
+
+/** The next episode can take a while to start. Longer than this and it was not one evening. */
+private const val WATCH_BREAK_MAX_MS = 15L * 60_000L
+
+/** What belongs to one day of watching, which may well go past midnight. */
+private const val FINISHED_LATELY_MS = 24L * 60L * 60_000L
+
+private const val SUNRISE_HOUR = 5
 
 /** Adds up the time really played from the positions the player reports. */
 internal class ProfilePlaybackMeter {
@@ -69,6 +126,14 @@ internal class ProfilePlaybackMeter {
     private var positionMs = 0L
     private var reportedAtMs = 0L
     private var playedMs = 0L
+
+    /** When something was last playing before the night was over. */
+    var nightPlayedAtMs = 0L
+        private set
+
+    /** Whether the year turned while it was playing. */
+    var sawTheYearTurn = false
+        private set
 
     /** Whether enough was played by now, today and in this part of the night. */
     fun report(
@@ -79,15 +144,23 @@ internal class ProfilePlaybackMeter {
         moment: ProfileWatchMoment,
     ): Boolean {
         val current = profileId to videoId
-        if (moment != this.moment) playedMs = 0L
+        val before = this.moment
+        if (moment != before) playedMs = 0L
+        val sample = if (current == playing) {
+            minOf(positionMs - this.positionMs, nowEpochMs - reportedAtMs, WATCH_SAMPLE_MAX_MS).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        if (sample > 0L && moment.lateNight != null) nightPlayedAtMs = nowEpochMs
+        sawTheYearTurn = sample > 0L &&
+            nowEpochMs - reportedAtMs <= WATCH_BREAK_MAX_MS &&
+            before != null &&
+            LocalDate.fromEpochDays(before.day).year < LocalDate.fromEpochDays(moment.day).year
         if (current == playing) {
-            playedMs += minOf(
-                positionMs - this.positionMs,
-                nowEpochMs - reportedAtMs,
-                WATCH_SAMPLE_MAX_MS,
-            ).coerceAtLeast(0L)
+            playedMs += sample
         } else if (playing?.first != profileId) {
             playedMs = 0L
+            nightPlayedAtMs = 0L
         }
         playing = current
         this.moment = moment
@@ -100,6 +173,8 @@ internal class ProfilePlaybackMeter {
         playing = null
         moment = null
         playedMs = 0L
+        nightPlayedAtMs = 0L
+        sawTheYearTurn = false
     }
 }
 
@@ -125,7 +200,42 @@ internal object ProfileWatchRecordRepository {
         synchronized(lock) {
             val moment = profileWatchMoment(nowEpochMs, timeZone)
             val watched = meter.report(profileId, videoId, positionMs, nowEpochMs, moment)
+            val stayedUp = watched &&
+                Instant.fromEpochMilliseconds(nowEpochMs).toLocalDateTime(timeZone).hour == SUNRISE_HOUR &&
+                nowEpochMs - meter.nightPlayedAtMs <= WATCH_BREAK_MAX_MS
             if (watched || isCompleted) record(profileId, moment)
+            if (stayedUp) find(profileId, ProfileSecretBadge.Sunrise)
+            if (meter.sawTheYearTurn) find(profileId, ProfileSecretBadge.HappyNewYear)
+        }
+    }
+
+    /** Keeps what was finished within a day, for the badges that take more than one title. */
+    fun recordFinished(profileId: Int, title: ProfileFinishedTitle) {
+        synchronized(lock) {
+            val current = loaded(profileId)
+            val lately = current.finishedLately.filter { earlier ->
+                title.finishedAtMs - earlier.finishedAtMs < FINISHED_LATELY_MS
+            }
+            // The end is reported again and again while the credits run.
+            if (lately.none(title::isSameAs)) store(profileId, current.copy(finishedLately = lately + title))
+        }
+    }
+
+    fun findSecret(profileId: Int, secret: ProfileSecretBadge) {
+        synchronized(lock) { find(profileId, secret) }
+    }
+
+    fun secretShown(profileId: Int, secret: ProfileSecretBadge) {
+        synchronized(lock) {
+            val current = loaded(profileId)
+            if (secret in current.newSecrets) store(profileId, current.copy(newSecrets = current.newSecrets - secret))
+        }
+    }
+
+    fun wearFrame(profileId: Int, frame: ProfileAvatarFrame?) {
+        synchronized(lock) {
+            val current = loaded(profileId)
+            if (current.frame != frame) store(profileId, current.copy(frame = frame))
         }
     }
 
@@ -175,6 +285,15 @@ internal object ProfileWatchRecordRepository {
         if (updated != current) store(profileId, updated)
     }
 
+    private fun find(profileId: Int, secret: ProfileSecretBadge) {
+        val current = loaded(profileId)
+        if (secret in current.secrets) return
+        store(
+            profileId,
+            current.copy(secrets = current.secrets + secret, newSecrets = current.newSecrets + secret),
+        )
+    }
+
     private fun loaded(profileId: Int): ProfileWatchRecord =
         _records.value[profileId]
             ?: decodeProfileWatchRecord(ProfileWatchRecordStorage.loadPayload(profileId))
@@ -190,11 +309,13 @@ internal object ProfileWatchRecordRepository {
 internal fun removeProfileHighlights(profileId: Int) {
     ProfilePinnedFavoritesRepository.removeProfile(profileId)
     ProfileWatchRecordRepository.removeProfile(profileId)
+    ProfileLevelUps.clear()
     clearProfileInsightsSnapshot()
 }
 
 internal fun clearProfileHighlights() {
     ProfilePinnedFavoritesRepository.clearLocalState()
     ProfileWatchRecordRepository.clearLocalState()
+    ProfileLevelUps.clear()
     clearProfileInsightsSnapshot()
 }

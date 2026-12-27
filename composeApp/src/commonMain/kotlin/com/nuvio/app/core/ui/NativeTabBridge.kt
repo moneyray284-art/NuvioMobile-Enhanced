@@ -103,12 +103,14 @@ internal object NativeTabBridge {
         avatarColorHex: String?,
         avatarImageUrl: String?,
         avatarBackgroundColorHex: String?,
+        avatarFrameColorHex: String?,
     ) {
         publishNativeProfileTabIcon(
             name = name,
             avatarColorHex = avatarColorHex,
             avatarImageUrl = avatarImageUrl,
             avatarBackgroundColorHex = avatarBackgroundColorHex,
+            avatarFrameColorHex = avatarFrameColorHex,
         )
     }
 
@@ -294,4 +296,5 @@ internal expect fun publishNativeProfileTabIcon(
     avatarColorHex: String?,
     avatarImageUrl: String?,
     avatarBackgroundColorHex: String?,
+    avatarFrameColorHex: String?,
 )

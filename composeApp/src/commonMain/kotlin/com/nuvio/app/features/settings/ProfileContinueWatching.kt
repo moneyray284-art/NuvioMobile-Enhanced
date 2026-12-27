@@ -6,7 +6,6 @@ import com.nuvio.app.features.home.HomeContinueWatchingMaxRecentProgressItems
 import com.nuvio.app.features.home.HomeContinueWatchingRow
 import com.nuvio.app.features.home.filterEntriesForContinueWatchingWindow
 import com.nuvio.app.features.library.LibraryItem
-import com.nuvio.app.features.library.LibraryUpcomingEpisode
 import com.nuvio.app.features.tracking.TrackingListStatus
 import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.watched.isEpisode
@@ -91,18 +90,6 @@ internal fun buildProfileWatching(
         droppedTitleKeys = libraryItems.filter(LibraryItem::isDropped).flatMapTo(HashSet(), LibraryItem::titleKeys),
         isHidden = isHidden,
     )
-}
-
-/** Release dates are looked up ahead, and the title can be dropped or taken out of the library after that. */
-internal fun List<LibraryUpcomingEpisode>.stillFollowed(
-    libraryItems: List<LibraryItem>,
-    isDropped: (type: String, id: String) -> Boolean,
-): List<LibraryUpcomingEpisode> {
-    val savedKeys = libraryItems.mapTo(HashSet()) { item -> profileTitleKey(item.type, item.id) }
-    return filter { episode ->
-        val item = episode.item
-        profileTitleKey(item.type, item.id) in savedKeys && !isDropped(item.type, item.id)
-    }
 }
 
 /** Finds a title in the history and the library when those keep it under the id of another service. */

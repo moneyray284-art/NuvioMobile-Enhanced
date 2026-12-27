@@ -198,6 +198,7 @@ import com.nuvio.app.features.plugins.PluginProviderTestNavigator
 import com.nuvio.app.features.settings.SupportersContributorsSettingsScreen
 import com.nuvio.app.features.settings.ThemeSettingsRepository
 import com.nuvio.app.features.settings.profileTopThreeAction
+import com.nuvio.app.features.settings.ProfileLevelUpHost
 import com.nuvio.app.features.whatsnew.WhatsNewSettingsScreen
 import com.nuvio.app.features.streams.BingeGroupCacheRepository
 import com.nuvio.app.features.streams.StreamAutoPlayPolicy
@@ -2627,6 +2628,14 @@ internal fun MainAppContent(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(15f),
+            )
+
+            ProfileLevelUpHost(
+                profileId = activeProfileIndex,
+                isReady = rootContentReady && currentRoute !is StreamRoute && currentRoute !is PlayerRoute,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .zIndex(18f),
             )
 
             NuvioToastHost(

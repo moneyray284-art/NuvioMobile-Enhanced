@@ -27,6 +27,15 @@ internal enum class ProfileMilestoneKind(val levels: List<Int>) {
     WatchTime(levels = listOf(10, 50, 100, 250, 500, 1_000, 2_500)),
 }
 
+/** Badges that nobody is told how to earn. They count for no level. */
+internal enum class ProfileSecretBadge { OneSitting, Sunrise, TimeWarp, HappyNewYear }
+
+/** The ring around the profile picture. Every badge with all its levels gives one, and the secret badges share one. */
+internal sealed interface ProfileAvatarFrame {
+    data class Badge(val kind: ProfileMilestoneKind) : ProfileAvatarFrame
+    data object Secret : ProfileAvatarFrame
+}
+
 /** What the badges are measured by. A title stored under several ids counts once. */
 internal data class ProfileBadgeCounts(
     val bestStreakDays: Int = 0,
@@ -176,6 +185,43 @@ internal fun buildProfileMilestones(
             compareByDescending<ProfileMilestone> { it.unlocked }
                 .thenByDescending { it.progress },
         )
+
+/** A movie or an episode that was played to its end. */
+internal data class ProfileFinishedTitle(
+    val type: String,
+    val id: String,
+    val finishedAtMs: Long,
+    val season: Int? = null,
+    val episode: Int? = null,
+) {
+    fun isSameAs(other: ProfileFinishedTitle): Boolean = copy(finishedAtMs = other.finishedAtMs) == other
+}
+
+/** Shorter seasons are over too quickly to be a feat. */
+internal const val PROFILE_ONE_SITTING_MIN_EPISODES = 3
+
+private const val TIME_WARP_DECADES = 3
+
+/** The seasons, as type, id and number, with enough episodes finished lately to be a whole one. */
+internal fun List<ProfileFinishedTitle>.profileSeasonsToCheck(): Map<Triple<String, String, Int>, Set<Int>> =
+    filter { title -> (title.season ?: 0) > 0 && title.episode != null }
+        .groupBy(
+            keySelector = { title -> Triple(title.type, title.id, title.season ?: 0) },
+            valueTransform = { title -> title.episode ?: 0 },
+        )
+        .mapValues { (_, episodes) -> episodes.toSet() }
+        .filterValues { episodes -> episodes.size >= PROFILE_ONE_SITTING_MIN_EPISODES }
+
+internal fun isProfileOneSitting(finished: Set<Int>, wholeSeason: Set<Int>): Boolean =
+    wholeSeason.size >= PROFILE_ONE_SITTING_MIN_EPISODES && finished.containsAll(wholeSeason)
+
+internal fun List<ProfileFinishedTitle>.profileMoviesToCheck(): List<ProfileFinishedTitle> =
+    filter { title -> title.type.equals("movie", ignoreCase = true) }
+        .takeIf { movies -> movies.size >= TIME_WARP_DECADES }
+        .orEmpty()
+
+internal fun isProfileTimeWarp(releaseInfos: List<String?>): Boolean =
+    profileDecadeCount(releaseInfos) >= TIME_WARP_DECADES
 
 private fun ProfileMilestoneKind.countIn(counts: ProfileBadgeCounts): Int = when (this) {
     ProfileMilestoneKind.Streak -> counts.bestStreakDays
