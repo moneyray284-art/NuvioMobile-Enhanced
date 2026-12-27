@@ -250,7 +250,7 @@ class ProfileHighlightsTest {
         )
         val decoded = decodeProfilePinnedFavorites(encodeProfilePinnedFavorites(raw))
         assertEquals(PROFILE_PINNED_FAVORITES_LIMIT, decoded.size)
-        assertEquals(listOf("tt1", "tt2", "tt3", "tt4"), decoded.map(ProfilePinnedFavorite::id))
+        assertEquals(listOf("tt1", "tt2", "tt3"), decoded.map(ProfilePinnedFavorite::id))
     }
 
     @Test
@@ -259,12 +259,22 @@ class ProfileHighlightsTest {
         val two = ProfilePinnedFavorite("2", "movie", "Two")
         val three = ProfilePinnedFavorite("3", "movie", "Three")
         val four = ProfilePinnedFavorite("4", "movie", "Four")
-        val five = ProfilePinnedFavorite("5", "movie", "Five")
 
-        val full = listOf(one, two, three, four)
-        assertNull(toggleProfilePinnedFavorite(full, five))
+        val full = listOf(one, two, three)
+        assertNull(toggleProfilePinnedFavorite(full, four))
 
         val removed = toggleProfilePinnedFavorite(full, two)
-        assertEquals(listOf("1", "3", "4"), removed?.map(ProfilePinnedFavorite::id))
+        assertEquals(listOf("1", "3"), removed?.map(ProfilePinnedFavorite::id))
+    }
+
+    @Test
+    fun `a movie pinned with another id is still the same movie`() {
+        val ferry = ProfilePinnedFavorite("tmdb:900", "movie", "Night Ferry", releaseInfo = "2024")
+        val tide = ProfilePinnedFavorite("tt300", "tv", "Low Tide", releaseInfo = "2024")
+        val pins = listOf(ferry, tide)
+        assertEquals(ferry, pins.pinnedAs(ProfilePinnedFavorite("tt200", "film", "Night Ferry", releaseInfo = "2024-03-01")))
+        assertEquals(tide, pins.pinnedAs(ProfilePinnedFavorite("tt300", "series", "Low Tide")))
+        assertNull(pins.pinnedAs(ProfilePinnedFavorite("tt201", "movie", "Night Ferry", releaseInfo = "1996")))
+        assertNull(pins.pinnedAs(ProfilePinnedFavorite("tt301", "series", "Low Tide", releaseInfo = "2024")))
     }
 }

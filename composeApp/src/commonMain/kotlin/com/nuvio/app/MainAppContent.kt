@@ -192,9 +192,12 @@ import com.nuvio.app.features.settings.LicensesAttributionsSettingsScreen
 import com.nuvio.app.features.settings.MetaScreenSettingsScreen
 import com.nuvio.app.features.settings.PluginsSettingsScreen
 import com.nuvio.app.features.settings.PluginProviderTestScreen
+import com.nuvio.app.features.settings.ProfilePinnedFavorite
+import com.nuvio.app.features.settings.ProfileTopThreeSwapSheet
 import com.nuvio.app.features.plugins.PluginProviderTestNavigator
 import com.nuvio.app.features.settings.SupportersContributorsSettingsScreen
 import com.nuvio.app.features.settings.ThemeSettingsRepository
+import com.nuvio.app.features.settings.profileTopThreeAction
 import com.nuvio.app.features.whatsnew.WhatsNewSettingsScreen
 import com.nuvio.app.features.streams.BingeGroupCacheRepository
 import com.nuvio.app.features.streams.StreamAutoPlayPolicy
@@ -327,6 +330,7 @@ internal fun MainAppContent(
         var showExitConfirmation by rememberSaveable { mutableStateOf(false) }
         var selectedPosterActionTarget by remember { mutableStateOf<PosterActionTarget?>(null) }
         var selectedPosterAnchor by remember { mutableStateOf<PosterZoomAnchor?>(null) }
+        var topThreeSwapTitle by remember { mutableStateOf<ProfilePinnedFavorite?>(null) }
         val posterOverlayBackdrop = rememberNuvioBackdrop()
         var selectedContinueWatchingForActions by remember { mutableStateOf<ContinueWatchingItem?>(null) }
         var selectedContinueWatchingZoomAnchor by remember { mutableStateOf<PosterZoomAnchor?>(null) }
@@ -2249,7 +2253,7 @@ internal fun MainAppContent(
                         isInLibrary = posterActionTarget.libraryItem == null &&
                             libraryMembershipLookup.contains(preview.id, preview.type),
                         anchor = selectedPosterAnchor,
-                        actions = listOf(
+                        actions = listOfNotNull(
                             PosterZoomOverlayAction(
                                 icon = if (isSaved) Icons.Default.DeleteOutline else Icons.Default.Add,
                                 label = if (isSaved) {
@@ -2348,6 +2352,7 @@ internal fun MainAppContent(
                                     }
                                 },
                             ),
+                            profileTopThreeAction(preview = preview, onFull = { title -> topThreeSwapTitle = title }),
                             PosterZoomOverlayAction(
                                 icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                                 label = stringResource(Res.string.library_manage_lists),
@@ -2395,6 +2400,10 @@ internal fun MainAppContent(
                         },
                     )
                 }
+            }
+
+            topThreeSwapTitle?.let { title ->
+                ProfileTopThreeSwapSheet(title = title, onDismiss = { topThreeSwapTitle = null })
             }
 
             selectedContinueWatchingForActions?.let { item ->

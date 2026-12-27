@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -91,8 +90,9 @@ internal fun ProfilePinnedFavoritesCard(
                 for (index in 0 until PROFILE_PINNED_FAVORITES_LIMIT) {
                     val item = favorites.getOrNull(index)
                     if (item != null) {
-                        ProfileFavoritePosterSlot(
+                        ProfileRankedPosterSlot(
                             item = item,
+                            rank = index + 1,
                             modifier = Modifier.weight(1f),
                             onClick = if (onFavoriteClick != null) {
                                 { posterUrl ->
@@ -132,7 +132,7 @@ internal fun ProfilePinnedFavoritesCard(
 }
 
 @Composable
-private fun ProfileFavoritePosterSlot(
+internal fun ProfileFavoritePosterSlot(
     item: ProfilePinnedFavorite,
     modifier: Modifier = Modifier,
     onClick: ((String?) -> Unit)?,
@@ -360,22 +360,10 @@ internal fun ProfilePinnedFavoritesPickerSheet(
                                     },
                                 )
                                 if (rank != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(6.dp)
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.themePalette.accentBrush()),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = rank.toString(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = tokens.colors.onAccent,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
+                                    ProfileRankMedal(
+                                        rank = rank,
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                                    )
                                 }
                             }
                             Text(

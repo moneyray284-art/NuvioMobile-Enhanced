@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-internal const val PROFILE_PINNED_FAVORITES_LIMIT = 4
+internal const val PROFILE_PINNED_FAVORITES_LIMIT = 3
 
 @Serializable
 internal data class ProfilePinnedFavorite(
@@ -26,6 +26,16 @@ internal fun profilePinnedFavoriteKey(type: String, id: String): String =
 
 internal fun ProfilePinnedFavorite.selectionKey(): String =
     profilePinnedFavoriteKey(type = type, id = id)
+
+/** The pin for [title], also when it was pinned with another id: the same name and year is the same movie. */
+internal fun List<ProfilePinnedFavorite>.pinnedAs(title: ProfilePinnedFavorite): ProfilePinnedFavorite? {
+    val movie = title.movieNameAlias()
+    return firstOrNull { pin -> pin.selectionKey() == title.selectionKey() }
+        ?: firstOrNull { pin -> movie != null && pin.movieNameAlias() == movie }
+}
+
+private fun ProfilePinnedFavorite.movieNameAlias(): String? =
+    if (type.profileCompletedContentKind() == "movie") profileTasteMovieNameAlias(name, releaseInfo) else null
 
 private val pinnedFavoritesJson = Json { ignoreUnknownKeys = true }
 
