@@ -1,7 +1,10 @@
 package com.nuvio.app.core.memory
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 object PlaybackActivity {
@@ -9,6 +12,8 @@ object PlaybackActivity {
 
     val isActive: Boolean
         get() = activePlayers.value > 0
+
+    val activeFlow: Flow<Boolean> = activePlayers.map { it > 0 }.distinctUntilChanged()
 
     fun enter() {
         activePlayers.update { it + 1 }

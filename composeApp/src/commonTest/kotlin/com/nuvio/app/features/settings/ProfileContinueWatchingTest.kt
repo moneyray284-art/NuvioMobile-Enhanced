@@ -2,7 +2,6 @@ package com.nuvio.app.features.settings
 
 import com.nuvio.app.features.home.HomeContinueWatchingRow
 import com.nuvio.app.features.library.LibraryItem
-import com.nuvio.app.features.library.LibraryUpcomingEpisode
 import com.nuvio.app.features.tracking.TrackingListStatus
 import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.watched.watchedItemKey
@@ -216,14 +215,9 @@ class ProfileContinueWatchingTest {
     }
 
     @Test
-    fun `upcoming leaves out what was dropped or taken out of the library`() {
-        fun upcoming(id: String) = LibraryUpcomingEpisode(
-            key = "episode:$id", item = saved(id), dateIso = "2026-12-28", subtitle = null,
-            imageUrl = null, seasonNumber = 1, episodeNumber = 1,
-        )
+    fun `a dropped title is known by its status and by being hidden`() {
         val library = listOf(saved("kept"), saved("dropped", status = TrackingListStatus.DROPPED), saved("hidden"))
         val watching = buildProfileWatching(emptyList(), libraryItems = library, isHidden = { id -> id == "hidden" })
-        val shown = listOf("kept", "dropped", "hidden", "removed").map(::upcoming).stillFollowed(library, watching::isDropped)
-        assertEquals(listOf("kept"), shown.map { episode -> episode.item.id })
+        assertEquals(listOf("dropped", "hidden"), library.map { it.id }.filter { id -> watching.isDropped("series", id) })
     }
 }

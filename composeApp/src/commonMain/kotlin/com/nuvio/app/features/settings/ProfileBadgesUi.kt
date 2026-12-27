@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -138,15 +140,24 @@ internal fun ProfileStreakPill(
 internal fun ProfileMilestonesRow(
     milestones: List<ProfileMilestone>,
     onMilestoneClick: (ProfileMilestone) -> Unit,
+    foundSecrets: Set<ProfileSecretBadge> = emptySet(),
+    onSecretClick: (ProfileSecretBadge?) -> Unit = {},
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+            .horizontalScroll(rememberScrollState())
+            .height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        foundSecrets.forEach { secret ->
+            ProfileSecretBadgeCard(secret = secret, onClick = { onSecretClick(secret) })
+        }
         milestones.forEach { milestone ->
             ProfileMilestoneCard(milestone = milestone, onClick = { onMilestoneClick(milestone) })
+        }
+        repeat(ProfileSecretBadge.entries.size - foundSecrets.size) {
+            ProfileSecretBadgeCard(secret = null, onClick = { onSecretClick(null) })
         }
     }
 }
@@ -157,16 +168,12 @@ private fun ProfileMilestoneCard(
     onClick: () -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
-    val shape = RoundedCornerShape(22.dp)
-    val tint = milestone.kind.color(tokens.colors.accent)
-    Surface(
-        modifier = Modifier
-            .width(146.dp)
-            .appGlassBackdrop(shape)
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick),
-        color = tokens.colors.surface,
-        shape = shape,
+    val tint = milestone.tint(tokens.colors.accent)
+    ProfileBadgeCard(
+        emblem = { size -> ProfileBadgeEmblem(milestone = milestone, size = size) },
+        title = milestone.title(),
+        label = milestone.levelLabel(),
+        tint = tint.takeIf { milestone.unlocked },
         border = when {
             milestone.completed -> BorderStroke(
                 width = 1.5.dp,
@@ -175,23 +182,52 @@ private fun ProfileMilestoneCard(
             milestone.unlocked -> BorderStroke(1.dp, tint.copy(alpha = 0.4f))
             else -> BorderStroke(1.dp, tokens.colors.borderSubtle)
         },
+        onClick = onClick,
+    ) {
+        ProfileMilestoneProgress(milestone = milestone, tint = tint)
+    }
+}
+
+/** A badge in the row, colored in [tint] once it is earned. */
+@Composable
+internal fun ProfileBadgeCard(
+    emblem: @Composable (size: Dp) -> Unit,
+    title: String,
+    label: String,
+    tint: Color?,
+    border: BorderStroke,
+    onClick: () -> Unit,
+    footer: @Composable () -> Unit,
+) {
+    val tokens = MaterialTheme.nuvio
+    val shape = RoundedCornerShape(20.dp)
+    Surface(
+        modifier = Modifier
+            .width(122.dp)
+            .fillMaxHeight()
+            .appGlassBackdrop(shape)
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick),
+        color = tokens.colors.surface,
+        shape = shape,
+        border = border,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (milestone.unlocked) {
+                    if (tint != null) {
                         Modifier.background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.18f), tint.copy(alpha = 0f))))
                     } else {
                         Modifier
                     },
                 )
-                .padding(horizontal = 12.dp, vertical = 16.dp),
+                .padding(horizontal = 9.dp, vertical = 13.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ProfileBadgeEmblem(milestone = milestone, size = 84.dp)
+            emblem(68.dp)
             Text(
-                text = milestone.title(),
+                text = title,
                 autoSize = TextAutoSize.StepBased(
                     minFontSize = 10.sp,
                     maxFontSize = MaterialTheme.typography.labelLarge.fontSize,
@@ -202,21 +238,21 @@ private fun ProfileMilestoneCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = 10.dp),
             )
             Text(
-                text = milestone.levelLabel(),
+                text = label,
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = 8.sp,
+                    maxFontSize = MaterialTheme.typography.labelSmall.fontSize,
+                ),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (milestone.unlocked) tint else tokens.colors.textMuted,
+                color = tint ?: tokens.colors.textMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 1.dp, bottom = 9.dp),
             )
-            ProfileMilestoneProgress(
-                milestone = milestone,
-                tint = tint,
-                modifier = Modifier.padding(top = 12.dp),
-            )
+            footer()
         }
     }
 }
@@ -231,7 +267,7 @@ private fun ProfileMilestoneProgress(
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
             modifier = Modifier
@@ -263,16 +299,16 @@ private fun ProfileMilestoneProgress(
 
 /**
  * The badge as a medal in a ring with one piece for every level. The piece being worked on fills up as it
- * goes, and every level gives the medal one more petal.
+ * goes, and every level gives the medal one more petal and another metal.
  */
 @Composable
-private fun ProfileBadgeEmblem(
+internal fun ProfileBadgeEmblem(
     milestone: ProfileMilestone,
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
-    val tint = milestone.kind.color(tokens.colors.accent)
+    val tint = milestone.tint(tokens.colors.accent)
     val emptyRing = tokens.colors.borderStrong
     val lockedFace = lerp(tokens.colors.surface, tint, 0.14f)
     val icon = milestone.kind.icon()
@@ -288,7 +324,7 @@ private fun ProfileBadgeEmblem(
                     if (milestone.unlocked) drawBadgeGlow(tint)
                     drawLevelRing(milestone = milestone, tint = tint, empty = emptyRing)
                     if (milestone.unlocked) {
-                        drawMedal(medal = medal, face = face, tint = tint)
+                        drawMedal(medal = medal, face = face, tint = tint, isDiamond = milestone.completed)
                     } else {
                         drawPath(medal, lockedFace)
                         drawPath(medal, tint.copy(alpha = 0.25f), style = Stroke(1.dp.toPx()))
@@ -315,10 +351,44 @@ private fun ProfileBadgeEmblem(
     }
 }
 
+/** The medal of one level, gray until it is reached. */
+@Composable
+private fun ProfileLevelMedal(kind: ProfileMilestoneKind, index: Int, isReached: Boolean) {
+    val tokens = MaterialTheme.nuvio
+    val tint = kind.levelColor(index, tokens.colors.accent)
+    val emptyRim = tokens.colors.borderStrong
+    val emptyFace = tokens.colors.surface
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .drawWithCache {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val medal = profileMedalPath(center, size.minDimension * 0.48f, index + 1)
+                val face = profileMedalPath(center, size.minDimension * 0.36f, index + 1)
+                onDrawBehind {
+                    if (isReached) {
+                        drawMedal(medal = medal, face = face, tint = tint, isDiamond = index == kind.levels.lastIndex)
+                    } else {
+                        drawPath(medal, emptyRim)
+                        drawPath(face, emptyFace)
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = kind.icon(),
+            contentDescription = null,
+            tint = if (isReached) Color.White else tokens.colors.textMuted,
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
 private const val MEDAL_BASE_PETALS = 5
 private const val MEDAL_PETAL_DEPTH = 0.045f
 
-private fun profileMedalPath(center: Offset, radius: Float, reachedLevels: Int): Path = Path().apply {
+internal fun profileMedalPath(center: Offset, radius: Float, reachedLevels: Int): Path = Path().apply {
     if (reachedLevels <= 0) {
         addOval(Rect(center, radius))
         return@apply
@@ -334,7 +404,7 @@ private fun profileMedalPath(center: Offset, radius: Float, reachedLevels: Int):
     close()
 }
 
-private fun DrawScope.drawBadgeGlow(tint: Color) {
+internal fun DrawScope.drawBadgeGlow(tint: Color) {
     val radius = size.minDimension * 0.72f
     // Color.Transparent is a see-through black, fading to it leaves a dark edge.
     drawCircle(
@@ -343,12 +413,15 @@ private fun DrawScope.drawBadgeGlow(tint: Color) {
     )
 }
 
-private fun DrawScope.drawMedal(medal: Path, face: Path, tint: Color) {
+private fun DrawScope.drawMedal(medal: Path, face: Path, tint: Color, isDiamond: Boolean) {
     val start = Offset(size.width * 0.2f, size.height * 0.12f)
     val end = Offset(size.width * 0.8f, size.height * 0.88f)
-    val light = lerp(tint, Color.White, 0.55f)
-    val dark = lerp(tint, Color.Black, 0.55f)
-    drawPath(medal, Brush.linearGradient(listOf(light, tint, dark), start, end))
+    val rim = if (isDiamond) {
+        listOf(lerp(tint, Color.White, 0.88f), lerp(tint, Color.White, 0.55f), lerp(tint, Color.White, 0.15f))
+    } else {
+        listOf(lerp(tint, Color.White, 0.55f), tint, lerp(tint, Color.Black, 0.55f))
+    }
+    drawPath(medal, Brush.linearGradient(rim, start, end))
     // Lit from the other side, which sinks the face into the rim.
     drawPath(
         path = face,
@@ -369,7 +442,7 @@ private fun DrawScope.drawMedal(medal: Path, face: Path, tint: Color) {
 }
 
 /** A badge with nothing left to earn glints. */
-private fun DrawScope.drawSparkles() {
+internal fun DrawScope.drawSparkles() {
     listOf(
         Triple(0.86f, 0.15f, 0.1f),
         Triple(0.1f, 0.3f, 0.06f),
@@ -429,10 +502,13 @@ private fun DrawScope.drawLevelRing(milestone: ProfileMilestone, tint: Color, em
 internal fun ProfileMilestoneSheet(
     milestone: ProfileMilestone,
     isTablet: Boolean,
+    wornFrame: ProfileAvatarFrame?,
+    onWearFrame: (ProfileAvatarFrame?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
-    val tint = milestone.kind.color(tokens.colors.accent)
+    val tint = milestone.tint(tokens.colors.accent)
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, showCloseButton = false) {
         Column(
@@ -470,6 +546,25 @@ internal fun ProfileMilestoneSheet(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 16.dp),
             )
+            if (milestone.completed) {
+                val frame = ProfileAvatarFrame.Badge(milestone.kind)
+                NuvioPrimaryButton(
+                    text = stringResource(
+                        if (wornFrame == frame) {
+                            Res.string.profile_insights_frame_take_off
+                        } else {
+                            Res.string.profile_insights_frame_wear
+                        },
+                    ),
+                    onClick = {
+                        onWearFrame(frame.takeIf { wornFrame != frame })
+                        scope.launch { dismissNuvioBottomSheet(sheetState, onDismiss) }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                )
+            }
         }
     }
 }
@@ -484,42 +579,21 @@ private fun ProfileMilestoneLevelRow(
     val tokens = MaterialTheme.nuvio
     val isReached = index < milestone.reachedLevels
     val isNext = index == milestone.reachedLevels
+    val levelTint = milestone.kind.levelColor(index, tokens.colors.accent)
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (isReached) tint.copy(alpha = 0.12f) else tokens.colors.borderSubtle)
+            .background(if (isReached) levelTint.copy(alpha = 0.14f) else tokens.colors.borderSubtle)
             .border(1.dp, if (isNext) tint.copy(alpha = 0.55f) else Color.Transparent, shape)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(if (isReached) lerp(tint, Color.Black, 0.3f) else tokens.colors.borderStrong),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isReached) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                } else {
-                    Text(
-                        text = (index + 1).toString(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = tokens.colors.textMuted,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
+            ProfileLevelMedal(kind = milestone.kind, index = index, isReached = isReached)
             Text(
                 text = requirement,
                 style = MaterialTheme.typography.bodyMedium,
@@ -527,6 +601,14 @@ private fun ProfileMilestoneLevelRow(
                 fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.weight(1f),
             )
+            if (isReached) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = levelTint,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
         if (isNext) {
             ProfileMilestoneProgress(
@@ -539,12 +621,48 @@ private fun ProfileMilestoneLevelRow(
 }
 
 /** Shown once for the levels reached since the page was last open. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProfileNewLevelsSheet(
     milestones: List<ProfileMilestone>,
     isTablet: Boolean,
     onDismiss: () -> Unit,
+) {
+    ProfileCelebrationSheet(
+        title = if (milestones.size == 1) {
+            stringResource(Res.string.profile_insights_new_level_title)
+        } else {
+            stringResource(Res.string.profile_insights_new_levels_title, milestones.size)
+        },
+        isTablet = isTablet,
+        onDismiss = onDismiss,
+    ) { raysTurn, popping ->
+        FlowRow(
+            modifier = Modifier.zIndex(-1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            milestones.forEach { milestone ->
+                ProfileNewLevel(
+                    milestone = milestone,
+                    isAlone = milestones.size == 1,
+                    raysTurn = raysTurn,
+                    modifier = popping,
+                )
+            }
+        }
+    }
+}
+
+/** Confetti and something to be proud of. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ProfileCelebrationSheet(
+    title: String,
+    isTablet: Boolean,
+    onDismiss: () -> Unit,
+    moreActions: @Composable (close: () -> Unit) -> Unit = {},
+    content: @Composable (raysTurn: () -> Float, popping: Modifier) -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
     val scope = rememberCoroutineScope()
@@ -558,7 +676,7 @@ internal fun ProfileNewLevelsSheet(
     LaunchedEffect(Unit) {
         pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
     }
-    val close = { scope.launch { dismissNuvioBottomSheet(sheetState, onDismiss) } }
+    val close: () -> Unit = { scope.launch { dismissNuvioBottomSheet(sheetState, onDismiss) } }
     NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, showCloseButton = false) {
         // There is nothing to do here but look, so a tap anywhere is enough to go on.
         Box(modifier = Modifier.pointerInput(Unit) { detectTapGestures { close() } }) {
@@ -578,38 +696,27 @@ internal fun ProfileNewLevelsSheet(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 Text(
-                    text = if (milestones.size == 1) {
-                        stringResource(Res.string.profile_insights_new_level_title)
-                    } else {
-                        stringResource(Res.string.profile_insights_new_levels_title, milestones.size)
-                    },
+                    text = title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = tokens.colors.textPrimary,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
-                FlowRow(
-                    modifier = Modifier.zIndex(-1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    milestones.forEach { milestone ->
-                        ProfileNewLevel(
-                            milestone = milestone,
-                            isAlone = milestones.size == 1,
-                            raysTurn = { turn.value },
-                            modifier = Modifier.graphicsLayer {
-                                scaleX = pop.value
-                                scaleY = pop.value
-                            },
-                        )
-                    }
-                }
-                NuvioPrimaryButton(
-                    text = stringResource(Res.string.profile_insights_new_level_done),
-                    onClick = { close() },
-                    modifier = Modifier.fillMaxWidth(),
+                content(
+                    { turn.value },
+                    Modifier.graphicsLayer {
+                        scaleX = pop.value
+                        scaleY = pop.value
+                    },
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NuvioPrimaryButton(
+                        text = stringResource(Res.string.profile_insights_new_level_done),
+                        onClick = close,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    moreActions(close)
+                }
             }
         }
     }
@@ -623,7 +730,7 @@ private fun ProfileNewLevel(
     modifier: Modifier = Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
-    val tint = milestone.kind.color(tokens.colors.accent)
+    val tint = milestone.tint(tokens.colors.accent)
     Column(
         modifier = modifier.width(if (isAlone) 260.dp else 96.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -634,7 +741,7 @@ private fun ProfileNewLevel(
             modifier = if (isAlone) {
                 Modifier
                     .padding(vertical = 16.dp)
-                    .drawBehind { drawRays(tint = tint, turn = raysTurn()) }
+                    .drawBehind { drawRays(colors = listOf(tint), turn = raysTurn()) }
             } else {
                 Modifier
             },
@@ -670,25 +777,32 @@ private fun ProfileNewLevel(
 
 private const val BADGE_RAYS = 12
 
-private fun DrawScope.drawRays(tint: Color, turn: Float) {
+/** Rays of light around a badge, taking turns with the [colors]. */
+internal fun DrawScope.drawRays(colors: List<Color>, turn: Float) {
     val reach = size.minDimension * 0.95f
-    val brush = Brush.radialGradient(
-        0.45f to tint.copy(alpha = 0.4f),
-        1f to tint.copy(alpha = 0f),
-        center = center,
-        radius = reach,
-    )
     val half = PI.toFloat() / BADGE_RAYS / 2f
-    val rays = Path().apply {
-        repeat(BADGE_RAYS) { ray ->
-            val angle = ray * 2f * PI.toFloat() / BADGE_RAYS
-            moveTo(center.x, center.y)
-            lineTo(center.x + reach * sin(angle - half), center.y - reach * cos(angle - half))
-            lineTo(center.x + reach * sin(angle + half), center.y - reach * cos(angle + half))
-            close()
+    rotate(degrees = turn * 90f) {
+        colors.forEachIndexed { index, color ->
+            val rays = Path().apply {
+                for (ray in index until BADGE_RAYS step colors.size) {
+                    val angle = ray * 2f * PI.toFloat() / BADGE_RAYS
+                    moveTo(center.x, center.y)
+                    lineTo(center.x + reach * sin(angle - half), center.y - reach * cos(angle - half))
+                    lineTo(center.x + reach * sin(angle + half), center.y - reach * cos(angle + half))
+                    close()
+                }
+            }
+            drawPath(
+                path = rays,
+                brush = Brush.radialGradient(
+                    0.45f to color.copy(alpha = 0.4f),
+                    1f to color.copy(alpha = 0f),
+                    center = center,
+                    radius = reach,
+                ),
+            )
         }
     }
-    rotate(degrees = turn * 90f) { drawPath(rays, brush) }
 }
 
 private class ConfettiPiece(
@@ -741,7 +855,7 @@ private fun ProfileConfetti(colors: List<Color>, modifier: Modifier = Modifier) 
     }
 }
 
-private fun ProfileMilestoneKind.icon(): ImageVector = when (this) {
+internal fun ProfileMilestoneKind.icon(): ImageVector = when (this) {
     ProfileMilestoneKind.Streak -> Icons.Rounded.LocalFireDepartment
     ProfileMilestoneKind.Marathoner -> Icons.Rounded.Tv
     ProfileMilestoneKind.FilmBuff -> Icons.Rounded.Movie
@@ -755,7 +869,27 @@ private fun ProfileMilestoneKind.icon(): ImageVector = when (this) {
     ProfileMilestoneKind.WatchTime -> Icons.Rounded.Schedule
 }
 
-private fun ProfileMilestoneKind.color(accent: Color): Color = when (this) {
+/** From bronze to sapphire, then ruby right before the last level: a diamond around the color of the badge. */
+private val LevelColors = listOf(
+    Color(0xFFD28B58),
+    Color(0xFFC3CCD9),
+    Color(0xFFFFC53D),
+    Color(0xFF2FCF8B),
+    Color(0xFF4C93FF),
+)
+
+private val RubyColor = Color(0xFFFF4545)
+
+internal fun ProfileMilestoneKind.levelColor(index: Int, accent: Color): Color = when {
+    index >= levels.lastIndex -> color(accent)
+    index == levels.lastIndex - 1 -> RubyColor
+    else -> LevelColors[index.coerceIn(LevelColors.indices)]
+}
+
+/** The color of the level it is on, for the ring and the progress too. */
+internal fun ProfileMilestone.tint(accent: Color): Color = kind.levelColor(reachedLevels - 1, accent)
+
+internal fun ProfileMilestoneKind.color(accent: Color): Color = when (this) {
     ProfileMilestoneKind.Streak -> StreakColor
     ProfileMilestoneKind.Marathoner -> Color(0xFF38BDF8)
     ProfileMilestoneKind.FilmBuff -> Color(0xFFF472B6)
@@ -770,7 +904,7 @@ private fun ProfileMilestoneKind.color(accent: Color): Color = when (this) {
 }
 
 @Composable
-private fun ProfileMilestone.title(): String = when (kind) {
+internal fun ProfileMilestone.title(): String = when (kind) {
     ProfileMilestoneKind.Streak -> stringResource(Res.string.profile_insights_milestone_streak_title)
     ProfileMilestoneKind.Marathoner -> stringResource(Res.string.profile_insights_milestone_marathoner_title)
     ProfileMilestoneKind.FilmBuff -> stringResource(Res.string.profile_insights_milestone_filmbuff_title)
@@ -794,7 +928,7 @@ private fun ProfileMilestone.levelLabel(): String = when {
 }
 
 @Composable
-private fun ProfileMilestoneKind.requirement(level: Int): String = stringResource(
+internal fun ProfileMilestoneKind.requirement(level: Int): String = stringResource(
     when (this) {
         ProfileMilestoneKind.Streak -> Res.string.profile_insights_milestone_streak_req
         ProfileMilestoneKind.Marathoner -> Res.string.profile_insights_milestone_marathoner_req

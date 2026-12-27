@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
@@ -204,6 +205,11 @@ object CalendarRepository {
         WatchedRepository.uiState.map { it.watchedKeys }.distinctUntilChanged(),
         WatchProgressRepository.uiState.map { it.entries }.distinctUntilChanged(),
     ) { watchedKeys, entries -> CalendarWatched(watchedKeys, completedCalendarEpisodes(entries)) }
+
+    val upcoming: Flow<List<CalendarEntry>> = combine(series, watched) { series, watched ->
+        upcomingCalendarEntries(series, calendarToday(), watched::contains)
+    }.distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
 
     val uiState: StateFlow<CalendarUiState> = combine(
         series,

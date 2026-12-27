@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -25,7 +27,16 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.auth.AuthRepository
+import com.nuvio.app.core.auth.AuthState
+import com.nuvio.app.core.time.isoDateFromEpochDay
 import com.nuvio.app.core.ui.NuvioTheme
+import com.nuvio.app.features.calendar.CalendarEpisode
+import com.nuvio.app.features.calendar.CalendarRepository
+import com.nuvio.app.features.calendar.CalendarSeries
+import com.nuvio.app.features.calendar.CalendarSnapshot
+import com.nuvio.app.features.calendar.CalendarStorage
+import com.nuvio.app.features.calendar.calendarToday
 import com.nuvio.app.features.home.HomeContinueWatchingRowHolder
 import com.nuvio.app.features.library.LibraryItem
 import com.nuvio.app.features.library.LibraryRepository
@@ -44,7 +55,9 @@ import com.nuvio.app.features.watchprogress.toContinueWatchingItem
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -100,6 +113,7 @@ class ProfileTastePageTest {
         ProfileTitleFactsStorage.initialize(context)
         ProfileWatchRecordStorage.initialize(context)
         ProfilePinnedFavoritesStorage.initialize(context)
+        CalendarStorage.initialize(context)
         clear()
 
         val profile = ProfileRepository.activeProfileId
@@ -166,7 +180,14 @@ class ProfileTastePageTest {
         WatchProgressRepository.clearLocalState()
         clearProfileHighlights()
         HomeContinueWatchingRowHolder.clear()
+        CalendarRepository.clearLocalState()
+        authState().value = AuthState.Loading
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun authState(): MutableStateFlow<AuthState> =
+        AuthRepository::class.java.getDeclaredField("_state").apply { isAccessible = true }
+            .get(AuthRepository) as MutableStateFlow<AuthState>
 
     private fun show(titles: Int = 5) {
         compose.setContent {
@@ -245,6 +266,39 @@ class ProfileTastePageTest {
     }
 
     @Test
+    fun upcomingHasTheNextEpisodeOfAShowThatIsWatchedButNotSaved() {
+        fun scheduled(id: String, name: String, vararg episodes: Pair<Int, Long>) = CalendarSeries(
+            contentId = id, contentType = "series", name = name, fetchedAt = now, nextRefreshAt = now + day,
+            episodes = episodes.map { (episode, inDays) ->
+                CalendarEpisode(
+                    videoId = "$id:1:$episode", season = 1, episode = episode,
+                    released = isoDateFromEpochDay(calendarToday() + inDays),
+                )
+            },
+        )
+        CalendarStorage.savePayload(
+            ProfileRepository.activeProfileId,
+            Json.encodeToString(
+                CalendarSnapshot(
+                    series = listOf(
+                        // Everything that is out was watched, and the next one is more than a week away.
+                        scheduled("tt100", "Harbour Nine", 19 to -2L, 20 to 0L, 21 to 8L, 22 to 15L),
+                        scheduled("tt900", "Never Started", 1 to 3L),
+                    ),
+                ),
+            ),
+        )
+        authState().value = AuthState.Unauthenticated
+        show()
+        val tile = hasClickAction() and hasText("Upcoming") and hasText("1")
+        compose.waitUntilAtLeastOneExists(tile, 10_000)
+        compose.onNode(tile).performClick()
+        compose.waitUntilAtLeastOneExists(hasText("S1E21", substring = true), 5_000)
+        compose.onNodeWithText("S1E22", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Never Started").assertDoesNotExist()
+    }
+
+    @Test
     fun theLoadingLineGoesWhenNothingMoreCanBeFound() {
         show()
         // No service knows the title kept as trakt:55.
@@ -283,6 +337,24 @@ class ProfileTastePageTest {
         compose.waitUntilDoesNotExist(hasText("5000 episodes watched"), 5_000)
         // Three movies, two of which are kept under two ids.
         compose.onAllNodesWithText("3 / 10").onFirst().assertExists()
+    }
+
+    @Test
+    fun thePictureOpensTheFramesAndALockedOneItsBadge() {
+        val profile = ProfileRepository.activeProfileId
+        ProfileWatchRecordRepository.findSecret(profile, ProfileSecretBadge.Sunrise)
+        show()
+        val picture = SemanticsMatcher("changes the frame") { node ->
+            node.config.getOrNull(SemanticsActions.OnClick)?.label == "Change avatar frame"
+        }
+        compose.onNode(picture).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntilAtLeastOneExists(hasText("Finish a badge to wear its frame"), 5_000)
+        compose.onNode(hasText("Secret") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(ProfileAvatarFrame.Secret, ProfileWatchRecordRepository.records.value.getValue(profile).frame)
+        compose.onNode(hasText("Film Buff") and hasText("2 of 7")).performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText("1000 movies watched"), 5_000)
+        compose.waitUntilDoesNotExist(hasText("Finish a badge to wear its frame"), 5_000)
     }
 
     @Test

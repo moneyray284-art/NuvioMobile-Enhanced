@@ -161,6 +161,16 @@ internal fun buildCalendarDays(series: List<CalendarSeries>, from: Long, to: Lon
     }
 }
 
+/** The next episode of each show that was not watched yet, the soonest first. */
+internal fun upcomingCalendarEntries(
+    series: List<CalendarSeries>,
+    today: Long,
+    isWatched: (CalendarEntry) -> Boolean,
+): List<CalendarEntry> = buildCalendarDays(series, today, today + CALENDAR_FUTURE_DAYS)
+    .flatMap { it.entries }
+    .filterNot(isWatched)
+    .distinctBy { it.contentId }
+
 internal fun buildMonthGrid(
     month: CalendarMonth,
     firstDayOfWeek: Int,

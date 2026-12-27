@@ -16,6 +16,7 @@ import com.nuvio.app.features.player.PlayerPlaybackSnapshot
 import com.nuvio.app.features.profiles.ProfilePreload
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.servers.ServerItemRef
+import com.nuvio.app.features.settings.ProfileFinishedTitle
 import com.nuvio.app.features.settings.ProfileWatchRecordRepository
 import com.nuvio.app.features.tracking.TrackingProgressProvider
 import com.nuvio.app.features.tracking.TrackingProgressSnapshot
@@ -1423,6 +1424,18 @@ object WatchProgressRepository {
             isCompleted = isCompleted,
             nowEpochMs = WatchProgressClock.nowEpochMs(),
         )
+        if (isCompleted) {
+            ProfileWatchRecordRepository.recordFinished(
+                profileId = targetProfileId,
+                title = ProfileFinishedTitle(
+                    type = session.parentMetaType,
+                    id = session.parentMetaId,
+                    finishedAtMs = WatchProgressClock.nowEpochMs(),
+                    season = session.seasonNumber,
+                    episode = session.episodeNumber,
+                ),
+            )
+        }
         if (!isCompleted && !shouldStoreWatchProgress(positionMs = positionMs, durationMs = durationMs)) {
             return
         }
