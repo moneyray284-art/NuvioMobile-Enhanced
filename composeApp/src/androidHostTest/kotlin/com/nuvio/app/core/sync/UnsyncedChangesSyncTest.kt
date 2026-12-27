@@ -43,6 +43,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Plays an account server that can be offline, and keeps whatever the app uploads. */
@@ -167,7 +168,7 @@ class UnsyncedChangesSyncTest {
         assertEquals(listOf(url), AddonRepository.uiState.value.addons.map { it.manifestUrl })
         val uploaded = Json.parseToJsonElement(remoteAddons).jsonArray.map { it.jsonObject }
         assertEquals(listOf("My name"), uploaded.map { it.text("name") })
-        assertFalse(UnsyncedChanges.hasPending(SyncedData.Addons, 1))
+        assertNull(AddonStorage.loadPendingEdits(1))
     }
 
     @Test
@@ -243,6 +244,7 @@ class UnsyncedChangesSyncTest {
         ProfileSettingsSync.clearAccountState()
         UnsyncedChanges.clear()
         AddonStorage.saveInstalledAddonUrls(1, emptyList())
+        AddonStorage.savePendingEdits(1, null)
         AddonRepository.clearLocalState()
         CollectionStorage.savePayload("")
         CollectionRepository.clearLocalState()

@@ -11,7 +11,6 @@ internal enum class SyncedData(val storageKey: String) {
     ProfileSettings("profile_settings"),
     HomeCatalogs("home_catalogs"),
     Collections("collections"),
-    Addons("addons"),
 }
 
 internal val UnsyncedChanges = UnsyncedChangesTracker(
