@@ -19,12 +19,14 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.auth.AuthRepository
@@ -207,7 +209,9 @@ class ProfileTastePageTest {
         compose.waitUntilAtLeastOneExists(hasText(", then", substring = true), 10_000)
     }
 
+    // Tall enough to have the cards on screen, a touch outside of it reaches nothing.
     @Test
+    @Config(qualifiers = "w393dp-h2000dp-xhdpi")
     fun historyBecomesOneCardPerGenreAndOpensItsTitles() {
         show()
         // Night Ferry and Small Weather are each stored under two ids and count once: five titles, not seven.
@@ -215,9 +219,17 @@ class ProfileTastePageTest {
         compose.onNodeWithText("Series leaning").assertExists()
         compose.onNodeWithText("Titles: 60% movies · 40% series").assertExists()
 
-        compose.onAllNodesWithText("Mostly Harbour Nine").onFirst().performScrollTo().performClick()
-        compose.waitUntilAtLeastOneExists(hasText("2 titles"), 5_000)
+        compose.onAllNodesWithText("Mostly Harbour Nine").onFirst().performClick()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("Close"), 5_000)
         compose.onAllNodesWithText("Night Ferry").onFirst().assertExists()
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.waitUntilDoesNotExist(hasContentDescription("Close"), 5_000)
+
+        compose.onAllNodesWithText("Mostly Harbour Nine").onFirst().performClick()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("Close"), 5_000)
+        compose.waitForIdle()
+        compose.onAllNodesWithText("2 titles").onLast().performTouchInput { swipeDown(startY = centerY, endY = centerY + 400f) }
+        compose.waitUntilDoesNotExist(hasContentDescription("Close"), 5_000)
     }
 
     @Test
