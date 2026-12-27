@@ -16,6 +16,7 @@ import com.nuvio.app.features.player.PlayerPlaybackSnapshot
 import com.nuvio.app.features.profiles.ProfilePreload
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.servers.ServerItemRef
+import com.nuvio.app.features.settings.ProfileWatchRecordRepository
 import com.nuvio.app.features.tracking.TrackingProgressProvider
 import com.nuvio.app.features.tracking.TrackingProgressSnapshot
 import com.nuvio.app.features.tracking.TrackingProviderId
@@ -1415,6 +1416,13 @@ object WatchProgressRepository {
             completionFraction = completionFraction,
             contentType = effectiveContentType,
         )
+        ProfileWatchRecordRepository.onPlaybackProgress(
+            profileId = targetProfileId,
+            videoId = session.videoId,
+            positionMs = positionMs,
+            isCompleted = isCompleted,
+            nowEpochMs = WatchProgressClock.nowEpochMs(),
+        )
         if (!isCompleted && !shouldStoreWatchProgress(positionMs = positionMs, durationMs = durationMs)) {
             return
         }
@@ -1965,7 +1973,7 @@ internal fun projectWatchProgressUiState(
         providerSnapshot?.hasLoadedRemoteProgress ?: hasLoadedNuvioRemoteProgress,
 )
 
-private fun WatchProgressPlaybackSession.isLiveTvSession(): Boolean =
+internal fun WatchProgressPlaybackSession.isLiveTvSession(): Boolean =
     contentType.equals("live", ignoreCase = true) ||
         parentMetaType.equals("live", ignoreCase = true) ||
         providerName.equals("Live TV", ignoreCase = true) ||

@@ -5,14 +5,18 @@ import com.nuvio.app.features.player.skip.contentEndWithTolerance
 import com.nuvio.app.features.addons.AddonEventDispatcher
 import com.nuvio.app.features.addons.AddonPlayerAction
 import com.nuvio.app.features.addons.AddonPlayerEventTarget
+import com.nuvio.app.features.settings.PROFILE_WATCH_DAY_MIN_MS
+import com.nuvio.app.features.settings.ProfileWatchRecordRepository
 import com.nuvio.app.features.tracking.TRACKING_COMPLETION_BAR_PERCENT
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import com.nuvio.app.features.tracking.TrackingScrobbleCoordinator
 import com.nuvio.app.features.tracking.TrackingScrobbleEvent
 import com.nuvio.app.features.tracking.buildTrackingMediaReference
 import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
+import com.nuvio.app.features.watchprogress.WatchProgressClock
 import com.nuvio.app.features.watchprogress.WatchProgressPlaybackSession
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import com.nuvio.app.features.watchprogress.isLiveTvSession
 
 internal fun PlayerLaunch.externalPlaybackSession(): WatchProgressPlaybackSession = WatchProgressPlaybackSession(
     profileId = profileId,
@@ -53,6 +57,9 @@ internal suspend fun recordExternalPlaybackProgress(
     // seconds early as the internal player reads it, so the tracker and the local row agree on it.
     val contentEndPercent = contentEndPercentAt(contentEndSeconds, durationMs ?: 0L)
         .contentEndWithTolerance(durationMs ?: 0L)
+    if (!session.isLiveTvSession() && result.positionMs - startPositionMs >= PROFILE_WATCH_DAY_MIN_MS) {
+        ProfileWatchRecordRepository.recordWatched(session.profileId, WatchProgressClock.nowEpochMs())
+    }
     WatchProgressRepository.upsertPlaybackProgress(
         session = session,
         snapshot = PlayerPlaybackSnapshot(

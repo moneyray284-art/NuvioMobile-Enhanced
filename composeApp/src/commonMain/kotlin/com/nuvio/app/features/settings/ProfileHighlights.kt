@@ -1,150 +1,192 @@
 package com.nuvio.app.features.settings
 
 import kotlin.time.Instant
-import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 internal data class ProfileWatchStreak(
     val currentDays: Int = 0,
     val bestDays: Int = 0,
-    val activeToday: Boolean = false,
-    val lateNightDays: Int = 0,
+    val lateNights: Int = 0,
 )
 
-internal enum class ProfileMilestoneKind {
-    Streak7,
-    Marathoner,
-    FilmBuff,
-    NightOwl,
-    Completionist,
-    Collector,
+/** The badges, each with what its levels ask for. The first level is quick to reach, the last takes a long time. */
+internal enum class ProfileMilestoneKind(val levels: List<Int>) {
+    Streak(levels = listOf(3, 7, 14, 30, 60, 100, 365)),
+    Marathoner(levels = listOf(25, 100, 250, 500, 1_000, 2_500, 5_000)),
+    FilmBuff(levels = listOf(10, 25, 50, 100, 250, 500, 1_000)),
+    NightOwl(levels = listOf(5, 10, 25, 50, 100)),
+    Completionist(levels = listOf(1, 5, 10, 25, 50, 100)),
+    Collector(levels = listOf(10, 25, 50, 100, 250, 500)),
+    GenreExpert(levels = listOf(10, 25, 50, 100, 250)),
+    Explorer(levels = listOf(3, 5, 8, 12, 15)),
+    TimeTraveler(levels = listOf(2, 3, 5, 7, 9)),
+    WeekendBinge(levels = listOf(4, 8, 12, 16, 24)),
+    WatchTime(levels = listOf(10, 50, 100, 250, 500, 1_000, 2_500)),
 }
+
+/** What the badges are measured by. A title stored under several ids counts once. */
+internal data class ProfileBadgeCounts(
+    val bestStreakDays: Int = 0,
+    val episodes: Int = 0,
+    val movies: Int = 0,
+    val lateNights: Int = 0,
+    val completedSeries: Int = 0,
+    val savedTitles: Int = 0,
+    val topGenre: String? = null,
+    val topGenreTitles: Int = 0,
+    val genres: Int = 0,
+    val movieDecades: Int = 0,
+    val bestWeekendEpisodes: Int = 0,
+    val watchedHours: Int = 0,
+)
 
 internal data class ProfileMilestone(
     val kind: ProfileMilestoneKind,
     val current: Int,
-    val target: Int,
+    /** What the highest level reached so far asked for. It stays reached when the history gets smaller. */
+    val earned: Int = 0,
+    val genre: String? = null,
 ) {
+    val reachedLevels: Int = kind.levels.count { level -> level <= maxOf(current, earned) }
+
     val unlocked: Boolean
-        get() = current >= target
+        get() = reachedLevels > 0
+
+    val completed: Boolean
+        get() = reachedLevels == kind.levels.size
+
+    /** What the next level asks for, or the last one when all are reached. */
+    val target: Int
+        get() = kind.levels[reachedLevels.coerceAtMost(kind.levels.lastIndex)]
 
     val progress: Float
-        get() = (current.toFloat() / target.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        get() = if (completed) 1f else (current.toFloat() / target.toFloat()).coerceIn(0f, 1f)
 }
 
-internal const val PROFILE_STREAK_MILESTONE_DAYS = 7
-internal const val PROFILE_MARATHONER_EPISODES = 100
-internal const val PROFILE_FILM_BUFF_MOVIES = 50
-internal const val PROFILE_NIGHT_OWL_DAYS = 10
-internal const val PROFILE_COMPLETIONIST_SERIES = 5
-internal const val PROFILE_COLLECTOR_TITLES = 50
+private const val LATE_NIGHT_FIRST_HOUR = 22
+private const val LATE_NIGHT_END_HOUR = 5
 
+/** The day something was played, and the night when it was late. The hours after midnight belong to the evening before. */
+internal data class ProfileWatchMoment(
+    val day: Long,
+    val lateNight: Long?,
+)
+
+internal fun profileWatchMoment(epochMs: Long, timeZone: TimeZone): ProfileWatchMoment {
+    val local = Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(timeZone)
+    val day = local.date.toEpochDays().toLong()
+    return ProfileWatchMoment(
+        day = day,
+        lateNight = when {
+            local.hour >= LATE_NIGHT_FIRST_HOUR -> day
+            local.hour < LATE_NIGHT_END_HOUR -> day - 1L
+            else -> null
+        },
+    )
+}
+
+/**
+ * Counts the days in a row with something watched, from the times the history still has and the days
+ * [recorded] while playing.
+ */
 internal fun computeProfileWatchStreak(
     activityTimestampsMs: Iterable<Long>,
     nowEpochMs: Long,
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    recorded: ProfileWatchRecord = ProfileWatchRecord(),
 ): ProfileWatchStreak {
     if (nowEpochMs <= 0L) return ProfileWatchStreak()
-    val todayDay = epochDayOf(nowEpochMs, timeZone)
-    val activeDays = HashSet<Long>()
-    val lateNightDays = HashSet<Long>()
-
-    activityTimestampsMs.forEach { epochMs ->
-        if (epochMs <= 0L) return@forEach
-        val local = localDateTimeOf(epochMs, timeZone)
-        val day = local.date.toEpochDays().toLong()
+    val today = profileWatchMoment(nowEpochMs, timeZone).day
+    val moments = activityTimestampsMs
+        .filter { epochMs -> epochMs > 0L }
+        .map { epochMs -> profileWatchMoment(epochMs, timeZone) }
         // Ignore future timestamps caused by clock skew so they cannot inflate streaks.
-        if (day > todayDay) return@forEach
-        activeDays.add(day)
-        if (local.hour >= 22 || local.hour < 5) {
-            lateNightDays.add(day)
-        }
-    }
+        .filter { moment -> moment.day <= today }
+    val activeDays = moments.mapTo(HashSet()) { moment -> moment.day }
+    recorded.days.filterTo(activeDays) { day -> day <= today }
+    val lateNights = moments.mapNotNullTo(HashSet()) { moment -> moment.lateNight }
+    recorded.lateNights.filterTo(lateNights) { night -> night <= today }
 
-    if (activeDays.isEmpty()) return ProfileWatchStreak()
-
-    var bestRun = 0
-    var run = 0
-    var previousDay: Long? = null
-    activeDays.sorted().forEach { day ->
-        run = if (previousDay != null && day == previousDay!! + 1L) run + 1 else 1
-        if (run > bestRun) bestRun = run
-        previousDay = day
+    var bestDays = 0
+    activeDays.forEach { day ->
+        if (day - 1L !in activeDays) bestDays = maxOf(bestDays, activeDays.daysInARowUntil(day, step = 1L))
     }
-
-    val activeToday = todayDay in activeDays
-    val anchorDay = when {
-        activeToday -> todayDay
-        (todayDay - 1L) in activeDays -> todayDay - 1L
-        else -> null
-    }
-    var currentRun = 0
-    if (anchorDay != null) {
-        var cursor = anchorDay
-        while (cursor in activeDays) {
-            currentRun += 1
-            cursor -= 1L
-        }
-    }
-
     return ProfileWatchStreak(
-        currentDays = currentRun,
-        bestDays = bestRun,
-        activeToday = activeToday,
-        lateNightDays = lateNightDays.size,
+        // Nothing watched yet today does not end the streak, the day is not over.
+        currentDays = activeDays.daysInARowUntil(if (today in activeDays) today else today - 1L, step = -1L),
+        bestDays = bestDays,
+        lateNights = lateNights.size,
     )
 }
+
+/** How many days in a row are in this set, going from [start] in the direction of [step]. */
+private fun Set<Long>.daysInARowUntil(start: Long, step: Long): Int {
+    var day = start
+    var count = 0
+    while (day in this) {
+        count += 1
+        day += step
+    }
+    return count
+}
+
+/** The most episodes watched in one weekend, each counted once. A weekend ends when the Sunday night does. */
+internal fun profileBestWeekendEpisodes(
+    episodes: List<Pair<String, Long>>,
+    nowEpochMs: Long,
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+): Int {
+    val byWeekend = HashMap<Long, MutableSet<String>>()
+    episodes.forEach { (key, watchedAt) ->
+        if (watchedAt !in 1L..nowEpochMs) return@forEach
+        val moment = profileWatchMoment(watchedAt, timeZone)
+        val evening = moment.lateNight ?: moment.day
+        val saturday = when (LocalDate.fromEpochDays(evening).dayOfWeek) {
+            DayOfWeek.SATURDAY -> evening
+            DayOfWeek.SUNDAY -> evening - 1L
+            else -> return@forEach
+        }
+        byWeekend.getOrPut(saturday) { mutableSetOf() } += key
+    }
+    return byWeekend.values.maxOfOrNull { keys -> keys.size } ?: 0
+}
+
+/** From how many decades the movies are. One without a known year does not count. */
+internal fun profileDecadeCount(releaseInfos: List<String?>): Int =
+    releaseInfos.mapNotNullTo(HashSet()) { info -> info?.profileReleaseYear()?.div(10) }.size
 
 internal fun buildProfileMilestones(
-    bestStreakDays: Int,
-    episodesWatched: Int,
-    watchedMovies: Int,
-    lateNightDays: Int,
-    completedSeries: Int,
-    libraryCount: Int,
-): List<ProfileMilestone> {
-    val all = listOf(
-        ProfileMilestone(
-            kind = ProfileMilestoneKind.Streak7,
-            current = bestStreakDays.coerceAtLeast(0),
-            target = PROFILE_STREAK_MILESTONE_DAYS,
-        ),
-        ProfileMilestone(
-            kind = ProfileMilestoneKind.Marathoner,
-            current = episodesWatched.coerceAtLeast(0),
-            target = PROFILE_MARATHONER_EPISODES,
-        ),
-        ProfileMilestone(
-            kind = ProfileMilestoneKind.FilmBuff,
-            current = watchedMovies.coerceAtLeast(0),
-            target = PROFILE_FILM_BUFF_MOVIES,
-        ),
-        ProfileMilestone(
-            kind = ProfileMilestoneKind.NightOwl,
-            current = lateNightDays.coerceAtLeast(0),
-            target = PROFILE_NIGHT_OWL_DAYS,
-        ),
-        ProfileMilestone(
-            kind = ProfileMilestoneKind.Completionist,
-            current = completedSeries.coerceAtLeast(0),
-            target = PROFILE_COMPLETIONIST_SERIES,
-        ),
-        ProfileMilestone(
-            kind = ProfileMilestoneKind.Collector,
-            current = libraryCount.coerceAtLeast(0),
-            target = PROFILE_COLLECTOR_TITLES,
-        ),
-    )
-    // Unlocked badges first, then the ones closest to completion.
-    return all.sortedWith(
-        compareByDescending<ProfileMilestone> { it.unlocked }
-            .thenByDescending { if (it.unlocked) 0f else it.progress },
-    )
+    counts: ProfileBadgeCounts,
+    earned: Map<ProfileMilestoneKind, Int> = emptyMap(),
+): List<ProfileMilestone> =
+    ProfileMilestoneKind.entries
+        .map { kind ->
+            ProfileMilestone(
+                kind = kind,
+                current = kind.countIn(counts).coerceAtLeast(0),
+                earned = earned[kind] ?: 0,
+                genre = counts.topGenre.takeIf { kind == ProfileMilestoneKind.GenreExpert },
+            )
+        }
+        // Earned badges first, and in both groups the ones closest to their next level.
+        .sortedWith(
+            compareByDescending<ProfileMilestone> { it.unlocked }
+                .thenByDescending { it.progress },
+        )
+
+private fun ProfileMilestoneKind.countIn(counts: ProfileBadgeCounts): Int = when (this) {
+    ProfileMilestoneKind.Streak -> counts.bestStreakDays
+    ProfileMilestoneKind.Marathoner -> counts.episodes
+    ProfileMilestoneKind.FilmBuff -> counts.movies
+    ProfileMilestoneKind.NightOwl -> counts.lateNights
+    ProfileMilestoneKind.Completionist -> counts.completedSeries
+    ProfileMilestoneKind.Collector -> counts.savedTitles
+    ProfileMilestoneKind.GenreExpert -> counts.topGenreTitles
+    ProfileMilestoneKind.Explorer -> counts.genres
+    ProfileMilestoneKind.TimeTraveler -> counts.movieDecades
+    ProfileMilestoneKind.WeekendBinge -> counts.bestWeekendEpisodes
+    ProfileMilestoneKind.WatchTime -> counts.watchedHours
 }
-
-private fun localDateTimeOf(epochMs: Long, timeZone: TimeZone): LocalDateTime =
-    Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(timeZone)
-
-private fun epochDayOf(epochMs: Long, timeZone: TimeZone): Long =
-    localDateTimeOf(epochMs, timeZone).date.toEpochDays().toLong()

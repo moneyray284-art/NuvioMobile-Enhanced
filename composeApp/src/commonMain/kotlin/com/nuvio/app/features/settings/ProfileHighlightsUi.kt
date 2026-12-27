@@ -4,41 +4,32 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CollectionsBookmark
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,13 +39,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -66,91 +56,14 @@ import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioPrimaryButton
 import com.nuvio.app.core.ui.accentBrush
 import com.nuvio.app.core.ui.background.appGlassBackdrop
+import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.themePalette
 import com.nuvio.app.features.home.MetaPreview
+import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
-
-private val StreakAccentColor = Color(0xFFFFB74D)
-
-@Composable
-internal fun ProfileStreakPill(
-    streakDays: Int,
-    modifier: Modifier = Modifier,
-) {
-    if (streakDays <= 0) return
-    Row(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(StreakAccentColor.copy(alpha = 0.20f))
-            .border(1.dp, StreakAccentColor.copy(alpha = 0.42f), CircleShape)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.LocalFireDepartment,
-            contentDescription = null,
-            tint = StreakAccentColor,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = stringResource(Res.string.profile_insights_streak_days, streakDays),
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-internal fun ProfileStreakSummaryRow(streak: ProfileWatchStreak) {
-    if (streak.currentDays <= 0 && streak.bestDays <= 0) return
-    val tokens = MaterialTheme.nuvio
-    val label = if (streak.currentDays > 0 && streak.bestDays > streak.currentDays) {
-        stringResource(Res.string.profile_insights_streak_current_and_best, streak.currentDays, streak.bestDays)
-    } else if (streak.currentDays > 0) {
-        stringResource(Res.string.profile_insights_streak_days, streak.currentDays)
-    } else {
-        stringResource(Res.string.profile_insights_streak_best, streak.bestDays)
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.75f)
-                .height(1.dp)
-                .background(tokens.colors.borderSubtle),
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.LocalFireDepartment,
-                contentDescription = null,
-                tint = if (streak.currentDays > 0) StreakAccentColor else tokens.colors.textMuted,
-                modifier = Modifier.size(15.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = tokens.colors.textMuted,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
 
 @Composable
 internal fun ProfilePinnedFavoritesCard(
@@ -321,16 +234,9 @@ internal fun ProfilePinnedFavoritesPickerSheet(
     var selected by remember(initialSelection) { mutableStateOf(initialSelection.sanitizePinnedFavorites()) }
     var query by remember { mutableStateOf("") }
 
-    val mergedCandidates = remember(candidates, initialSelection) {
-        (initialSelection + candidates).distinctBy(ProfilePinnedFavorite::selectionKey)
-    }
-    val filtered = remember(mergedCandidates, query) {
+    val filtered = remember(candidates, query) {
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
-            mergedCandidates
-        } else {
-            mergedCandidates.filter { it.name.contains(trimmed, ignoreCase = true) }
-        }
+        if (trimmed.isEmpty()) candidates else candidates.filter { it.name.contains(trimmed, ignoreCase = true) }
     }
     val selectedOrderByKey = remember(selected) {
         selected.mapIndexed { index, item -> item.selectionKey() to (index + 1) }.toMap()
@@ -348,30 +254,16 @@ internal fun ProfilePinnedFavoritesPickerSheet(
                 .padding(bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            ProfileSheetHeader(
+                title = stringResource(Res.string.profile_insights_favorites_picker_title),
+                subtitle = stringResource(
+                    Res.string.profile_insights_favorites_selected_count,
+                    selected.size,
+                    PROFILE_PINNED_FAVORITES_LIMIT,
+                ),
+                sheetState = sheetState,
+                onDismiss = onDismiss,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(Res.string.profile_insights_favorites_picker_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = tokens.colors.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(
-                            Res.string.profile_insights_favorites_selected_count,
-                            selected.size,
-                            PROFILE_PINNED_FAVORITES_LIMIT,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = tokens.colors.textMuted,
-                    )
-                }
                 if (selected.isNotEmpty()) {
                     TextButton(onClick = { selected = emptyList() }) {
                         Text(
@@ -382,7 +274,7 @@ internal fun ProfilePinnedFavoritesPickerSheet(
                 }
             }
 
-            if (mergedCandidates.isNotEmpty()) {
+            if (candidates.isNotEmpty()) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -480,7 +372,7 @@ internal fun ProfilePinnedFavoritesPickerSheet(
                                         Text(
                                             text = rank.toString(),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
+                                            color = tokens.colors.onAccent,
                                             fontWeight = FontWeight.Bold,
                                         )
                                     }
@@ -511,171 +403,46 @@ internal fun ProfilePinnedFavoritesPickerSheet(
     }
 }
 
+/** The title of a sheet with a button to close it, for when the list in it is a long way from its top. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ProfileMilestonesRow(
-    milestones: List<ProfileMilestone>,
-    modifier: Modifier = Modifier,
+internal fun ProfileSheetHeader(
+    title: String,
+    subtitle: String,
+    sheetState: SheetState,
+    onDismiss: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
-    if (milestones.isEmpty()) return
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        milestones.forEach { milestone ->
-            ProfileMilestoneCard(milestone = milestone)
-        }
-    }
-}
-
-@Composable
-private fun ProfileMilestoneCard(milestone: ProfileMilestone) {
     val tokens = MaterialTheme.nuvio
-    val shape = RoundedCornerShape(18.dp)
-    val tint = milestone.kind.accentColor(tokens.colors.accent)
-    val borderBrush = if (milestone.unlocked) {
-        androidx.compose.ui.graphics.SolidColor(tint.copy(alpha = 0.45f))
-    } else {
-        androidx.compose.ui.graphics.SolidColor(tokens.colors.borderSubtle)
-    }
-
-    Surface(
-        modifier = Modifier
-            .width(138.dp)
-            .appGlassBackdrop(shape)
-            .alpha(if (milestone.unlocked) 1f else 0.86f),
-        color = if (milestone.unlocked) tint.copy(alpha = 0.12f) else tokens.colors.surface,
-        shape = shape,
-        border = BorderStroke(1.dp, borderBrush),
+    val scope = rememberCoroutineScope()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (milestone.unlocked) tint.copy(alpha = 0.22f)
-                        else tokens.colors.surfaceElevated,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = milestone.kind.icon(),
-                    contentDescription = null,
-                    tint = if (milestone.unlocked) tint else tokens.colors.textMuted,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
             Text(
-                text = milestone.kind.title(),
-                style = MaterialTheme.typography.labelLarge,
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
                 color = tokens.colors.textPrimary,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
             )
             Text(
-                text = if (milestone.unlocked) {
-                    stringResource(Res.string.profile_insights_milestone_unlocked)
-                } else {
-                    stringResource(
-                        Res.string.profile_insights_milestone_progress,
-                        milestone.current.coerceAtMost(milestone.target),
-                        milestone.target,
-                    )
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (milestone.unlocked) tint else tokens.colors.textMuted,
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = tokens.colors.textMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
             )
-            if (!milestone.unlocked) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(tokens.colors.borderSubtle),
-                ) {
-                    if (milestone.progress > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(milestone.progress)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.themePalette.accentBrush()),
-                        )
-                    }
-                }
-            } else {
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = tint,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = milestone.kind.requirementShort(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tokens.colors.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+        }
+        actions()
+        IconButton(onClick = { scope.launch { dismissNuvioBottomSheet(sheetState, onDismiss) } }) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(Res.string.action_close),
+                tint = tokens.colors.textMuted,
+            )
         }
     }
-}
-
-private fun ProfileMilestoneKind.icon(): ImageVector = when (this) {
-    ProfileMilestoneKind.Streak7 -> Icons.Rounded.LocalFireDepartment
-    ProfileMilestoneKind.Marathoner -> Icons.Rounded.Tv
-    ProfileMilestoneKind.FilmBuff -> Icons.Rounded.Movie
-    ProfileMilestoneKind.NightOwl -> Icons.Rounded.Bedtime
-    ProfileMilestoneKind.Completionist -> Icons.Rounded.Verified
-    ProfileMilestoneKind.Collector -> Icons.Rounded.CollectionsBookmark
-}
-
-private fun ProfileMilestoneKind.accentColor(fallback: Color): Color = when (this) {
-    ProfileMilestoneKind.Streak7 -> StreakAccentColor
-    ProfileMilestoneKind.Marathoner -> Color(0xFF38BDF8)
-    ProfileMilestoneKind.FilmBuff -> Color(0xFFF472B6)
-    ProfileMilestoneKind.NightOwl -> Color(0xFFA78BFA)
-    ProfileMilestoneKind.Completionist -> Color(0xFF34D399)
-    ProfileMilestoneKind.Collector -> fallback
-}
-
-@Composable
-private fun ProfileMilestoneKind.title(): String = when (this) {
-    ProfileMilestoneKind.Streak7 -> stringResource(Res.string.profile_insights_milestone_streak_title)
-    ProfileMilestoneKind.Marathoner -> stringResource(Res.string.profile_insights_milestone_marathoner_title)
-    ProfileMilestoneKind.FilmBuff -> stringResource(Res.string.profile_insights_milestone_filmbuff_title)
-    ProfileMilestoneKind.NightOwl -> stringResource(Res.string.profile_insights_milestone_nightowl_title)
-    ProfileMilestoneKind.Completionist -> stringResource(Res.string.profile_insights_milestone_completionist_title)
-    ProfileMilestoneKind.Collector -> stringResource(Res.string.profile_insights_milestone_collector_title)
-}
-
-@Composable
-private fun ProfileMilestoneKind.requirementShort(): String = when (this) {
-    ProfileMilestoneKind.Streak7 -> stringResource(Res.string.profile_insights_milestone_streak_req, PROFILE_STREAK_MILESTONE_DAYS)
-    ProfileMilestoneKind.Marathoner -> stringResource(Res.string.profile_insights_milestone_marathoner_req, PROFILE_MARATHONER_EPISODES)
-    ProfileMilestoneKind.FilmBuff -> stringResource(Res.string.profile_insights_milestone_filmbuff_req, PROFILE_FILM_BUFF_MOVIES)
-    ProfileMilestoneKind.NightOwl -> stringResource(Res.string.profile_insights_milestone_nightowl_req, PROFILE_NIGHT_OWL_DAYS)
-    ProfileMilestoneKind.Completionist -> stringResource(Res.string.profile_insights_milestone_completionist_req, PROFILE_COMPLETIONIST_SERIES)
-    ProfileMilestoneKind.Collector -> stringResource(Res.string.profile_insights_milestone_collector_req, PROFILE_COLLECTOR_TITLES)
 }
