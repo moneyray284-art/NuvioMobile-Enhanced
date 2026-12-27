@@ -3364,7 +3364,7 @@ internal fun String.profileCompletedContentKind(): String? =
         else -> null
     }
 
-private fun LibraryItem.isProfileInsightContent(): Boolean =
+internal fun LibraryItem.isProfileInsightContent(): Boolean =
     type.profileCompletedContentKind() != null &&
         !id.isLikelyProfileLiveTvValue() &&
         !name.isLikelyProfileLiveTvValue()

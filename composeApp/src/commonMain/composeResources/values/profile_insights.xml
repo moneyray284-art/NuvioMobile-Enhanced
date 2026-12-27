@@ -74,15 +74,21 @@
 
     <string name="profile_insights_streak_days">%1$d-day streak</string>
 
-    <string name="profile_insights_section_favorites">Favorites</string>
+    <string name="profile_insights_section_favorites">My Top 3</string>
     <string name="profile_insights_favorites_edit">Edit</string>
-    <string name="profile_insights_favorites_empty">Pin up to 4 favorite titles</string>
-    <string name="profile_insights_favorites_picker_title">Pin Favorites</string>
+    <string name="profile_insights_favorites_empty">Press and hold a movie or series and choose “Add to Top 3”</string>
+    <string name="profile_insights_favorites_picker_title">Pick your Top 3</string>
     <string name="profile_insights_favorites_selected_count">%1$d of %2$d selected</string>
     <string name="profile_insights_favorites_search_placeholder">Search your titles</string>
     <string name="profile_insights_favorites_clear">Clear</string>
     <string name="profile_insights_favorites_save">Save</string>
     <string name="profile_insights_favorites_no_candidates">No matching titles yet</string>
+    <string name="profile_insights_top_three_add">Add to Top 3</string>
+    <string name="profile_insights_top_three_remove">Remove from Top 3</string>
+    <string name="profile_insights_top_three_added">Added to your Top 3</string>
+    <string name="profile_insights_top_three_removed">Removed from your Top 3</string>
+    <string name="profile_insights_top_three_full_title">Your Top 3 is full</string>
+    <string name="profile_insights_top_three_full_subtitle">Tap the one to replace</string>
 
     <string name="profile_insights_section_milestones">Badges</string>
     <string name="profile_insights_milestones_count">%1$d of %2$d levels</string>
