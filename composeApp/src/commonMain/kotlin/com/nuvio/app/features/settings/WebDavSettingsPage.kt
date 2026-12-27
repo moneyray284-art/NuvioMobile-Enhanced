@@ -191,6 +191,7 @@ private fun WebDavConnectionSheet(
     NuvioModalBottomSheet(
         onDismissRequest = { if (!saving) onDismiss() },
         sheetState = sheetState,
+        closeEnabled = !saving,
     ) {
         Column(
             modifier = Modifier

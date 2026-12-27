@@ -1157,6 +1157,7 @@ private fun ProfileInsightCollectionSheet(
         scrollContent = false,
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        showCloseButton = false,
     ) {
         Column(
             modifier = Modifier

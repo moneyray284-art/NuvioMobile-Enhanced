@@ -97,6 +97,7 @@ internal fun PlexSignInSheet(
         scrollContent = false,
         onDismissRequest = { if (!state.busy) onDismiss() },
         sheetState = sheetState,
+        closeEnabled = !state.busy,
     ) {
         Column(
             modifier = Modifier

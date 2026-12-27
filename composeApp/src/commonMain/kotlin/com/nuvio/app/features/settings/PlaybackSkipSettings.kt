@@ -226,6 +226,7 @@ private fun IntroDbApiKeyDialog(
     DialogSurface(
         onDismissRequest = { if (!isVerifying) onDismiss() },
         title = stringResource(Res.string.settings_playback_introdb_api_key),
+        closeEnabled = !isVerifying,
     ) {
         Text(
             text = stringResource(Res.string.settings_playback_introdb_api_key_description),

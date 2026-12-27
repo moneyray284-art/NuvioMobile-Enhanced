@@ -107,6 +107,7 @@ internal fun SiloSignInSheet(
             }
         },
         sheetState = sheetState,
+        closeEnabled = !state.busy,
     ) {
         Column(
             modifier = Modifier

@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -41,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,8 +53,10 @@ import com.nuvio.app.core.ui.glass.NuvioBackdrop
 import com.nuvio.app.core.ui.glass.isLiquidGlassSupported
 import com.nuvio.app.core.ui.glass.liquidGlassSurface
 import com.nuvio.app.core.ui.glass.nuvioBackdropSource
+import kotlinx.coroutines.launch
 
 private val SheetShape = RoundedCornerShape(NuvioTokens.Space.s28)
+private val SheetOutsideTapHeight = NuvioTokens.Space.s72
 
 internal fun Modifier.nuvioSheetSurface(
     backdrop: NuvioBackdrop?,
@@ -93,6 +100,10 @@ fun NuvioSheetBackdropHost(
     }
 }
 
+/**
+ * Closes with its X, a swipe down or a tap outside. Pass [closeEnabled] = false while the sheet must not go
+ * away, and [showCloseButton] = false only when the content already has its own X.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NuvioModalBottomSheet(
@@ -104,6 +115,8 @@ fun NuvioModalBottomSheet(
     showDragHandle: Boolean = true,
     fullHeight: Boolean = false,
     scrollContent: Boolean = true,
+    showCloseButton: Boolean = true,
+    closeEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetContent: @Composable ColumnScope.() -> Unit = if (scrollContent && !fullHeight) {
@@ -126,8 +139,15 @@ fun NuvioModalBottomSheet(
             contentColor = contentColor,
             showDragHandle = showDragHandle,
             fullHeight = fullHeight,
-            content = sheetContent,
-        )
+        ) {
+            if (showCloseButton) {
+                // The system draws the handle, and taking the sheet out of the composition animates it away.
+                NuvioBottomSheetTopBar(showDragHandle = false, closeEnabled = closeEnabled, onClose = onDismissRequest)
+            } else {
+                Spacer(Modifier.height(NuvioTokens.Space.s12))
+            }
+            sheetContent()
+        }
     } else {
         val tokens = MaterialTheme.nuvio
         val sheetBackdrop = LocalNuvioSheetBackdrop.current
@@ -137,6 +157,7 @@ fun NuvioModalBottomSheet(
                 onDispose { sheetBackdrop.activeSheets -= 1 }
             }
         }
+        val scope = rememberCoroutineScope()
         val sheetGlassReady = sheetBackdrop != null && sheetBackdrop.backdrop.isReady && isLiquidGlassSupported()
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
@@ -146,10 +167,16 @@ fun NuvioModalBottomSheet(
             contentColor = contentColor,
             scrimColor = tokens.colors.overlayScrim,
             dragHandle = null,
+            sheetGesturesEnabled = closeEnabled,
+            properties = ModalBottomSheetProperties(
+                shouldDismissOnBackPress = closeEnabled,
+                shouldDismissOnClickOutside = closeEnabled,
+            ),
         ) {
             CompositionLocalProvider(LocalBottomInsetsConsumed provides true) {
                 Column(
                     modifier = modifier
+                        .then(if (fullHeight) Modifier else Modifier.leaveRoomToTapOutside())
                         .padding(NuvioTokens.Space.s10)
                         .appGlassBackdrop(SheetShape)
                         .clip(SheetShape)
@@ -160,7 +187,13 @@ fun NuvioModalBottomSheet(
                         )
                         .then(if (sheetGlassReady) Modifier else Modifier.border(tokens.borders.thin, SurfaceEdge, SheetShape)),
                 ) {
-                    if (showDragHandle) {
+                    if (showCloseButton) {
+                        NuvioBottomSheetTopBar(
+                            showDragHandle = showDragHandle,
+                            closeEnabled = closeEnabled,
+                            onClose = { scope.launch { dismissNuvioBottomSheet(sheetState, onDismissRequest) } },
+                        )
+                    } else if (showDragHandle) {
                         NuvioBottomSheetDragHandle(Modifier.align(Alignment.CenterHorizontally))
                     }
                     sheetContent()
@@ -246,6 +279,45 @@ suspend fun dismissNuvioBottomSheet(
         sheetState.hide()
     }
     onDismiss()
+}
+
+/** A long list would otherwise fill the screen and leave nothing beside the sheet to tap. */
+private fun Modifier.leaveRoomToTapOutside() = layout { measurable, constraints ->
+    val maxHeight = if (constraints.hasBoundedHeight) {
+        constraints.maxHeight - minOf(SheetOutsideTapHeight.roundToPx(), constraints.maxHeight / 10)
+    } else {
+        constraints.maxHeight
+    }
+    val placeable = measurable.measure(
+        constraints.copy(minHeight = minOf(constraints.minHeight, maxHeight), maxHeight = maxHeight),
+    )
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+@Composable
+private fun NuvioBottomSheetTopBar(
+    showDragHandle: Boolean,
+    closeEnabled: Boolean,
+    onClose: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = NuvioTokens.Space.s4, end = NuvioTokens.Space.s6)
+            .height(PanelCloseButtonSize),
+    ) {
+        if (showDragHandle) {
+            // Centered on the sheet, not on the space the end padding leaves.
+            NuvioBottomSheetDragHandle(
+                Modifier.align(Alignment.TopCenter).padding(start = NuvioTokens.Space.s6),
+            )
+        }
+        PanelCloseButton(
+            onClick = onClose,
+            enabled = closeEnabled,
+            modifier = Modifier.align(Alignment.CenterEnd),
+        )
+    }
 }
 
 @Composable
