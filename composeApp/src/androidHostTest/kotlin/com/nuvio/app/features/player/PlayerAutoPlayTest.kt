@@ -92,6 +92,31 @@ class PlayerAutoPlayTest {
     }
 
     @Test
+    fun aSleepTimerForTheEndOfTheEpisodeKeepsTheNextOneFromStarting() {
+        val runtime = startRuntime()
+        compose.runOnIdle { runtime.setSleepTimer(PlayerSleepTimer.EndOfEpisode) }
+        compose.runOnIdle { runtime.updatePlaybackSnapshot(nearEnd) }
+        compose.runOnIdle {
+            assertTrue(runtime.showNextEpisodeCard)
+            assertFalse(runtime.nextEpisodeAutoPlaySearching)
+        }
+    }
+
+    /** A folded screen hides the buttons behind an open panel, and what stands right above a button with them. */
+    @Test
+    fun whatAButtonOpensAboveItselfIsNoPanel() {
+        val runtime = startRuntime()
+        compose.runOnIdle {
+            runtime.showSpeedPanel = true
+            runtime.showSleepTimerPanel = true
+            assertFalse(runtime.isPanelOpen)
+            assertTrue(runtime.isAnyOverlayVisible)
+            runtime.showSourcesPanel = true
+            assertTrue(runtime.isPanelOpen)
+        }
+    }
+
+    @Test
     fun loadingSnapshotsCannotStartAutoPlayForAnEpisodeThatHasNotPlayed() {
         val runtime = startRuntime()
         compose.runOnIdle { runtime.updatePlaybackSnapshot(nearEnd) }

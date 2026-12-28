@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Tune
@@ -171,6 +172,7 @@ internal fun PlayerControlsShell(
     onRateClick: (() -> Unit)? = null,
     onCastListClick: (() -> Unit)? = null,
     userRating: Int? = null,
+    sleepTimer: PlayerSleepTimerControl? = null,
     onSourcesClick: (() -> Unit)? = null,
     onEpisodesClick: (() -> Unit)? = null,
     chapters: List<PlayerChapter> = emptyList(),
@@ -232,12 +234,16 @@ internal fun PlayerControlsShell(
             onChaptersClick = onChaptersClick,
             chapters = chapters,
             onSpeedClick = onSpeedClick ?: {},
+            speedPickerVisible = speedPickerVisible,
+            onSpeedSelected = onSpeedSelected,
+            onSpeedPickerDismiss = onSpeedPickerDismiss,
             onResizeModeClick = onResizeModeClick,
             onVideoSettingsClick = onVideoSettingsClick,
             onOpenInExternalPlayer = onOpenInExternalPlayer,
             onStreamInfoClick = onStreamInfoClick,
             onSubmitIntroClick = onSubmitIntroClick,
             onSwitchEngineClick = onSwitchEngineClick,
+            sleepTimer = sleepTimer,
             gestureController = gestureController,
             dimmed = !showPlaybackControls,
             onWake = onWake,
@@ -301,6 +307,7 @@ internal fun PlayerControlsShell(
             onRateClick = onRateClick,
             onCastListClick = onCastListClick,
             userRating = userRating,
+            sleepTimer = sleepTimer,
             onSourcesClick = onSourcesClick,
             onEpisodesClick = onEpisodesClick,
             chapters = chapters,
@@ -404,6 +411,7 @@ internal fun PlayerControlsShell(
                     onInfoClick = onInfoClick,
                     onRateClick = onRateClick,
                     userRating = userRating,
+                    sleepTimer = sleepTimer,
                     onOpenInExternalPlayer = onOpenInExternalPlayer,
                     onPartyClick = onPartyClick,
                     partyActive = partyActive,
@@ -621,6 +629,7 @@ internal fun PlayerControlsShell(
                         onRateClick = onRateClick,
                         onCastListClick = onCastListClick,
                         userRating = userRating,
+                        sleepTimer = sleepTimer,
                         onInteraction = onInteraction,
                     )
                 }
@@ -656,6 +665,7 @@ private fun PlayerHeader(
     onInfoClick: (() -> Unit)?,
     onRateClick: (() -> Unit)? = null,
     userRating: Int? = null,
+    sleepTimer: PlayerSleepTimerControl? = null,
     onOpenInExternalPlayer: (() -> Unit)?,
     onPartyClick: (() -> Unit)?,
     partyActive: Boolean,
@@ -845,6 +855,21 @@ private fun PlayerHeader(
                                             iconSize = metrics.headerIconSize,
                                             onClick = onOrientationToggleClick,
                                         )
+                                    }
+                                }
+                                LegacyTopButton.SLEEP_TIMER -> {
+                                    if (sleepTimer != null) {
+                                        Box {
+                                            PlayerHeaderIconButton(
+                                                icon = Icons.Rounded.Bedtime,
+                                                contentDescription = sleepTimerLabel(sleepTimer),
+                                                buttonSize = metrics.headerIconSize + 16.dp,
+                                                iconSize = metrics.headerIconSize,
+                                                onClick = sleepTimer.onClick,
+                                                tint = sleepTimerTint(sleepTimer),
+                                            )
+                                            PlayerSleepTimerPopup(sleepTimer)
+                                        }
                                     }
                                 }
                                 LegacyTopButton.RATE -> {

@@ -102,6 +102,7 @@ internal fun PlayerScreenRuntime.lockPlayerControls() {
     showCastPanel = false
     showDiscTitlesPanel = false
     showSpeedPanel = false
+    showSleepTimerPanel = false
     showQualityPanel = false
     showLiveChannelsPanel = false
     showSubmitIntroModal = false

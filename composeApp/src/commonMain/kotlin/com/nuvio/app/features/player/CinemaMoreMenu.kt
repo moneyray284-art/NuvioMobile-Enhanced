@@ -110,6 +110,7 @@ internal fun PlayerToolbarButton.opensCinemaSubPanel(): Boolean = when (this) {
     PlayerToolbarButton.RATE,
     PlayerToolbarButton.CAST,
     PlayerToolbarButton.SWITCH_ENGINE,
+    PlayerToolbarButton.SLEEP_TIMER,
     -> true
     PlayerToolbarButton.PLAYBACK_INFO,
     PlayerToolbarButton.NEXT_EPISODE,

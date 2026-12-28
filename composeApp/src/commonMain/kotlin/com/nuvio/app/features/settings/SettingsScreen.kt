@@ -883,7 +883,6 @@ private fun MobileSettingsScreen(
                     onMdbListClick = { onPageChange(SettingsPage.MdbListRatings) },
                     onOmdbClick = { onPageChange(SettingsPage.Omdb) },
                     onLiveTvClick = { onPageChange(SettingsPage.LiveTv) },
-                    onDiscordClick = { onPageChange(SettingsPage.DiscordRpc) },
                     onUsenetClick = { onPageChange(SettingsPage.Usenet) },
                     onWebDavClick = { onPageChange(SettingsPage.WebDav) },
                 )
@@ -915,9 +914,6 @@ private fun MobileSettingsScreen(
                 SettingsPage.LiveTv -> liveTvSettingsContent(
                     isTablet = false,
                     uiState = liveTvUiState,
-                )
-                SettingsPage.DiscordRpc -> discordRpcSettingsContent(
-                    isTablet = false,
                 )
                 SettingsPage.WebDav -> webDavSettingsContent(isTablet = false)
             }
@@ -1369,7 +1365,6 @@ private fun TabletSettingsScreen(
                         onMdbListClick = { onPageChange(SettingsPage.MdbListRatings) },
                         onOmdbClick = { onPageChange(SettingsPage.Omdb) },
                         onLiveTvClick = { onPageChange(SettingsPage.LiveTv) },
-                        onDiscordClick = { onPageChange(SettingsPage.DiscordRpc) },
                         onUsenetClick = { onPageChange(SettingsPage.Usenet) },
                         onWebDavClick = { onPageChange(SettingsPage.WebDav) },
                     )
@@ -1401,9 +1396,6 @@ private fun TabletSettingsScreen(
                     SettingsPage.LiveTv -> liveTvSettingsContent(
                         isTablet = true,
                         uiState = liveTvUiState,
-                    )
-                    SettingsPage.DiscordRpc -> discordRpcSettingsContent(
-                        isTablet = true,
                     )
                     SettingsPage.WebDav -> webDavSettingsContent(isTablet = true)
                 }

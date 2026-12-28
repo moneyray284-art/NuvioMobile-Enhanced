@@ -37,6 +37,7 @@ class CinemaMoreMenuTest {
         assertTrue(PlayerToolbarButton.SUBTITLES.opensCinemaSubPanel())
         assertTrue(PlayerToolbarButton.CHAPTERS.opensCinemaSubPanel())
         assertTrue(PlayerToolbarButton.QUALITY.opensCinemaSubPanel())
+        assertTrue(PlayerToolbarButton.SLEEP_TIMER.opensCinemaSubPanel())
 
         assertFalse(PlayerToolbarButton.PLAYBACK_INFO.opensCinemaSubPanel())
         assertFalse(PlayerToolbarButton.NEXT_EPISODE.opensCinemaSubPanel())

@@ -350,6 +350,8 @@ private fun PlayerScreenRuntime.RenderSideStageDock(maxWidth: Dp, leaves: Boolea
         onRateClick = if (canRate) switching(PlayerToolbarButton.RATE) { showUserRatingSheet = true } else null,
         onCastListClick = if (isCastListAvailable) switching(PlayerToolbarButton.CAST) { openCastPanel() } else null,
         userRating = userRating,
+        // Chosen in the menu beside the film, its picker moves to the controls of the full film, but the credits stay.
+        sleepTimer = sleepTimerControl().let { it.copy(pickerVisible = it.pickerVisible && !leaves) },
         onInteraction = { controlsActivityTick += 1 },
         cinemaLayout = true,
         cinemaPopoverDismissTick = cinemaPopoverDismissTick,

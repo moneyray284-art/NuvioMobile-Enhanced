@@ -105,14 +105,14 @@ internal fun PlayerSpeedPopup(
     }
 }
 
-private class AboveAnchorPositionProvider(private val gapPx: Int) : PopupPositionProvider {
+internal class AboveAnchorPositionProvider(private val gapPx: Int, private val edgePx: Int = 0) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset {
-        val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+        val maxX = (windowSize.width - popupContentSize.width - edgePx).coerceAtLeast(0)
         val x = (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(0, maxX)
         val above = anchorBounds.top - gapPx - popupContentSize.height
         val below = anchorBounds.bottom + gapPx

@@ -282,6 +282,10 @@ internal class PlayerScreenRuntime(
     var showSourcesPanel by mutableStateOf(false)
     var showQualityPanel by mutableStateOf(false)
     var showSpeedPanel by mutableStateOf(false)
+    var showSleepTimerPanel by mutableStateOf(false)
+    var sleepTimer by mutableStateOf<PlayerSleepTimer?>(null)
+    var sleepTimerMinutesLeft by mutableStateOf<Int?>(null)
+    var sleepTimerJob: Job? = null
     var showEpisodesPanel by mutableStateOf(false)
     var showChaptersPanel by mutableStateOf(false)
     var showCastPanel by mutableStateOf(false)
@@ -389,8 +393,11 @@ internal class PlayerScreenRuntime(
     val isPanelOpen: Boolean
         get() = showPartyPanel || isPanelOpenBesidesParty
     val isPanelOpenBesidesParty: Boolean
-        get() = isPanelOpenBesidesPartyAndStrip || showSpeedPanel || cinemaMoreMenuOpen
-    /** Without what the strip below the small film opens by itself: the speeds and the three dots. */
+        get() = isPanelOpenBesidesPartyAndStrip || cinemaMoreMenuOpen
+    /**
+     * Without what the buttons open right above themselves, the speeds and the sleep timer: a folded screen would take
+     * the buttons away with them. And without the three dots of the strip below the small film.
+     */
     val isPanelOpenBesidesPartyAndStrip: Boolean
         get() = showAudioModal || showSubtitleModal || showVideoSettingsModal || showToolbarCustomizer ||
             showStreamInfo || showSourcesPanel || showEpisodesPanel || showSubmitIntroModal ||
@@ -461,6 +468,7 @@ internal class PlayerScreenRuntime(
             showSourcesPanel ||
             showQualityPanel ||
             showSpeedPanel ||
+            showSleepTimerPanel ||
             showEpisodesPanel ||
             showChaptersPanel ||
             showCastPanel ||
