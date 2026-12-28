@@ -14,13 +14,16 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.nuvio.app.core.ui.NuvioPosterZoomActionOverlay
@@ -31,6 +34,7 @@ import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.tracking.TrackingLibraryTab
 import com.nuvio.app.features.tracking.TrackingLibraryTabKind
+import com.nuvio.app.features.tracking.TrackingProviderId
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -124,7 +128,7 @@ class ProfileTopThreeTest {
     }
 
     /** The box behind the save button of a title page, which the title page puts together the same way. */
-    private fun openSaveBox(preview: MetaPreview) = compose.setContent {
+    private fun openSaveBox(preview: MetaPreview, trackers: List<TrackingProviderId> = emptyList()) = compose.setContent {
         NuvioTheme {
             var chosen by remember { mutableStateOf(emptyMap<String, Boolean>()) }
             var isOpen by remember { mutableStateOf(true) }
@@ -135,7 +139,14 @@ class ProfileTopThreeTest {
                 tabs = listOf("Watching", "Plan to Watch", "On Hold", "Completed", "Dropped")
                     .map { list ->
                         TrackingLibraryTab(key = list, title = list, providerId = null, kind = TrackingLibraryTabKind.STATUS)
-                    },
+                    } + trackers.map { tracker ->
+                    TrackingLibraryTab(
+                        key = "$tracker",
+                        title = "Watchlist of ${tracker.displayName}",
+                        providerId = tracker,
+                        kind = TrackingLibraryTabKind.WATCHLIST,
+                    )
+                },
                 membership = chosen,
                 isPending = false,
                 errorMessage = null,
@@ -179,11 +190,24 @@ class ProfileTopThreeTest {
         compose.onNodeWithText("On Hold").assertIsSelected()
     }
 
+    @Test
+    fun theSaveBoxHasItRightBelowTheLibraryWithTrackersToo() {
+        openSaveBox(nightFerry, trackers = listOf(TrackingProviderId.TRAKT, TrackingProviderId.SIMKL))
+        val row = compose.onNodeWithText("Add to Top 3").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(row.top >= compose.onNodeWithText("Dropped").assertIsDisplayed().getBoundsInRoot().bottom)
+        // All of it, and not cut off by the end of the list.
+        assertEquals(row, compose.onNodeWithText("Add to Top 3").getBoundsInRoot())
+        // It scrolls with the lists, and takes no room from them.
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Watchlist of Simkl"))
+        assertTrue(compose.onNodeWithText("Add to Top 3").getUnclippedBoundsInRoot().top < row.top)
+    }
+
     // A phone on its side, where the lists have to make room for what is below them.
     @Test
     @Config(qualifiers = "w740dp-h360dp-land-xhdpi")
     fun theSaveBoxFitsAPhoneOnItsSide() {
         openSaveBox(nightFerry)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Add to Top 3"))
         compose.onNodeWithText("Add to Top 3").assertIsDisplayed()
         compose.onNodeWithText("Save").assertIsDisplayed()
         assertTrue(compose.onNodeWithText("Save").getBoundsInRoot().height >= 44.dp)

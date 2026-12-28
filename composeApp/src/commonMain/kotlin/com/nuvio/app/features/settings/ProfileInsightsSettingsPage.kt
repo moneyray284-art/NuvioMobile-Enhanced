@@ -489,7 +489,6 @@ private fun ProfileInsightsBody(
                 ProfileHeroAvatar(
                     look = avatarLook,
                     frame = watchRecord.frame,
-                    shape = watchRecord.frameShape,
                     isTablet = isTablet,
                     streakDays = stats.streak.currentDays,
                     onClick = { showFrames = true },
@@ -560,7 +559,6 @@ private fun ProfileInsightsBody(
                     milestones = milestones,
                     onMilestoneClick = { milestone -> selectedMilestone = milestone.kind },
                     foundSecrets = watchRecord.secrets,
-                    wornFrame = watchRecord.frame,
                     onSecretClick = { secret -> openedSecret = ProfileSecretChoice(secret) },
                 )
             }
@@ -603,10 +601,8 @@ private fun ProfileInsightsBody(
             milestones = milestones,
             hasSecretFrame = watchRecord.secrets.isNotEmpty(),
             wornFrame = watchRecord.frame,
-            shape = watchRecord.frameShape,
             isTablet = isTablet,
             onWearFrame = onWearFrame,
-            onShapeChange = { shape -> ProfileWatchRecordRepository.shapeFrame(activeProfileIndex, shape) },
             onLockedClick = { milestone ->
                 showFrames = false
                 selectedMilestone = milestone.kind
@@ -966,7 +962,6 @@ private fun ProfileInsightsHeroCinematic(
 private fun ProfileHeroAvatar(
     look: ProfileAvatarLook,
     frame: ProfileAvatarFrame?,
-    shape: ProfileFrameShape,
     isTablet: Boolean,
     streakDays: Int,
     onClick: () -> Unit,
@@ -980,7 +975,6 @@ private fun ProfileHeroAvatar(
             look = look,
             size = if (isTablet) 92.dp else 78.dp,
             frame = frame,
-            shape = shape,
             modifier = Modifier.clickable(
                 interactionSource = null,
                 indication = null,
@@ -2304,20 +2298,11 @@ private fun ProfileWatchedDurationRef.estimatedDurationMs(facts: ProfileTitleFac
             facts?.runtimeMinutes?.toLong() ?: ProfileInsightsFallbackMovieMinutes
         !isMovie && season != null && episode != null ->
             facts?.episodeRuntimeMinutes?.get(profileEpisodeKey(season, episode))?.toLong()
-                ?: profileUsualEpisodeMinutes(facts?.runtimeMinutes)
+                ?: ProfileInsightsFallbackEpisodeMinutes
         else -> return 0L
     }
     return minutes * ProfileInsightsMinuteMs
 }
-
-/**
- * For an episode without a length of its own. A longer show says so itself, and more than this is the length of all
- * its episodes together. A shorter one keeps the estimate, since the time someone has must not shrink by itself.
- */
-internal fun profileUsualEpisodeMinutes(showMinutes: Int?): Long =
-    showMinutes?.toLong()
-        ?.takeIf { minutes -> minutes in ProfileInsightsFallbackEpisodeMinutes..ProfileInsightsLongestEpisodeMinutes }
-        ?: ProfileInsightsFallbackEpisodeMinutes
 
 private fun profileWatchedLengths(
     watchedDurationRefs: List<ProfileWatchedDurationRef>,
@@ -3569,7 +3554,6 @@ private const val ProfileInsightsRecentWindowMs = 7L * 24L * 60L * 60L * 1000L
 
 private const val ProfileInsightsFallbackMovieMinutes = 115L
 private const val ProfileInsightsFallbackEpisodeMinutes = 42L
-private const val ProfileInsightsLongestEpisodeMinutes = 120L
 private val profileHourTokenRegex = Regex("""(?i)(\d+)\s*h(?:ours?)?""")
 private val profileMinuteTokenRegex = Regex("""(?i)(\d+)\s*m(?:in(?:ute)?s?)?""")
 private val profileHourMinuteColonRegex = Regex("""^\s*(\d+)\s*:\s*(\d{1,2})\s*$""")

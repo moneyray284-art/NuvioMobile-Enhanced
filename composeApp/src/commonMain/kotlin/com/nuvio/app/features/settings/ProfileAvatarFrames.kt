@@ -1,5 +1,10 @@
 package com.nuvio.app.features.settings
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +24,6 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +32,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioAsyncImage
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.isReducedMotionEnabled
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -65,19 +71,10 @@ import org.jetbrains.compose.resources.stringResource
 /** How far a frame reaches out of the picture, as a part of the picture's size. */
 private const val FRAME_REACH = 0.125f
 private const val FRAMES_PER_ROW = 3
-private const val SECRET_FRAME_WAVES = 16
-
-/** What a frame looks like. Its badge gives it the color. */
-internal enum class ProfileFrameShape { Wave, Laurel }
 
 internal fun ProfileAvatarFrame.color(accent: Color): Color = when (this) {
     is ProfileAvatarFrame.Badge -> kind.color(accent)
     ProfileAvatarFrame.Secret -> SecretColor
-}
-
-private fun ProfileAvatarFrame.waves(): Int = when (this) {
-    is ProfileAvatarFrame.Badge -> 11 + kind.levels.size % 5
-    ProfileAvatarFrame.Secret -> SECRET_FRAME_WAVES
 }
 
 /** The frame a profile wears, for the places that only show its color around a small picture. */
@@ -90,59 +87,47 @@ internal fun rememberProfileFrame(profileId: Int?): ProfileAvatarFrame? {
     return records[profileId]?.frame
 }
 
-/** Draws a frame around a round picture. It takes no room, the picture stays where it is. */
+private const val TWINKLE_MS = 2_600
+
+/**
+ * Where the stars of a frame are in their twinkle. Null while they stand still: when the frame is not worn, and
+ * for whoever wants less motion.
+ */
+@Composable
+private fun rememberTwinkle(isWorn: Boolean): () -> Float? {
+    val moves = remember { !isReducedMotionEnabled() }
+    if (!isWorn || !moves) return { null }
+    val twinkle = rememberInfiniteTransition().animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(TWINKLE_MS, easing = LinearEasing)),
+    )
+    return { twinkle.value }
+}
+
+/** Draws a laurel around a round picture. It takes no room, the picture stays where it is. */
 @Composable
 internal fun Modifier.profileAvatarFrame(
     frame: ProfileAvatarFrame?,
-    shape: ProfileFrameShape,
     isWorn: Boolean = false,
     isLocked: Boolean = false,
 ): Modifier {
     if (frame == null) return this
     val tint = frame.color(MaterialTheme.nuvio.colors.accent)
     val surface = MaterialTheme.nuvio.colors.surface
-    val waves = frame.waves()
     val isRainbow = frame == ProfileAvatarFrame.Secret
     val twinkle = rememberTwinkle(isWorn = isWorn)
     return drawWithCache {
         val reach = size.minDimension * FRAME_REACH
         val outer = size.minDimension / 2f + reach
         val middle = Offset(size.width / 2f, size.height / 2f)
-        val drawShape = when (shape) {
-            ProfileFrameShape.Wave -> profileWave(middle, outer, waves, tint, surface, isRainbow, isLocked)
-            ProfileFrameShape.Laurel -> profileLaurel(middle, outer, tint, surface, isRainbow, isLocked)
-        }
+        val drawLaurel = profileLaurel(middle, outer, tint, surface, isRainbow, isLocked)
         onDrawWithContent {
             if (!isLocked) inset(-reach) { drawBadgeGlow(tint) }
-            drawShape()
+            drawLaurel()
             drawContent()
             if (!isLocked) inset(-reach) { drawSparkles(twinkle()) }
         }
-    }
-}
-
-private fun profileWave(
-    middle: Offset,
-    outer: Float,
-    waves: Int,
-    tint: Color,
-    surface: Color,
-    isRainbow: Boolean,
-    isLocked: Boolean,
-): DrawScope.() -> Unit {
-    val ring = profileFramePath(middle, outer, waves)
-    val inner = profileFramePath(middle, outer * if (isLocked) 0.92f else 0.88f, waves)
-    val light = lerp(tint, Color.White, 0.75f)
-    val dark = lerp(tint, Color.Black, 0.38f)
-    val ringBrush = when {
-        isLocked -> SolidColor(lerp(surface, tint, 0.3f))
-        isRainbow -> Brush.sweepGradient(RainbowColors, middle)
-        else -> Brush.sweepGradient(listOf(tint, light, tint, dark, tint, light, tint), middle)
-    }
-    val innerColor = if (isLocked) lerp(surface, tint, 0.13f) else lerp(Color.Black, tint, 0.42f)
-    return {
-        drawPath(ring, ringBrush)
-        drawPath(inner, innerColor)
     }
 }
 
@@ -223,19 +208,6 @@ private fun profileLaurel(
 
 private fun Float.toRadians(): Float = this * PI.toFloat() / 180f
 
-private const val FRAME_WAVE_DEPTH = 0.035f
-
-private fun profileFramePath(center: Offset, radius: Float, waves: Int): Path = Path().apply {
-    for (degrees in 0 until 360) {
-        val angle = degrees * PI.toFloat() / 180f
-        val reach = radius * (1f - FRAME_WAVE_DEPTH + FRAME_WAVE_DEPTH * cos(waves * angle))
-        val x = center.x + reach * sin(angle)
-        val y = center.y - reach * cos(angle)
-        if (degrees == 0) moveTo(x, y) else lineTo(x, y)
-    }
-    close()
-}
-
 /** What the picture of a profile looks like. */
 internal class ProfileAvatarLook(
     val name: String,
@@ -249,14 +221,13 @@ internal fun ProfileAvatarPicture(
     look: ProfileAvatarLook,
     size: Dp,
     frame: ProfileAvatarFrame?,
-    shape: ProfileFrameShape,
     modifier: Modifier = Modifier,
     isWorn: Boolean = true,
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .profileAvatarFrame(frame = frame, shape = shape, isWorn = isWorn)
+            .profileAvatarFrame(frame = frame, isWorn = isWorn)
             .clip(CircleShape)
             .background(
                 when {
@@ -304,29 +275,22 @@ internal fun ProfileFramesSheet(
     milestones: List<ProfileMilestone>,
     hasSecretFrame: Boolean,
     wornFrame: ProfileAvatarFrame?,
-    shape: ProfileFrameShape,
     isTablet: Boolean,
     onWearFrame: (ProfileAvatarFrame?) -> Unit,
-    onShapeChange: (ProfileFrameShape) -> Unit,
     onLockedClick: (ProfileMilestone) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val wearing = stringResource(Res.string.profile_insights_frame_wearing)
     val unlocked = stringResource(Res.string.profile_insights_frame_unlocked)
-    // The shapes are shown in the color that is worn, or in one that could be.
-    val shownFrame = wornFrame
-        ?: ProfileAvatarFrame.Secret.takeIf { hasSecretFrame && milestones.none(ProfileMilestone::completed) }
-        ?: milestones.maxByOrNull(ProfileMilestone::completed)?.let { ProfileAvatarFrame.Badge(it.kind) }
     val cells = buildList<@Composable (Modifier) -> Unit> {
         add { modifier ->
             ProfileFrameCell(
                 look = look,
                 frame = null,
-                shape = shape,
                 name = stringResource(Res.string.profile_insights_frame_none),
                 status = if (wornFrame == null) wearing else "",
-                isSelected = wornFrame == null,
+                isWorn = wornFrame == null,
                 onClick = { onWearFrame(null) },
                 modifier = modifier,
             )
@@ -336,10 +300,9 @@ internal fun ProfileFramesSheet(
                 ProfileFrameCell(
                     look = look,
                     frame = ProfileAvatarFrame.Secret,
-                    shape = shape,
                     name = stringResource(Res.string.profile_insights_frame_secret),
                     status = if (wornFrame == ProfileAvatarFrame.Secret) wearing else unlocked,
-                    isSelected = wornFrame == ProfileAvatarFrame.Secret,
+                    isWorn = wornFrame == ProfileAvatarFrame.Secret,
                     onClick = { onWearFrame(ProfileAvatarFrame.Secret) },
                     modifier = modifier,
                 )
@@ -352,7 +315,6 @@ internal fun ProfileFramesSheet(
                 ProfileFrameCell(
                     look = look,
                     frame = frame,
-                    shape = shape,
                     name = milestone.title(),
                     status = when {
                         wornFrame == frame -> wearing
@@ -363,7 +325,7 @@ internal fun ProfileFramesSheet(
                         )
                         else -> unlocked
                     },
-                    isSelected = wornFrame == frame,
+                    isWorn = wornFrame == frame,
                     isLocked = isLocked,
                     onClick = { if (milestone.completed) onWearFrame(frame) else onLockedClick(milestone) },
                     modifier = modifier,
@@ -383,35 +345,6 @@ internal fun ProfileFramesSheet(
                 subtitle = stringResource(Res.string.profile_insights_frame_subtitle),
                 sheetState = sheetState,
                 onDismiss = onDismiss,
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 14.dp)
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ProfileFrameShape.entries.forEach { choice ->
-                    ProfileFrameCell(
-                        look = look,
-                        frame = shownFrame,
-                        shape = choice,
-                        name = stringResource(
-                            when (choice) {
-                                ProfileFrameShape.Wave -> Res.string.profile_insights_frame_wave
-                                ProfileFrameShape.Laurel -> Res.string.profile_insights_frame_laurel
-                            },
-                        ),
-                        isSelected = choice == shape,
-                        isWorn = choice == shape && wornFrame != null,
-                        onClick = { onShapeChange(choice) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            HorizontalDivider(
-                thickness = MaterialTheme.nuvio.borders.hairline,
-                color = MaterialTheme.nuvio.colors.borderDefault,
             )
             Column(
                 modifier = Modifier
@@ -434,26 +367,24 @@ internal fun ProfileFramesSheet(
 private fun ProfileFrameCell(
     look: ProfileAvatarLook,
     frame: ProfileAvatarFrame?,
-    shape: ProfileFrameShape,
     name: String,
-    isSelected: Boolean,
+    status: String,
+    isWorn: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isWorn: Boolean = isSelected,
-    status: String? = null,
     isLocked: Boolean = false,
 ) {
     val tokens = MaterialTheme.nuvio
-    val cellShape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(18.dp)
     val tint = frame?.color(tokens.colors.accent) ?: tokens.colors.textPrimary
     val pictureSize = 56.dp
     Column(
         // Not clipped, the glow of a frame reaches out of its cell.
         modifier = modifier
-            .background(if (isSelected) tint.copy(alpha = 0.15f) else Color.Transparent, cellShape)
-            .border(1.5.dp, if (isSelected) tint.copy(alpha = 0.75f) else Color.Transparent, cellShape)
+            .background(if (isWorn) tint.copy(alpha = 0.15f) else Color.Transparent, shape)
+            .border(1.5.dp, if (isWorn) tint.copy(alpha = 0.75f) else Color.Transparent, shape)
             .selectable(
-                selected = isSelected,
+                selected = isWorn,
                 interactionSource = null,
                 indication = null,
                 role = Role.RadioButton,
@@ -463,12 +394,12 @@ private fun ProfileFrameCell(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (!isLocked) {
-            ProfileAvatarPicture(look = look, size = pictureSize, frame = frame, shape = shape, isWorn = isWorn)
+            ProfileAvatarPicture(look = look, size = pictureSize, frame = frame, isWorn = isWorn)
         } else {
             Box(
                 modifier = Modifier
                     .size(pictureSize)
-                    .profileAvatarFrame(frame = frame, shape = shape, isLocked = true)
+                    .profileAvatarFrame(frame = frame, isLocked = true)
                     .clip(CircleShape)
                     .background(tokens.colors.borderSubtle),
                 contentAlignment = Alignment.Center,
@@ -495,15 +426,13 @@ private fun ProfileFrameCell(
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 14.dp),
         )
-        if (status != null) {
-            Text(
-                text = status,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isSelected) tint else tokens.colors.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            text = status,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isWorn) tint else tokens.colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

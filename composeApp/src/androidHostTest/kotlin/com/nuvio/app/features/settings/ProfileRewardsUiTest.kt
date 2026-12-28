@@ -1,9 +1,11 @@
 package com.nuvio.app.features.settings
 
 import android.app.Application
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -184,7 +186,6 @@ class ProfileRewardsUiTest {
     @Test
     fun onlyFinishedBadgesGiveAFrame() {
         var worn by mutableStateOf<ProfileAvatarFrame?>(null)
-        var shape by mutableStateOf(ProfileFrameShape.Wave)
         var opened: ProfileMilestoneKind? = null
         show {
             ProfileFramesSheet(
@@ -192,10 +193,8 @@ class ProfileRewardsUiTest {
                 milestones = milestones(),
                 hasSecretFrame = false,
                 wornFrame = worn,
-                shape = shape,
                 isTablet = false,
                 onWearFrame = { frame -> worn = frame },
-                onShapeChange = { choice -> shape = choice },
                 onLockedClick = { milestone -> opened = milestone.kind },
                 onDismiss = {},
             )
@@ -206,13 +205,6 @@ class ProfileRewardsUiTest {
         compose.onNodeWithText("Explorer").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(ProfileAvatarFrame.Badge(ProfileMilestoneKind.Explorer), worn)
-        compose.onNode(hasText("Explorer") and hasText("Wearing")).assertIsSelected()
-        // Another look keeps the frame that is worn.
-        compose.onNodeWithText("Wave").assertIsSelected()
-        compose.onNodeWithText("Laurel").performScrollTo().performClick()
-        compose.waitForIdle()
-        assertEquals(ProfileFrameShape.Laurel, shape)
-        compose.onNodeWithText("Laurel").assertIsSelected()
         compose.onNode(hasText("Explorer") and hasText("Wearing")).assertIsSelected()
         compose.onNodeWithText("2 of 7").performScrollTo().performClick()
         compose.waitForIdle()
@@ -225,26 +217,24 @@ class ProfileRewardsUiTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun onlyTheBadgeOfTheWornFrameTwinkles() {
+    fun onlyTheFrameThatIsWornTwinkles() {
         compose.mainClock.autoAdvance = false
+        val frame = ProfileAvatarFrame.Badge(ProfileMilestoneKind.Explorer)
+        val look = ProfileAvatarLook("Sam", imageUrl = null, color = Color.Red, backgroundColor = Color.Red)
         show {
-            Column {
-                listOf(true, false).forEach { isWorn ->
-                    ProfileBadgeEmblem(
-                        milestone = ProfileMilestone(ProfileMilestoneKind.Explorer, 20),
-                        size = 68.dp,
-                        modifier = Modifier.testTag("worn $isWorn"),
-                        isWorn = isWorn,
-                    )
-                }
+            Column(Modifier.padding(40.dp), verticalArrangement = Arrangement.spacedBy(40.dp)) {
+                Box(Modifier.testTag("worn")) { ProfileAvatarPicture(look, size = 78.dp, frame = frame) }
+                Box(Modifier.testTag("other")) { ProfileAvatarPicture(look, size = 78.dp, frame = frame, isWorn = false) }
+                Box(Modifier.testTag("badges")) { ProfileMilestonesRow(milestones(), {}, setOf(ProfileSecretBadge.TimeWarp)) }
             }
         }
         fun pixels(tag: String) = compose.onNodeWithTag(tag).captureToImage().toPixelMap().buffer.toList()
-        compose.mainClock.advanceTimeBy(100)
-        val (worn, other) = listOf("worn true", "worn false").map(::pixels)
+        compose.mainClock.advanceTimeBy(1_000)
+        val (worn, other, badges) = listOf("worn", "other", "badges").map(::pixels)
         compose.mainClock.advanceTimeBy(900)
-        assertNotEquals(worn, pixels("worn true"))
-        assertEquals(other, pixels("worn false"))
+        assertNotEquals(worn, pixels("worn"))
+        assertEquals(other, pixels("other"))
+        assertEquals(badges, pixels("badges"))
     }
 
     @Test

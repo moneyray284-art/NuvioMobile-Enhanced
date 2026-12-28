@@ -145,8 +145,8 @@ class ProfilePlayedTimeTest {
         val show = MetaDetails(id = SHOW, type = "series", name = "Low Tide", videos = videos)
         WatchingActions.toggleSeasonWatched(show, videos, areCurrentlyWatched = false)
         assertEquals(emptyList(), progressOfTheShow())
-        // The two that were left halfway count as the fifty minutes the show says now.
-        assertEquals((30 * 60 + 2 * 50) / 60, hours())
+        // The two that were left halfway count as watched now, with the usual forty-two minutes.
+        assertEquals((30 * 60 + 2 * 42) / 60, hours())
         WatchingActions.toggleSeasonWatched(show, videos, areCurrentlyWatched = true)
         assertEquals(0, hours())
     }
@@ -328,12 +328,11 @@ class ProfilePlayedTimeTest {
         )
     }
 
+    /** The estimate of the past must not change by itself, or someone gains days without watching anything. */
     @Test
-    fun aLongerShowTellsHowLongItsEpisodesAre() {
-        assertEquals(55L, profileUsualEpisodeMinutes(55))
-        assertEquals(42L, profileUsualEpisodeMinutes(null))
-        assertEquals(42L, profileUsualEpisodeMinutes(22))
-        assertEquals(42L, profileUsualEpisodeMinutes(512))
+    fun anEpisodeWithoutALengthCountsTheSameWhateverItsShowSays() {
+        WatchedRepository.markWatchedLocally((33..62).map(::watched))
+        assertEquals((30 * 60 + 2 * 30 + 30 * 42) / 60, hours())
     }
 
     private companion object {

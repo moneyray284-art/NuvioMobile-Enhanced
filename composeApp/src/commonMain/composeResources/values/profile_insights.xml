@@ -123,8 +123,6 @@
     <string name="profile_insights_level_up_title">%1$s level %2$d!</string>
     <string name="profile_insights_frame_title">Avatar frame</string>
     <string name="profile_insights_frame_subtitle">Finish a badge to wear its frame</string>
-    <string name="profile_insights_frame_wave">Wave</string>
-    <string name="profile_insights_frame_laurel">Laurel</string>
     <string name="profile_insights_frame_none">None</string>
     <string name="profile_insights_frame_secret">Secret</string>
     <string name="profile_insights_frame_wearing">Wearing</string>
