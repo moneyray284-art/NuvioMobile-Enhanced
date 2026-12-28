@@ -167,6 +167,36 @@ class ProfileHighlightsTest {
     }
 
     @Test
+    fun `what the player in the app went on playing out of sight counts`() {
+        val meter = ProfilePlaybackMeter()
+        val minute = 60_000L
+        val player = Any()
+        fun report(minutes: Long, positionMinutes: Long, playerId: Any, day: Long = 1L) =
+            meter.report(1, "tt1", positionMinutes * minute, minutes * minute, ProfileWatchMoment(day, null), playerId = playerId)
+        report(minutes = 0, positionMinutes = 0, playerId = player)
+        // Half an hour in a small window over other apps, with a break of ten minutes.
+        assertTrue(report(minutes = 40, positionMinutes = 30, playerId = player))
+        assertEquals(30 * minute, meter.ranMs)
+        // Opened again the next day, after it was watched further somewhere else.
+        assertFalse(report(minutes = 1_500, positionMinutes = 50, playerId = Any(), day = 2L))
+        assertEquals(0L, meter.ranMs)
+    }
+
+    @Test
+    fun `a clock of whole seconds loses nothing`() {
+        val meter = ProfilePlaybackMeter()
+        val player = Any()
+        var ranMs = 0L
+        // Every 60.4 seconds, for an hour.
+        repeat(61) { index ->
+            val at = index * 60_400L
+            meter.report(1, "tt1", at, at / 1_000L * 1_000L, ProfileWatchMoment(1, null), playerId = player)
+            ranMs += meter.ranMs
+        }
+        assertTrue(60 * 60_400L - ranMs in 0L..1_000L, "$ranMs")
+    }
+
+    @Test
     fun `playing past midnight starts the new day from nothing`() {
         val meter = ProfilePlaybackMeter()
         val minute = 60_000L

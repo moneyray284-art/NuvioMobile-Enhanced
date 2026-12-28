@@ -5,6 +5,7 @@ import com.nuvio.app.features.player.skip.contentEndWithTolerance
 import com.nuvio.app.features.addons.AddonEventDispatcher
 import com.nuvio.app.features.addons.AddonPlayerAction
 import com.nuvio.app.features.addons.AddonPlayerEventTarget
+import com.nuvio.app.features.settings.ProfilePlayedTimeRepository
 import com.nuvio.app.features.settings.ProfileWatchRecordRepository
 import com.nuvio.app.features.settings.profilePlayingEpisode
 import com.nuvio.app.features.tracking.TRACKING_COMPLETION_BAR_PERCENT
@@ -56,7 +57,8 @@ internal suspend fun recordExternalPlaybackProgress(
     startedAtMs: Long = 0L,
 ) {
     if (PlayerSettingsRepository.uiState.value.privateViewingEnabled) return
-    val session = result.playbackSession ?: fallbackSession ?: return
+    // Sent on from the player in the app, but not what that one played.
+    val session = (result.playbackSession ?: fallbackSession ?: return).copy(playerId = null)
     // A completed playback may carry no position at all (MX Player), so only drop position-less
     // results that were not reported as played to the end.
     if (result.positionMs <= 0L && result.endedByUser) return
@@ -68,12 +70,14 @@ internal suspend fun recordExternalPlaybackProgress(
         .contentEndWithTolerance(durationMs ?: 0L)
     if (!session.isLiveTvSession()) {
         val nowEpochMs = WatchProgressClock.nowEpochMs()
+        val playedMs = result.playedMs(
+            startPositionMs = startPositionMs,
+            openedForMs = startedAtMs.takeIf { it > 0L }?.let { nowEpochMs - it },
+        )
+        ProfilePlayedTimeRepository.onPlayed(session.profileId, session.videoId, playerId = null, ranMs = playedMs)
         ProfileWatchRecordRepository.recordWatched(
             profileId = session.profileId,
-            playedMs = result.playedMs(
-                startPositionMs = startPositionMs,
-                openedForMs = startedAtMs.takeIf { it > 0L }?.let { nowEpochMs - it },
-            ),
+            playedMs = playedMs,
             nowEpochMs = nowEpochMs,
             episode = session.profilePlayingEpisode(durationMs ?: 0L),
         )

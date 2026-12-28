@@ -310,7 +310,9 @@ private fun ProfileInsightsBody(
     val watchRecords by ProfileWatchRecordRepository.records.collectAsStateWithLifecycle()
     LaunchedEffect(activeProfileIndex) {
         ProfileWatchRecordRepository.ensureLoaded(activeProfileIndex)
+        ProfilePlayedTimeRepository.ensureLoaded(activeProfileIndex)
     }
+    val playedTimesByProfile by ProfilePlayedTimeRepository.times.collectAsStateWithLifecycle()
     val watchRecord = watchRecords[activeProfileIndex] ?: ProfileWatchRecord()
     val isPageVisible = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
         .isAtLeast(Lifecycle.State.STARTED)
@@ -323,20 +325,24 @@ private fun ProfileInsightsBody(
     // Null until it is loaded. Without it the history would count more than it should.
     val countedRecord = remember(watchRecords, activeProfileIndex) { watchRecords[activeProfileIndex]?.counted() }
     var statsRecord by remember { mutableStateOf<ProfileWatchRecord?>(null) }
+    val playedTimes = playedTimesByProfile[activeProfileIndex]
     val resolvedStats by produceState(
         ProfileInsightsSnapshotCache.statsFor(activeCore),
         activeCore,
         titleFacts,
         countedRecord,
+        playedTimes,
         lookedAt,
     ) {
         val source = activeCore
-        if (source == null || countedRecord == null) {
+        if (source == null || countedRecord == null || playedTimes == null) {
             value = null
             return@produceState
         }
         val factsSnapshot = titleFacts
-        val computed = withContext(Dispatchers.Default) { source.resolveStats(factsSnapshot, countedRecord) }
+        val computed = withContext(Dispatchers.Default) {
+            source.resolveStats(factsSnapshot, countedRecord, playedTimes)
+        }
         ProfileInsightsSnapshotCache.rememberStats(source, computed)
         value = computed
         statsSource = source
@@ -1642,6 +1648,7 @@ private class ProfileInsightsCore(
     suspend fun resolveStats(
         facts: Map<String, ProfileTitleFacts>,
         watchRecord: ProfileWatchRecord,
+        playedTimes: Map<String, ProfilePlayedTime>,
     ): ProfileInsightsStats {
         val imdbIdentities = facts.mapNotNull { (key, title) ->
             val (kind, id) = key.profileSplitTitleKey() ?: return@mapNotNull null
@@ -1653,12 +1660,10 @@ private class ProfileInsightsCore(
                 titleIdentities +
                 imdbIdentities,
         )
-        val durationByActivityKey = mergeProfileTasteDurations(
-            durationByActivityKey = profileWatchedDurations(
-                progressDurationByKey = progressDurationByKey,
-                watchedDurationRefs = watchedDurationRefs,
-                facts = facts,
-            ),
+        val durationByActivityKey = profileWatchedTimes(
+            progressMs = progressDurationByKey,
+            lengthMs = profileWatchedLengths(watchedDurationRefs, facts),
+            playedTimes = playedTimes,
             canonicalKeys = canonicalKeys,
         )
         currentCoroutineContext().ensureActive()
@@ -2235,7 +2240,7 @@ private fun WatchProgressEntry.isAddonChannel(): Boolean =
                 title.trim().equals(parentMetaId.trim(), ignoreCase = true)
             )
 
-private fun WatchProgressEntry.profileTrackedDurationMs(): Long {
+internal fun WatchProgressEntry.profileTrackedDurationMs(): Long {
     val effectiveDurationMs = if (durationMs > 0L) {
         durationMs
     } else {
@@ -2251,7 +2256,7 @@ private fun WatchProgressEntry.profileTrackedDurationMs(): Long {
     return (effectiveDurationMs * (explicitPercent / 100f)).toLong().coerceIn(0L, effectiveDurationMs)
 }
 
-private fun profileProgressDurationByActivityKey(
+internal fun profileProgressDurationByActivityKey(
     progressEntries: List<WatchProgressEntry>,
 ): Map<String, Long> {
     val durationByKey = HashMap<String, Long>()
@@ -2293,24 +2298,26 @@ private fun ProfileWatchedDurationRef.estimatedDurationMs(facts: ProfileTitleFac
             facts?.runtimeMinutes?.toLong() ?: ProfileInsightsFallbackMovieMinutes
         !isMovie && season != null && episode != null ->
             facts?.episodeRuntimeMinutes?.get(profileEpisodeKey(season, episode))?.toLong()
-                ?: ProfileInsightsFallbackEpisodeMinutes
+                ?: profileUsualEpisodeMinutes(facts?.runtimeMinutes)
         else -> return 0L
     }
     return minutes * ProfileInsightsMinuteMs
 }
 
-private fun profileWatchedDurations(
-    progressDurationByKey: Map<String, Long>,
+/**
+ * For an episode without a length of its own. A longer show says so itself, and more than this is the length of all
+ * its episodes together. A shorter one keeps the estimate, since the time someone has must not shrink by itself.
+ */
+internal fun profileUsualEpisodeMinutes(showMinutes: Int?): Long =
+    showMinutes?.toLong()
+        ?.takeIf { minutes -> minutes in ProfileInsightsFallbackEpisodeMinutes..ProfileInsightsLongestEpisodeMinutes }
+        ?: ProfileInsightsFallbackEpisodeMinutes
+
+private fun profileWatchedLengths(
     watchedDurationRefs: List<ProfileWatchedDurationRef>,
     facts: Map<String, ProfileTitleFacts>,
-): Map<String, Long> {
-    val durationByKey = HashMap(progressDurationByKey)
-    watchedDurationRefs.forEach { ref ->
-        val durationMs = ref.estimatedDurationMs(facts[ref.titleKey])
-        if (durationMs > (durationByKey[ref.activityKey] ?: 0L)) durationByKey[ref.activityKey] = durationMs
-    }
-    return durationByKey
-}
+): Map<String, Long> =
+    watchedDurationRefs.associate { ref -> ref.activityKey to ref.estimatedDurationMs(facts[ref.titleKey]) }
 
 private fun buildProfileTypeBalance(
     watchedItems: List<WatchedItem>,
@@ -2441,7 +2448,9 @@ internal suspend fun profileMilestonesNow(profileId: Int): List<ProfileMilestone
     val facts = ProfileTitleFactsStore.facts.value
     ProfileWatchRecordRepository.keepHistory(profileId, core.watchedAtMs)
     val record = ProfileWatchRecordRepository.records.value[profileId] ?: ProfileWatchRecord()
-    val stats = withContext(Dispatchers.Default) { core.resolveStats(facts, record) }
+    ProfilePlayedTimeRepository.ensureLoaded(profileId)
+    val playedTimes = ProfilePlayedTimeRepository.times.value[profileId].orEmpty()
+    val stats = withContext(Dispatchers.Default) { core.resolveStats(facts, record, playedTimes) }
     return buildProfileMilestones(counts = stats.badgeCounts, earned = record.badges)
 }
 
@@ -2525,9 +2534,9 @@ private fun profileWatchedMoments(
             .filter(WatchProgressEntry::isEffectivelyCompleted)
             .mapNotNull { entry -> entry.profileActivityKey()?.let { key -> key to entry.lastUpdatedEpochMs } }
 
-private fun WatchedItem.profileActivityKey(): String? = profileActivityKey(type, id, season, episode)
+internal fun WatchedItem.profileActivityKey(): String? = profileActivityKey(type, id, season, episode)
 
-private fun WatchProgressEntry.profileActivityKey(): String? =
+internal fun WatchProgressEntry.profileActivityKey(): String? =
     profileActivityKey(parentMetaType, parentMetaId, seasonNumber, episodeNumber)
 
 /** The episode of a playback as the badges count it. A movie is none. */
@@ -3554,6 +3563,7 @@ private const val ProfileInsightsRecentWindowMs = 7L * 24L * 60L * 60L * 1000L
 
 private const val ProfileInsightsFallbackMovieMinutes = 115L
 private const val ProfileInsightsFallbackEpisodeMinutes = 42L
+private const val ProfileInsightsLongestEpisodeMinutes = 120L
 private val profileHourTokenRegex = Regex("""(?i)(\d+)\s*h(?:ours?)?""")
 private val profileMinuteTokenRegex = Regex("""(?i)(\d+)\s*m(?:in(?:ute)?s?)?""")
 private val profileHourMinuteColonRegex = Regex("""^\s*(\d+)\s*:\s*(\d{1,2})\s*$""")

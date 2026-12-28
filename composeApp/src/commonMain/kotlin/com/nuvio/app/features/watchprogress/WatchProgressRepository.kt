@@ -1,6 +1,7 @@
 package com.nuvio.app.features.watchprogress
 
 import com.nuvio.app.core.memory.PlaybackActivity
+import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watching.sync.isNuvioSyncEligible
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
@@ -17,6 +18,7 @@ import com.nuvio.app.features.profiles.ProfilePreload
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.servers.ServerItemRef
 import com.nuvio.app.features.settings.ProfileFinishedTitle
+import com.nuvio.app.features.settings.ProfilePlayedTimeRepository
 import com.nuvio.app.features.settings.ProfileWatchRecordRepository
 import com.nuvio.app.features.settings.profilePlayingEpisode
 import com.nuvio.app.features.tracking.TrackingProgressProvider
@@ -30,6 +32,7 @@ import com.nuvio.app.features.tracking.effectiveWatchProgressSource
 import com.nuvio.app.features.tracking.providerId
 import com.nuvio.app.features.watching.application.WatchingActions
 import com.nuvio.app.features.watching.domain.completionFractionFor
+import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
 import com.nuvio.app.features.watching.sync.ProgressDeltaEvent
 import com.nuvio.app.features.watching.sync.ProgressSyncRecord
 import com.nuvio.app.features.watching.sync.ProgressSyncAdapter
@@ -1264,13 +1267,15 @@ object WatchProgressRepository {
         }
     }
 
-    fun clearProgress(videoId: String, parentMetaId: String? = null) {
-        clearProgress(videoIds = listOf(videoId), parentMetaId = parentMetaId)
+    /** [keepsPlayedTime] is for a title that still counts as watched, so that the profile keeps the time it took. */
+    fun clearProgress(videoId: String, parentMetaId: String? = null, keepsPlayedTime: Boolean = false) {
+        clearProgress(videoIds = listOf(videoId), parentMetaId = parentMetaId, keepsPlayedTime = keepsPlayedTime)
     }
 
     fun clearProgress(
         videoIds: Collection<String>,
         parentMetaId: String? = null,
+        keepsPlayedTime: Boolean = false,
     ) {
         ensureLoaded()
         if (videoIds.isEmpty()) return
@@ -1280,6 +1285,7 @@ object WatchProgressRepository {
                 entry.videoId in videoIds &&
                     (parentMetaId == null || entry.parentMetaId == parentMetaId)
             }
+            if (keepsPlayedTime) ProfilePlayedTimeRepository.keep(currentProfileId, entriesToRemove)
             val locallyRemovedEntries = removeStoredLocalEntries(entriesToRemove)
             provider.applyOptimisticRemoval(entriesToRemove)
             if (locallyRemovedEntries.isNotEmpty()) persist()
@@ -1298,6 +1304,7 @@ object WatchProgressRepository {
             parentMetaId = parentMetaId,
         )
         if (removedEntries.isNotEmpty()) {
+            if (keepsPlayedTime) ProfilePlayedTimeRepository.keep(currentProfileId, removedEntries)
             publish()
             persist()
             pushDeleteToServer(removedEntries)
@@ -1323,6 +1330,8 @@ object WatchProgressRepository {
             }
         }
         if (entriesToRemove.isEmpty()) return
+        // It only leaves the row. What was watched of it was still watched.
+        ProfilePlayedTimeRepository.keep(currentProfileId, entriesToRemove)
 
         activeProgressProvider()?.let { provider ->
             val locallyRemovedEntries = removeStoredLocalEntries(entriesToRemove)
@@ -1388,6 +1397,37 @@ object WatchProgressRepository {
         }
     }
 
+    /** Counts what played up to [positionMs] before it is left by skipping, which would hide how far it got. */
+    fun onPlaybackPositionLeft(
+        session: WatchProgressPlaybackSession,
+        positionMs: Long,
+        durationMs: Long,
+        speed: Float,
+    ) {
+        if (!session.isLiveTvSession()) countPlayed(session, positionMs, durationMs, speed)
+    }
+
+    private fun countPlayed(
+        session: WatchProgressPlaybackSession,
+        positionMs: Long,
+        durationMs: Long,
+        speed: Float,
+    ) {
+        val ranMs = ProfileWatchRecordRepository.onPlaybackProgress(
+            profileId = session.profileId,
+            videoId = session.videoId,
+            positionMs = positionMs,
+            nowEpochMs = WatchProgressClock.nowEpochMs(),
+            speed = speed,
+            episode = session.profilePlayingEpisode(durationMs),
+            playerId = session.playerId,
+        )
+        // What played in a player outside of the app is counted when it comes back.
+        if (session.playerId != null && !isShortPlaceholderDuration(durationMs)) {
+            ProfilePlayedTimeRepository.onPlayed(session.profileId, session.videoId, session.playerId, ranMs)
+        }
+    }
+
     private fun upsert(
         session: WatchProgressPlaybackSession,
         snapshot: PlayerPlaybackSnapshot,
@@ -1418,14 +1458,7 @@ object WatchProgressRepository {
             completionFraction = completionFraction,
             contentType = effectiveContentType,
         )
-        ProfileWatchRecordRepository.onPlaybackProgress(
-            profileId = targetProfileId,
-            videoId = session.videoId,
-            positionMs = positionMs,
-            nowEpochMs = WatchProgressClock.nowEpochMs(),
-            speed = snapshot.playbackSpeed,
-            episode = session.profilePlayingEpisode(durationMs),
-        )
+        countPlayed(session, positionMs = positionMs, durationMs = durationMs, speed = snapshot.playbackSpeed)
         if (isCompleted) {
             ProfileWatchRecordRepository.recordFinished(
                 profileId = targetProfileId,
@@ -1479,6 +1512,13 @@ object WatchProgressRepository {
                 profileId = targetProfileId,
                 entry = candidateEntry,
             )
+            ProfilePlayedTimeRepository.onProgressSaved(
+                profileId = targetProfileId,
+                videoId = session.videoId,
+                entry = resolvedEntry,
+                progressBefore = { storedProfileEntries(targetProfileId) },
+                isWatched = { false },
+            )
             if (
                 syncRemote &&
                 !remoteWriteDeduplicator.shouldSend(
@@ -1501,6 +1541,20 @@ object WatchProgressRepository {
         }
 
         val entry = localEntriesSnapshot().resolveIdentityForUpsert(candidateEntry)
+        ProfilePlayedTimeRepository.onProgressSaved(
+            profileId = targetProfileId,
+            videoId = session.videoId,
+            entry = entry,
+            progressBefore = { _uiState.value.entries },
+            isWatched = {
+                WatchedRepository.isWatched(
+                    id = entry.parentMetaId,
+                    type = entry.parentMetaType,
+                    season = entry.seasonNumber,
+                    episode = entry.episodeNumber,
+                )
+            },
+        )
         if (
             syncRemote &&
             !remoteWriteDeduplicator.shouldSend(
@@ -1518,7 +1572,7 @@ object WatchProgressRepository {
 
         if (syncRemote && progressProvider == null && entry.isCompleted && entry.durationMs <= 0L) {
             // No duration to sync (MX Player completion): record it like "Mark as watched".
-            clearProgress(videoId = entry.videoId, parentMetaId = entry.parentMetaId)
+            clearProgress(videoId = entry.videoId, parentMetaId = entry.parentMetaId, keepsPlayedTime = true)
             WatchingActions.onProgressEntryUpdated(entry)
             return
         }
@@ -1575,15 +1629,12 @@ object WatchProgressRepository {
     private fun resolveStoredProfileProgressIdentity(
         profileId: Int,
         entry: WatchProgressEntry,
-    ): WatchProgressEntry {
+    ): WatchProgressEntry = storedProfileEntries(profileId).resolveIdentityForUpsert(entry)
+
+    private fun storedProfileEntries(profileId: Int): List<WatchProgressEntry> {
         flushPendingWrites()
         val payload = WatchProgressStorage.loadPayload(profileId).orEmpty().trim()
-        val storedEntries = if (payload.isEmpty()) {
-            emptyList()
-        } else {
-            WatchProgressCodec.decodePayload(payload).entries
-        }
-        return storedEntries.resolveIdentityForUpsert(entry)
+        return if (payload.isEmpty()) emptyList() else WatchProgressCodec.decodePayload(payload).entries
     }
 
     private fun pushScrobbleToServer(entry: WatchProgressEntry, profileId: Int) {

@@ -176,6 +176,8 @@ internal const val PROFILE_WATCH_DAY_MIN_MS = 5L * 60_000L
 /** Progress is reported every minute while playing. A longer gap was a pause, and a jump after it is no watching. */
 private const val WATCH_SAMPLE_MAX_MS = 90_000L
 
+private const val CLOCK_STEP_MS = 1_000L
+
 /** The next episode can take a while to start. Longer than this and it was not one evening. */
 private const val WATCH_BREAK_MAX_MS = 15L * 60_000L
 
@@ -192,13 +194,16 @@ private const val WEEKENDS_KEPT_DAYS = 28L
 
 /** Adds up the time really played from the positions the player reports. */
 internal class ProfilePlaybackMeter {
-    private var playing: Pair<Int, String>? = null
+    private data class Playing(val profileId: Int, val videoId: String, val playerId: Any?)
+
+    private var playing: Playing? = null
     private var moment: ProfileWatchMoment? = null
     private var positionMs = 0L
     private var reportedAtMs = 0L
     private var dayPlayedMs = 0L
     private var nightPlayedMs = 0L
     private var partPlayedMs = 0L
+    private var spareMs = 0L
 
     /** How far the title went since the report before. Skipping ahead is not part of it, playing it faster is. */
     var ranMs = 0L
@@ -219,7 +224,10 @@ internal class ProfilePlaybackMeter {
     var sawTheYearTurn = false
         private set
 
-    /** Whether enough was played today by now. */
+    /**
+     * Whether enough was played today by now. The player in the app says which one it is with [playerId], and
+     * reports every skip on its own. One that was not reported for long then went on playing out of sight.
+     */
     fun report(
         profileId: Int,
         videoId: String,
@@ -227,21 +235,28 @@ internal class ProfilePlaybackMeter {
         nowEpochMs: Long,
         moment: ProfileWatchMoment,
         speed: Float = 1f,
+        playerId: Any? = null,
     ): Boolean {
-        val current = profileId to videoId
+        val current = Playing(profileId, videoId, playerId)
         val before = this.moment
-        if (playing?.first != profileId) {
+        if (playing?.profileId != profileId) {
             dayPlayedMs = 0L
             nightPlayedMs = 0L
             nightPlayedAtMs = 0L
         }
         if (moment.day != before?.day) dayPlayedMs = 0L
         if (moment.lateNight != before?.lateNight) nightPlayedMs = 0L
-        if (moment != before || playing?.first != profileId) partPlayedMs = 0L
+        if (moment != before || playing?.profileId != profileId) partPlayedMs = 0L
         val movedMs = if (current == playing) positionMs - this.positionMs else 0L
-        val passedMs = minOf(nowEpochMs - reportedAtMs, WATCH_SAMPLE_MAX_MS)
-        val sample = minOf(movedMs, passedMs).coerceAtLeast(0L)
-        ranMs = minOf(movedMs, (passedMs * speed.coerceAtLeast(1f)).toLong()).coerceAtLeast(0L)
+        val passedMs = nowEpochMs - reportedAtMs
+        val shortlyMs = minOf(passedMs, WATCH_SAMPLE_MAX_MS)
+        // Nobody knows how much of a long time was before midnight.
+        val sample = minOf(movedMs, if (playerId != null && moment == before) passedMs else shortlyMs).coerceAtLeast(0L)
+        val couldRunMs = ((if (playerId != null) passedMs else shortlyMs) * speed.coerceAtLeast(1f).toDouble()).toLong() +
+            if (current == playing) spareMs else 0L
+        ranMs = minOf(movedMs, couldRunMs).coerceAtLeast(0L)
+        // The clock of the iPhone only knows whole seconds, so a report can be a little early for how far it went.
+        spareMs = (couldRunMs - ranMs).coerceIn(0L, CLOCK_STEP_MS)
         if (sample > 0L && moment.lateNight != null) nightPlayedAtMs = nowEpochMs
         sawTheYearTurn = sample > 0L &&
             nowEpochMs - reportedAtMs <= WATCH_BREAK_MAX_MS &&
@@ -263,6 +278,7 @@ internal class ProfilePlaybackMeter {
         dayPlayedMs = 0L
         nightPlayedMs = 0L
         partPlayedMs = 0L
+        spareMs = 0L
         ranMs = 0L
         nightPlayedAtMs = 0L
         sawTheYearTurn = false
@@ -280,6 +296,7 @@ internal object ProfileWatchRecordRepository {
         synchronized(lock) { loaded(profileId) }
     }
 
+    /** Returns how far the video played since the report before. */
     fun onPlaybackProgress(
         profileId: Int,
         videoId: String,
@@ -288,10 +305,11 @@ internal object ProfileWatchRecordRepository {
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
         speed: Float = 1f,
         episode: ProfilePlayingEpisode? = null,
-    ) {
+        playerId: Any? = null,
+    ): Long =
         synchronized(lock) {
             val moment = profileWatchMoment(nowEpochMs, timeZone)
-            val watchedToday = meter.report(profileId, videoId, positionMs, nowEpochMs, moment, speed)
+            val watchedToday = meter.report(profileId, videoId, positionMs, nowEpochMs, moment, speed, playerId)
             val stayedUp = meter.playedEnoughOfThisPart &&
                 Instant.fromEpochMilliseconds(nowEpochMs).toLocalDateTime(timeZone).hour == SUNRISE_HOUR &&
                 nowEpochMs - meter.nightPlayedAtMs <= WATCH_BREAK_MAX_MS
@@ -303,8 +321,8 @@ internal object ProfileWatchRecordRepository {
             episode?.let { recordRun(profileId, it, meter.ranMs, moment) }
             if (stayedUp) find(profileId, ProfileSecretBadge.Sunrise)
             if (meter.sawTheYearTurn) find(profileId, ProfileSecretBadge.HappyNewYear)
+            meter.ranMs
         }
-    }
 
     /** Keeps what was finished within a day, for the badges that take more than one title. */
     fun recordFinished(profileId: Int, title: ProfileFinishedTitle) {
@@ -460,6 +478,7 @@ internal object ProfileWatchRecordRepository {
 internal fun removeProfileHighlights(profileId: Int) {
     ProfilePinnedFavoritesRepository.removeProfile(profileId)
     ProfileWatchRecordRepository.removeProfile(profileId)
+    ProfilePlayedTimeRepository.removeProfile(profileId)
     ProfileLevelUps.clear()
     clearProfileInsightsSnapshot()
 }
@@ -467,6 +486,7 @@ internal fun removeProfileHighlights(profileId: Int) {
 internal fun clearProfileHighlights() {
     ProfilePinnedFavoritesRepository.clearLocalState()
     ProfileWatchRecordRepository.clearLocalState()
+    ProfilePlayedTimeRepository.clearLocalState()
     ProfileLevelUps.clear()
     clearProfileInsightsSnapshot()
 }

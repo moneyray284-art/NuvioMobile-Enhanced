@@ -1,5 +1,10 @@
 package com.nuvio.app.features.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.DialogAction
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.core.ui.PosterZoomOverlayAction
@@ -60,12 +67,18 @@ internal fun MetaPreview.toPinnedFavorite(): ProfilePinnedFavorite? {
     )
 }
 
-/** The Top 3 row in the menu of a poster. [onFull] gets the title when another one has to make room for it. */
+/** What the Top 3 row of a title says and does. [rank] is null while it is not one of the three. */
+private class ProfileTopThreeChoice(
+    val rank: Int?,
+    val label: String,
+    val onSelected: () -> Unit,
+)
+
 @Composable
-internal fun profileTopThreeAction(
+private fun rememberTopThreeChoice(
     preview: MetaPreview,
     onFull: (ProfilePinnedFavorite) -> Unit,
-): PosterZoomOverlayAction? {
+): ProfileTopThreeChoice? {
     val title = remember(preview) { preview.toPinnedFavorite() } ?: return null
     val profileId = ProfileRepository.activeProfileId
     val pins by remember(profileId) {
@@ -76,8 +89,8 @@ internal fun profileTopThreeAction(
     val message = stringResource(
         if (pinned != null) Res.string.profile_insights_top_three_removed else Res.string.profile_insights_top_three_added,
     )
-    return PosterZoomOverlayAction(
-        icon = if (pinned != null) Icons.Filled.EmojiEvents else Icons.Outlined.EmojiEvents,
+    return ProfileTopThreeChoice(
+        rank = pinned?.let { pin -> pins[profileId].orEmpty().indexOf(pin) + 1 },
         label = stringResource(
             if (pinned != null) Res.string.profile_insights_top_three_remove else Res.string.profile_insights_top_three_add,
         ),
@@ -89,6 +102,50 @@ internal fun profileTopThreeAction(
             } else {
                 ProfilePinnedFavoritesRepository.saveFavorites(profileId, updated)
                 NuvioToastController.show(message)
+            }
+        },
+    )
+}
+
+/** The Top 3 row in the menu of a poster. [onFull] gets the title when another one has to make room for it. */
+@Composable
+internal fun profileTopThreeAction(
+    preview: MetaPreview,
+    onFull: (ProfilePinnedFavorite) -> Unit,
+): PosterZoomOverlayAction? {
+    val choice = rememberTopThreeChoice(preview, onFull) ?: return null
+    return PosterZoomOverlayAction(
+        icon = if (choice.rank != null) Icons.Filled.EmojiEvents else Icons.Outlined.EmojiEvents,
+        label = choice.label,
+        onSelected = choice.onSelected,
+    )
+}
+
+/** The same row for the box that saves a title to a list. The box stays open, so its medal tells that it worked. */
+@Composable
+internal fun ProfileTopThreeDialogAction(
+    preview: MetaPreview,
+    onFull: (ProfilePinnedFavorite) -> Unit,
+) {
+    val choice = rememberTopThreeChoice(preview, onFull) ?: return
+    DialogAction(
+        text = choice.label,
+        onClick = choice.onSelected,
+        leading = {
+            AnimatedContent(
+                targetState = choice.rank,
+                transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.4f)) togetherWith fadeOut() },
+                contentAlignment = Alignment.Center,
+            ) { rank ->
+                if (rank != null) {
+                    ProfileRankMedal(rank = rank)
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.EmojiEvents,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
             }
         },
     )

@@ -88,6 +88,7 @@ object WatchingActions {
             WatchProgressRepository.clearProgress(
                 videoIds = releasedMainEpisodes.map(meta::episodePlaybackId),
                 parentMetaId = meta.id,
+                keepsPlayedTime = true,
             )
         }
     }
@@ -109,6 +110,7 @@ object WatchingActions {
             WatchProgressRepository.clearProgress(
                 videoId = meta.episodePlaybackId(episode),
                 parentMetaId = meta.id,
+                keepsPlayedTime = true,
             )
         }
         reconcileSeriesWatchedState(meta)
@@ -191,6 +193,7 @@ object WatchingActions {
         WatchProgressRepository.clearProgress(
             videoId = item.videoId,
             parentMetaId = item.parentMetaId,
+            keepsPlayedTime = true,
         )
         if (!item.parentMetaType.isEpisodicType()) return
         actionScope.launch {
@@ -217,6 +220,7 @@ object WatchingActions {
             WatchProgressRepository.clearProgress(
                 videoIds = episodes.map(meta::episodePlaybackId),
                 parentMetaId = meta.id,
+                keepsPlayedTime = true,
             )
         }
         reconcileSeriesWatchedState(meta)

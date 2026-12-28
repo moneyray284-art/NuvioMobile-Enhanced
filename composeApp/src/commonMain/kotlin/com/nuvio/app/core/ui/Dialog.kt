@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import com.nuvio.app.core.ui.background.appGlassBackdrop
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -230,6 +231,43 @@ fun DialogOption(
     role: Role = Role.RadioButton,
     leading: (@Composable () -> Unit)? = null,
 ) {
+    DialogRow(
+        text = text,
+        modifier = modifier,
+        press = Modifier.selectable(selected = selected, enabled = enabled, role = role, onClick = onClick),
+        selected = selected,
+        description = description,
+        enabled = enabled,
+        leading = leading,
+    )
+}
+
+/** Looks like a [DialogOption], but does something at once in place of being chosen. */
+@Composable
+fun DialogAction(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    DialogRow(
+        text = text,
+        modifier = modifier,
+        press = Modifier.clickable(role = Role.Button, onClick = onClick),
+        leading = leading,
+    )
+}
+
+@Composable
+private fun DialogRow(
+    text: String,
+    modifier: Modifier,
+    press: Modifier,
+    selected: Boolean = false,
+    description: String? = null,
+    enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
+) {
     val tokens = MaterialTheme.nuvio
     Row(
         modifier = modifier
@@ -242,7 +280,7 @@ fun DialogOption(
                     tokens.colors.textPrimary.copy(alpha = tokens.opacity.subtle)
                 },
             )
-            .selectable(selected = selected, enabled = enabled, role = role, onClick = onClick)
+            .then(press)
             .padding(horizontal = NuvioTokens.Space.s14, vertical = NuvioTokens.Space.s12),
         horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
         verticalAlignment = Alignment.CenterVertically,

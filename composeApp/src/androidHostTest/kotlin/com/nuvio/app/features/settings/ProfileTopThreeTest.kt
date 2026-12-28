@@ -11,6 +11,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -18,11 +21,16 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.nuvio.app.core.ui.NuvioPosterZoomActionOverlay
 import com.nuvio.app.core.ui.NuvioTheme
+import com.nuvio.app.core.ui.TrackingListPickerDialog
 import com.nuvio.app.core.ui.glass.rememberNuvioBackdrop
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.tracking.TrackingLibraryTab
+import com.nuvio.app.features.tracking.TrackingLibraryTabKind
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +41,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -112,6 +121,72 @@ class ProfileTopThreeTest {
         compose.onNode(hasClickAction() and hasText("Red Static")).performClick()
         compose.waitUntil(5_000) { savedNames() == listOf("Low Tide", "Night Ferry", "Blue Hour") }
         compose.waitUntilDoesNotExist(hasText("Your Top 3 is full"), 5_000)
+    }
+
+    /** The box behind the save button of a title page, which the title page puts together the same way. */
+    private fun openSaveBox(preview: MetaPreview) = compose.setContent {
+        NuvioTheme {
+            var chosen by remember { mutableStateOf(emptyMap<String, Boolean>()) }
+            var isOpen by remember { mutableStateOf(true) }
+            var swapTitle by remember { mutableStateOf<ProfilePinnedFavorite?>(null) }
+            TrackingListPickerDialog(
+                visible = isOpen,
+                title = preview.name,
+                tabs = listOf("Watching", "Plan to Watch", "On Hold", "Completed", "Dropped")
+                    .map { list ->
+                        TrackingLibraryTab(key = list, title = list, providerId = null, kind = TrackingLibraryTabKind.STATUS)
+                    },
+                membership = chosen,
+                isPending = false,
+                errorMessage = null,
+                onToggle = { list -> chosen = mapOf(list to true) },
+                onSave = { isOpen = false },
+                onDismiss = { isOpen = false },
+                extraAction = { ProfileTopThreeDialogAction(preview, onFull = { swapTitle = it }) },
+            )
+            swapTitle?.let { title -> ProfileTopThreeSwapSheet(title, onDismiss = { swapTitle = null }) }
+        }
+    }
+
+    @Test
+    fun theSaveBoxAddsAndRemovesWithoutSaving() {
+        pin("Low Tide")
+        openSaveBox(nightFerry)
+        compose.onNodeWithText("Completed").performClick()
+        compose.onNodeWithText("Add to Top 3").performClick()
+        compose.waitUntil(5_000) { savedNames() == listOf("Low Tide", "Night Ferry") }
+        // The box is still open, with the place it got and the list that was chosen before.
+        compose.waitUntilAtLeastOneExists(hasText("Remove from Top 3") and hasText("2"), 5_000)
+        compose.onNodeWithText("Completed").assertIsSelected()
+        compose.onNodeWithText("Remove from Top 3").performClick()
+        compose.waitUntil(5_000) { savedNames() == listOf("Low Tide") }
+        compose.onNodeWithText("Add to Top 3").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitUntilDoesNotExist(hasText("Completed"), 5_000)
+    }
+
+    @Test
+    fun aFullTopThreeAsksOverTheSaveBoxAndGoesBackToIt() {
+        pin("Low Tide", "Red Static", "Blue Hour")
+        openSaveBox(nightFerry)
+        compose.onNodeWithText("On Hold").performClick()
+        compose.onNodeWithText("Add to Top 3").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Your Top 3 is full"), 5_000)
+        compose.onNode(hasClickAction() and hasText("Low Tide")).performClick()
+        compose.waitUntil(5_000) { savedNames() == listOf("Night Ferry", "Red Static", "Blue Hour") }
+        compose.waitUntilDoesNotExist(hasText("Your Top 3 is full"), 5_000)
+        compose.waitUntilAtLeastOneExists(hasText("Remove from Top 3") and hasText("1"), 5_000)
+        compose.onNodeWithText("On Hold").assertIsSelected()
+    }
+
+    // A phone on its side, where the lists have to make room for what is below them.
+    @Test
+    @Config(qualifiers = "w740dp-h360dp-land-xhdpi")
+    fun theSaveBoxFitsAPhoneOnItsSide() {
+        openSaveBox(nightFerry)
+        compose.onNodeWithText("Add to Top 3").assertIsDisplayed()
+        compose.onNodeWithText("Save").assertIsDisplayed()
+        assertTrue(compose.onNodeWithText("Save").getBoundsInRoot().height >= 44.dp)
     }
 
     @Test

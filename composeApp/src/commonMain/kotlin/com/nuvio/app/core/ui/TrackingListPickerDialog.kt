@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import nuvio.composeapp.generated.resources.compose_tracking_list_picker_subtitl
 import nuvio.composeapp.generated.resources.library_title
 import org.jetbrains.compose.resources.stringResource
 
+/** [extraAction] stands below the lists and works at once, without [onSave]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackingListPickerDialog(
@@ -42,6 +44,7 @@ fun TrackingListPickerDialog(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
     preferredProviderId: TrackingProviderId? = null,
+    extraAction: (@Composable () -> Unit)? = null,
 ) {
     if (!visible) return
     val tokens = MaterialTheme.nuvio
@@ -70,6 +73,7 @@ fun TrackingListPickerDialog(
         if (isPending && sources.isEmpty()) {
             Box(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
                     .height(NuvioTokens.Space.s80 + NuvioTokens.Space.s80 + NuvioTokens.Space.s80 + NuvioTokens.Space.s40),
                 contentAlignment = Alignment.Center,
@@ -101,6 +105,7 @@ fun TrackingListPickerDialog(
             LazyColumn(
                 state = listState,
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
                     .height(NuvioTokens.Space.s80 + NuvioTokens.Space.s80 + NuvioTokens.Space.s80 + NuvioTokens.Space.s40),
                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.controlGap),
@@ -127,6 +132,11 @@ fun TrackingListPickerDialog(
                     }
                 }
             }
+        }
+
+        if (extraAction != null) {
+            HorizontalDivider(thickness = tokens.borders.hairline, color = tokens.colors.borderStrong)
+            extraAction()
         }
 
         DialogButtons {
