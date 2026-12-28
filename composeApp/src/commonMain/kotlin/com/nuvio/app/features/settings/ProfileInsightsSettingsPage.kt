@@ -159,6 +159,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -310,6 +311,12 @@ private fun ProfileInsightsBody(
         ProfileWatchRecordRepository.ensureLoaded(activeProfileIndex)
     }
     val watchRecord = watchRecords[activeProfileIndex] ?: ProfileWatchRecord()
+    val isPageVisible = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
+        .isAtLeast(Lifecycle.State.STARTED)
+    // A streak or a weekend can be over by the time the page is looked at again.
+    val lookedAt = remember(isPageVisible) {
+        profileWatchMoment(WatchedClock.nowEpochMs(), TimeZone.currentSystemDefault())
+    }
     var statsSource by remember { mutableStateOf<ProfileInsightsCore?>(null) }
     var statsFacts by remember { mutableStateOf<Map<String, ProfileTitleFacts>?>(null) }
     val resolvedStats by produceState(
@@ -318,6 +325,7 @@ private fun ProfileInsightsBody(
         titleFacts,
         watchRecord.days,
         watchRecord.lateNights,
+        lookedAt,
     ) {
         val source = activeCore
         if (source == null) {
@@ -418,8 +426,6 @@ private fun ProfileInsightsBody(
         !isLoadingFacts
     var newBadgeLevels by remember(activeProfileIndex) { mutableStateOf<Set<ProfileMilestoneKind>>(emptySet()) }
     // While the page is out of sight the levels are told by ProfileLevelUpHost.
-    val isPageVisible = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
-        .isAtLeast(Lifecycle.State.STARTED)
     DisposableEffect(isPageVisible) {
         if (isPageVisible) ProfileLevelUps.pageOpened()
         onDispose { if (isPageVisible) ProfileLevelUps.pageClosed() }
@@ -1739,7 +1745,7 @@ private class ProfileBadgeSources(
             topGenreTitles = genres.firstOrNull()?.second ?: 0,
             genres = genres.size,
             movieDecades = profileDecadeCount(movies.map(ProfileCompletedContentItem::releaseInfo)),
-            bestWeekendEpisodes = profileBestWeekendEpisodes(
+            weekendEpisodes = computeProfileWeekendEpisodes(
                 episodes = watchedMoments
                     .filter { (key, _) -> key.startsWith("series:") }
                     .map { (key, watchedAt) -> key.profileCanonicalActivityKey(canonicalKeys) to watchedAt },

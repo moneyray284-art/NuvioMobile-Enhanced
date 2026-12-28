@@ -11,6 +11,12 @@ internal data class ProfileWatchStreak(
     val lateNights: Int = 0,
 )
 
+internal data class ProfileWeekendEpisodes(
+    /** In the weekend going on now, and none on the other days. */
+    val current: Int = 0,
+    val best: Int = 0,
+)
+
 /** The badges, each with what its levels ask for. The first level is quick to reach, the last takes a long time. */
 internal enum class ProfileMilestoneKind(val levels: List<Int>) {
     Streak(levels = listOf(3, 7, 14, 30, 60, 100, 365)),
@@ -47,14 +53,14 @@ internal data class ProfileBadgeCounts(
     val topGenreTitles: Int = 0,
     val genres: Int = 0,
     val movieDecades: Int = 0,
-    val bestWeekendEpisodes: Int = 0,
+    val weekendEpisodes: ProfileWeekendEpisodes = ProfileWeekendEpisodes(),
     val watchedHours: Int = 0,
 )
 
 internal data class ProfileMilestone(
     val kind: ProfileMilestoneKind,
     val current: Int,
-    /** What the highest level reached so far asked for. It stays reached when the history gets smaller. */
+    /** The most there ever was, as far as it is known. Levels stay reached when the history gets smaller. */
     val earned: Int = 0,
     val genre: String? = null,
 ) {
@@ -135,25 +141,30 @@ private fun Set<Long>.daysInARowUntil(last: Long): Int {
     return count
 }
 
-/** The most episodes watched in one weekend, each counted once. A weekend ends when the Sunday night does. */
-internal fun profileBestWeekendEpisodes(
+/** The Saturday of the weekend this is in. It starts at midnight and ends when the Sunday night does. */
+private fun ProfileWatchMoment.weekend(): Long? = when (LocalDate.fromEpochDays(day).dayOfWeek) {
+    DayOfWeek.SATURDAY -> day
+    DayOfWeek.SUNDAY -> day - 1L
+    DayOfWeek.MONDAY -> (day - 2L).takeIf { lateNight == day - 1L }
+    else -> null
+}
+
+/** How many episodes were watched in one weekend, each counted once. */
+internal fun computeProfileWeekendEpisodes(
     episodes: List<Pair<String, Long>>,
     nowEpochMs: Long,
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
-): Int {
+): ProfileWeekendEpisodes {
     val byWeekend = HashMap<Long, MutableSet<String>>()
     episodes.forEach { (key, watchedAt) ->
         if (watchedAt !in 1L..nowEpochMs) return@forEach
-        val moment = profileWatchMoment(watchedAt, timeZone)
-        val evening = moment.lateNight ?: moment.day
-        val saturday = when (LocalDate.fromEpochDays(evening).dayOfWeek) {
-            DayOfWeek.SATURDAY -> evening
-            DayOfWeek.SUNDAY -> evening - 1L
-            else -> return@forEach
-        }
-        byWeekend.getOrPut(saturday) { mutableSetOf() } += key
+        val weekend = profileWatchMoment(watchedAt, timeZone).weekend() ?: return@forEach
+        byWeekend.getOrPut(weekend) { mutableSetOf() } += key
     }
-    return byWeekend.values.maxOfOrNull { keys -> keys.size } ?: 0
+    return ProfileWeekendEpisodes(
+        current = profileWatchMoment(nowEpochMs, timeZone).weekend()?.let(byWeekend::get)?.size ?: 0,
+        best = byWeekend.values.maxOfOrNull { keys -> keys.size } ?: 0,
+    )
 }
 
 /** From how many decades the movies are. One without a known year does not count. */
@@ -169,7 +180,7 @@ internal fun buildProfileMilestones(
             ProfileMilestone(
                 kind = kind,
                 current = kind.countIn(counts).coerceAtLeast(0),
-                earned = earned[kind] ?: 0,
+                earned = maxOf(earned[kind] ?: 0, kind.bestIn(counts)),
                 genre = counts.topGenre.takeIf { kind == ProfileMilestoneKind.GenreExpert },
             )
         }
@@ -226,6 +237,12 @@ private fun ProfileMilestoneKind.countIn(counts: ProfileBadgeCounts): Int = when
     ProfileMilestoneKind.GenreExpert -> counts.topGenreTitles
     ProfileMilestoneKind.Explorer -> counts.genres
     ProfileMilestoneKind.TimeTraveler -> counts.movieDecades
-    ProfileMilestoneKind.WeekendBinge -> counts.bestWeekendEpisodes
+    ProfileMilestoneKind.WeekendBinge -> counts.weekendEpisodes.current
     ProfileMilestoneKind.WatchTime -> counts.watchedHours
+}
+
+/** For a badge whose count starts over while the levels reached before are kept. */
+private fun ProfileMilestoneKind.bestIn(counts: ProfileBadgeCounts): Int = when (this) {
+    ProfileMilestoneKind.WeekendBinge -> counts.weekendEpisodes.best
+    else -> 0
 }

@@ -158,6 +158,21 @@ class ProfileRewardsUiTest {
     }
 
     @Test
+    fun theWeekendBadgeCountsTheWeekendGoingOnNow() {
+        show {
+            ProfileMilestoneSheet(
+                milestone = ProfileMilestone(ProfileMilestoneKind.WeekendBinge, current = 5, earned = 19),
+                isTablet = false,
+                wornFrame = null,
+                onWearFrame = {},
+                onDismiss = {},
+            )
+        }
+        compose.waitUntilAtLeastOneExists(hasText("Level 4 of 5"), 5_000)
+        compose.onNodeWithText("This weekend: 5 / 24").assertExists()
+    }
+
+    @Test
     fun onlyFinishedBadgesGiveAFrame() {
         var worn by mutableStateOf<ProfileAvatarFrame?>(null)
         var opened: ProfileMilestoneKind? = null

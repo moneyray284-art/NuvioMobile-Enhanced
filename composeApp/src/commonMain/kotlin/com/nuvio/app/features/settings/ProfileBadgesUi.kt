@@ -98,6 +98,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.*
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 private val StreakColor = Color(0xFFFFB74D)
@@ -262,6 +263,7 @@ private fun ProfileMilestoneProgress(
     milestone: ProfileMilestone,
     tint: Color,
     modifier: Modifier = Modifier,
+    countText: StringResource = Res.string.profile_insights_milestone_progress,
 ) {
     val tokens = MaterialTheme.nuvio
     Column(
@@ -286,9 +288,9 @@ private fun ProfileMilestoneProgress(
         }
         Text(
             text = if (milestone.completed) {
-                maxOf(milestone.current, milestone.target).toString()
+                maxOf(milestone.current, milestone.earned, milestone.target).toString()
             } else {
-                stringResource(Res.string.profile_insights_milestone_progress, milestone.current, milestone.target)
+                stringResource(countText, milestone.current, milestone.target)
             },
             style = MaterialTheme.typography.labelSmall,
             color = tokens.colors.textMuted,
@@ -615,6 +617,11 @@ private fun ProfileMilestoneLevelRow(
                 milestone = milestone,
                 tint = tint,
                 modifier = Modifier.padding(top = 12.dp),
+                countText = if (milestone.kind == ProfileMilestoneKind.WeekendBinge) {
+                    Res.string.profile_insights_milestone_progress_weekend
+                } else {
+                    Res.string.profile_insights_milestone_progress
+                },
             )
         }
     }

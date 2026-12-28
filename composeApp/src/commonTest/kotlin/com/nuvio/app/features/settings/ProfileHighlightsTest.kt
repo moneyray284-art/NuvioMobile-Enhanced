@@ -197,18 +197,44 @@ class ProfileHighlightsTest {
     }
 
     @Test
-    fun `the best weekend ends with the sunday night`() {
+    fun `a weekend goes from saturday at midnight to the end of the sunday night`() {
         val episodes = listOf(
             "series:a:1:1" to atUtc(2026, 12, 19, hour = 10), // Saturday
             "series:a:1:2" to atUtc(2026, 12, 20, hour = 23), // Sunday
             "series:a:1:3" to atUtc(2026, 12, 21, hour = 1), // still Sunday's night
             "series:a:1:3" to atUtc(2026, 12, 20, hour = 12), // the same episode again
             "series:a:1:4" to atUtc(2026, 12, 21, hour = 9), // Monday
-            "series:a:1:5" to atUtc(2026, 12, 19, hour = 2), // Friday's night
+            "series:a:1:5" to atUtc(2026, 12, 19, hour = 0), // Saturday has just begun
+            "series:a:1:7" to atUtc(2026, 12, 18, hour = 23), // Friday
+            "series:a:1:8" to atUtc(2026, 12, 21, hour = 23), // Monday's night
             "series:a:1:6" to atUtc(2026, 12, 26, hour = 12),
         )
-        assertEquals(3, profileBestWeekendEpisodes(episodes, nowEpochMs = atUtc(2026, 12, 27), timeZone = utc))
-        assertEquals(0, profileBestWeekendEpisodes(emptyList(), nowEpochMs = atUtc(2026, 12, 27), timeZone = utc))
+        fun weekendAt(now: Long) = computeProfileWeekendEpisodes(episodes, nowEpochMs = now, timeZone = utc)
+        assertEquals(ProfileWeekendEpisodes(current = 1, best = 4), weekendAt(atUtc(2026, 12, 27)))
+        // The Sunday night is still the weekend, the morning after it is not.
+        assertEquals(ProfileWeekendEpisodes(current = 1, best = 4), weekendAt(atUtc(2026, 12, 28, hour = 4)))
+        assertEquals(ProfileWeekendEpisodes(current = 0, best = 4), weekendAt(atUtc(2026, 12, 28, hour = 5)))
+        assertEquals(ProfileWeekendEpisodes(current = 0, best = 4), weekendAt(atUtc(2027, 1, 2)))
+        // At the time itself only what was watched until then is there.
+        assertEquals(ProfileWeekendEpisodes(current = 1, best = 1), weekendAt(atUtc(2026, 12, 19, hour = 0)))
+        assertEquals(
+            ProfileWeekendEpisodes(),
+            computeProfileWeekendEpisodes(emptyList(), nowEpochMs = atUtc(2026, 12, 27), timeZone = utc),
+        )
+    }
+
+    @Test
+    fun `the weekend starts over while its levels stay`() {
+        fun weekend(current: Int, best: Int) =
+            buildProfileMilestones(ProfileBadgeCounts(weekendEpisodes = ProfileWeekendEpisodes(current, best)))
+                .first { milestone -> milestone.kind == ProfileMilestoneKind.WeekendBinge }
+        val newWeekend = weekend(current = 0, best = 19)
+        assertEquals(4, newWeekend.reachedLevels)
+        assertEquals(24, newWeekend.target)
+        assertEquals(0f, newWeekend.progress)
+        assertEquals(5, weekend(current = 5, best = 19).current)
+        assertTrue(weekend(current = 24, best = 24).completed)
+        assertTrue(weekend(current = 0, best = 24).completed)
     }
 
     @Test
