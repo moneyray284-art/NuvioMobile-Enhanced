@@ -250,6 +250,7 @@ internal fun PlayerControlActions(
                     currentSpeed = playbackSnapshot.playbackSpeed,
                     onSpeedSelected = onSpeedSelected,
                     onDismiss = onSpeedPickerDismiss,
+                    cinemaMaxHeight = if (cinemaLayout && dockFit == null) cinemaPopoverMaxHeight else Dp.Unspecified,
                 )
             },
         )
@@ -361,12 +362,12 @@ internal fun PlayerControlActions(
     val scrollState = rememberScrollState()
     var expanded by remember(if (cinemaLayout) Unit else hasOverflow) { mutableStateOf(false) }
     if (cinemaLayout) {
-        // Beside the small film the times take the place of the menu there, as the film's own seek bar is right above the strip.
+        // Beside the small film these lists take the place of the menu there, as the film's own seek bar is at the strip.
         val stageMenus = if (dockFit == null) null else LocalStageMenuSlot.current
-        var timesInMenu by remember { mutableStateOf(false) }
-        val showsTimes = expanded && timesInMenu && sleepTimer != null
-        val openTimesBesideFilm = {
-            timesInMenu = true
+        var listInMenu by remember { mutableStateOf<PlayerToolbarButton?>(null) }
+        val shownList = listInMenu.takeIf { expanded }
+        val openBesideFilm: (PlayerToolbarButton) -> Unit = { button ->
+            listInMenu = button
             expanded = true
             onMoreMenuOpenChange(true)
         }
@@ -406,7 +407,7 @@ internal fun PlayerControlActions(
                         showChevron = button.opensCinemaSubPanel(),
                         opensInMenu = button == PlayerToolbarButton.SLEEP_TIMER && stageMenus != null,
                         onClick = if (button == PlayerToolbarButton.SLEEP_TIMER && stageMenus != null) {
-                            openTimesBesideFilm
+                            { openBesideFilm(button) }
                         } else {
                             action.onClick
                         },
@@ -453,9 +454,11 @@ internal fun PlayerControlActions(
             onPictureInPictureClick != null ||
             onCastClick != null
         val hasCinemaMenuContent = showZoomBar || cinemaRows.isNotEmpty() || hasCinemaUtility
-        val timerAction = availableActions[PlayerToolbarButton.SLEEP_TIMER]
-        val timesGoBesideFilm = stageMenus != null && hasCinemaMenuContent
-        val timerInStrip = timerAction in primaryActions
+        val besideFilm = if (stageMenus != null && hasCinemaMenuContent) {
+            listOf(PlayerToolbarButton.SLEEP_TIMER, PlayerToolbarButton.SPEED)
+        } else {
+            emptyList()
+        }
 
         val dismissMenu = {
             expanded = false
@@ -471,11 +474,16 @@ internal fun PlayerControlActions(
                 onMoreMenuOpenChange(false)
             }
         }
-        if (timesGoBesideFilm && sleepTimer?.pickerVisible == true) {
+        val openOverFilm = when {
+            sleepTimer?.pickerVisible == true -> PlayerToolbarButton.SLEEP_TIMER
+            speedPickerVisible -> PlayerToolbarButton.SPEED
+            else -> null
+        }
+        if (openOverFilm != null && openOverFilm in besideFilm) {
             // Still open over the film when that moved aside, for the credits.
-            LaunchedEffect(Unit) {
-                sleepTimer.onDismiss()
-                openTimesBesideFilm()
+            LaunchedEffect(openOverFilm) {
+                if (openOverFilm == PlayerToolbarButton.SPEED) onSpeedPickerDismiss() else sleepTimer?.onDismiss?.invoke()
+                openBesideFilm(openOverFilm)
             }
         }
         Box(
@@ -510,18 +518,18 @@ internal fun PlayerControlActions(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             primaryActions.forEach { action ->
-                                val isTimerBesideFilm = timesGoBesideFilm && action === timerAction
+                                val listButton = besideFilm.firstOrNull { availableActions[it] === action }
                                 Box {
                                     CinemaDockAction(
-                                        action = if (isTimerBesideFilm) {
-                                            action.copy(onClick = { if (showsTimes) dismissMenu() else openTimesBesideFilm() })
+                                        action = if (listButton != null) {
+                                            action.copy(onClick = { if (shownList == listButton) dismissMenu() else openBesideFilm(listButton) })
                                         } else {
                                             action
                                         },
-                                        selected = if (isTimerBesideFilm) showsTimes else action === openAction && !expanded,
+                                        selected = if (listButton != null) shownList == listButton else action === openAction && !expanded,
                                         onInteraction = onInteraction,
                                     )
-                                    if (!isTimerBesideFilm) action.popup?.invoke()
+                                    if (listButton == null) action.popup?.invoke()
                                 }
                             }
                         }
@@ -539,7 +547,7 @@ internal fun PlayerControlActions(
                         Box {
                             IconButton(
                                 onClick = {
-                                    timesInMenu = false
+                                    listInMenu = null
                                     expanded = !expanded
                                     onMoreMenuOpenChange(expanded)
                                     onInteraction()
@@ -549,15 +557,15 @@ internal fun PlayerControlActions(
                                 CinemaDockIcon(
                                     description = stringResource(Res.string.compose_player_more_actions),
                                     icon = Icons.Rounded.MoreHoriz,
-                                    selected = expanded && !(showsTimes && timerInStrip),
+                                    selected = expanded && (shownList == null || primaryActions.none { it === availableActions[shownList] }),
                                 )
                             }
                             // The menu goes away with the tap on its row, so the picker stands at the menu's button.
-                            if (PlayerToolbarButton.SLEEP_TIMER in overflowSet && !timesGoBesideFilm) {
-                                timerAction?.popup?.invoke()
+                            if (PlayerToolbarButton.SLEEP_TIMER in overflowSet && besideFilm.isEmpty()) {
+                                availableActions[PlayerToolbarButton.SLEEP_TIMER]?.popup?.invoke()
                             }
                             if (stageMenus != null) {
-                                val menu = if (showsTimes) {
+                                val menu = if (shownList == PlayerToolbarButton.SLEEP_TIMER && sleepTimer != null) {
                                     StageMenu(dismissMenu, title = sleepTimerHeading(sleepTimer)) {
                                         SleepTimerOptions(
                                             control = sleepTimer.copy(
@@ -566,6 +574,18 @@ internal fun PlayerControlActions(
                                                     dismissMenu()
                                                 },
                                             ),
+                                            besideFilm = true,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                    }
+                                } else if (shownList == PlayerToolbarButton.SPEED) {
+                                    StageMenu(dismissMenu, title = stringResource(Res.string.compose_player_speed)) {
+                                        PlayerSpeedOptions(
+                                            currentSpeed = playbackSnapshot.playbackSpeed,
+                                            onSpeedSelected = { speed ->
+                                                onSpeedSelected(speed)
+                                                dismissMenu()
+                                            },
                                             besideFilm = true,
                                             modifier = Modifier.weight(1f, fill = false),
                                         )

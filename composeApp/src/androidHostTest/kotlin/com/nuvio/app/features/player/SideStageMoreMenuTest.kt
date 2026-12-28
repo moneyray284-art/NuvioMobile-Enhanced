@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -314,6 +315,24 @@ class SideStageMoreMenuTest {
         show(openMenu = false)
         play()
         assertTimesAreBesideTheFilm()
+    }
+
+    @Test
+    fun theSpeedsOpenBesideTheFilmToo() {
+        putInStrip(PlayerToolbarButton.SOURCES, PlayerToolbarButton.SPEED)
+        show(openMenu = false)
+        val button = compose.onNode(hasContentDescription("Playback speed", substring = true) and hasClickAction())
+        button.performClick()
+        play()
+        assertTrue(runtime.isStagePanelOpen(), "the film stays small")
+        assertFalse(runtime.showSpeedPanel, "no list over the film")
+        compose.onAllNodes(isPopup()).assertCountEquals(0)
+        listOf("2x", "0.25x").forEach { speed ->
+            val row = compose.onNodeWithText(speed).performScrollTo().assertIsDisplayed().getBoundsInRoot()
+            assertTrue(row.left >= stage.panel.x && row.right <= stage.panel.x + stage.panel.width)
+        }
+        button.performClick()
+        assertFilmIsFull()
     }
 
     @Test
