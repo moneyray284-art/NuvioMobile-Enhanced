@@ -129,6 +129,7 @@ import com.nuvio.app.features.watched.watchedItemKey
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
+import com.nuvio.app.features.watchprogress.WatchProgressPlaybackSession
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.WatchProgressUiState
 import com.nuvio.app.features.watchprogress.isLiveTvEntry
@@ -319,26 +320,28 @@ private fun ProfileInsightsBody(
     }
     var statsSource by remember { mutableStateOf<ProfileInsightsCore?>(null) }
     var statsFacts by remember { mutableStateOf<Map<String, ProfileTitleFacts>?>(null) }
+    // Null until it is loaded. Without it the history would count more than it should.
+    val countedRecord = remember(watchRecords, activeProfileIndex) { watchRecords[activeProfileIndex]?.counted() }
+    var statsRecord by remember { mutableStateOf<ProfileWatchRecord?>(null) }
     val resolvedStats by produceState(
         ProfileInsightsSnapshotCache.statsFor(activeCore),
         activeCore,
         titleFacts,
-        watchRecord.days,
-        watchRecord.lateNights,
+        countedRecord,
         lookedAt,
     ) {
         val source = activeCore
-        if (source == null) {
+        if (source == null || countedRecord == null) {
             value = null
             return@produceState
         }
         val factsSnapshot = titleFacts
-        val recordSnapshot = watchRecord
-        val computed = withContext(Dispatchers.Default) { source.resolveStats(factsSnapshot, recordSnapshot) }
+        val computed = withContext(Dispatchers.Default) { source.resolveStats(factsSnapshot, countedRecord) }
         ProfileInsightsSnapshotCache.rememberStats(source, computed)
         value = computed
         statsSource = source
         statsFacts = factsSnapshot
+        statsRecord = countedRecord
     }
     val stats = remember(resolvedStats, watchingItems, upcomingEpisodes) {
         (resolvedStats ?: emptyProfileInsightsStats()).copy(
@@ -422,6 +425,7 @@ private fun ProfileInsightsBody(
     val badgeCountsSettled = activeCore != null &&
         statsSource === activeCore &&
         statsFacts === titleFacts &&
+        statsRecord == countedRecord &&
         hydratedRequest === hydrationRequest &&
         !isLoadingFacts
     var newBadgeLevels by remember(activeProfileIndex) { mutableStateOf<Set<ProfileMilestoneKind>>(emptySet()) }
@@ -432,6 +436,7 @@ private fun ProfileInsightsBody(
     }
     LaunchedEffect(badgeCountsSettled, milestones, isPageVisible) {
         if (!badgeCountsSettled || !isPageVisible || ProfileTitleFactsStore.facts.value !== statsFacts) return@LaunchedEffect
+        activeCore?.let { core -> ProfileWatchRecordRepository.keepHistory(activeProfileIndex, core.watchedAtMs) }
         newBadgeLevels += ProfileWatchRecordRepository.rememberBadges(activeProfileIndex, milestones)
     }
     var selectedMilestone by remember(activeProfileIndex) { mutableStateOf<ProfileMilestoneKind?>(null) }
@@ -1631,6 +1636,9 @@ private class ProfileInsightsCore(
     val tasteItemsByKey: Map<String, ProfileInsightPosterItem>,
     val hydrationRequest: ProfileTitleHydrationRequest,
 ) {
+    val watchedAtMs: List<Long>
+        get() = badgeSources.watchedMoments.map { (_, watchedAt) -> watchedAt }
+
     suspend fun resolveStats(
         facts: Map<String, ProfileTitleFacts>,
         watchRecord: ProfileWatchRecord,
@@ -1685,7 +1693,7 @@ private class ProfileInsightsCore(
         val movieShare = if (totalMs > 0L) movieMs.toFloat() / totalMs else movieTitleShare ?: 0.5f
         val now = WatchedClock.nowEpochMs()
         val streak = computeProfileWatchStreak(
-            activityTimestampsMs = badgeSources.watchedMoments.map { (_, watchedAt) -> watchedAt },
+            activityTimestampsMs = watchedAtMs,
             nowEpochMs = now,
             recorded = watchRecord,
         )
@@ -1698,6 +1706,7 @@ private class ProfileInsightsCore(
                 genres = profileGenreTitleCounts(counted),
                 watchedMs = totalMs,
                 nowEpochMs = now,
+                watchRecord = watchRecord,
             ),
             trackedDurationMs = totalMs,
             recentActivityCount = profileCanonicalActivityCount(recentActivityKeys, canonicalKeys),
@@ -1731,6 +1740,7 @@ private class ProfileBadgeSources(
         genres: List<Pair<String, Int>>,
         watchedMs: Long,
         nowEpochMs: Long,
+        watchRecord: ProfileWatchRecord,
     ): ProfileBadgeCounts {
         fun titleCount(keys: List<String>) = keys.mapTo(HashSet()) { key -> canonicalKeys[key] ?: key }.size
         fun List<ProfileCompletedContentItem>.titleKeys() = map { item -> "${item.kind}:${item.id.trim()}" }
@@ -1750,6 +1760,11 @@ private class ProfileBadgeSources(
                     .filter { (key, _) -> key.startsWith("series:") }
                     .map { (key, watchedAt) -> key.profileCanonicalActivityKey(canonicalKeys) to watchedAt },
                 nowEpochMs = nowEpochMs,
+                recorded = watchRecord.copy(
+                    weekendEpisodes = watchRecord.weekendEpisodes.map { episode ->
+                        episode.copy(key = episode.key.profileCanonicalActivityKey(canonicalKeys))
+                    },
+                ),
             ),
             watchedHours = (watchedMs / PROFILE_HOUR_MS).toInt(),
         )
@@ -2424,6 +2439,7 @@ internal suspend fun profileMilestonesNow(profileId: Int): List<ProfileMilestone
     ProfileTitleFactsStore.hydrate(request)
     if (ProfileTitleFactsStore.resumeAtEpochMs.value != null || ProfileRepository.activeProfileId != profileId) return null
     val facts = ProfileTitleFactsStore.facts.value
+    ProfileWatchRecordRepository.keepHistory(profileId, core.watchedAtMs)
     val record = ProfileWatchRecordRepository.records.value[profileId] ?: ProfileWatchRecord()
     val stats = withContext(Dispatchers.Default) { core.resolveStats(facts, record) }
     return buildProfileMilestones(counts = stats.badgeCounts, earned = record.badges)
@@ -2509,28 +2525,23 @@ private fun profileWatchedMoments(
             .filter(WatchProgressEntry::isEffectivelyCompleted)
             .mapNotNull { entry -> entry.profileActivityKey()?.let { key -> key to entry.lastUpdatedEpochMs } }
 
-private fun WatchedItem.profileActivityKey(): String? {
-    if (!isProfileTrackableActivity()) return null
+private fun WatchedItem.profileActivityKey(): String? = profileActivityKey(type, id, season, episode)
+
+private fun WatchProgressEntry.profileActivityKey(): String? =
+    profileActivityKey(parentMetaType, parentMetaId, seasonNumber, episodeNumber)
+
+/** The episode of a playback as the badges count it. A movie is none. */
+internal fun WatchProgressPlaybackSession.profilePlayingEpisode(durationMs: Long): ProfilePlayingEpisode? =
+    profileActivityKey(parentMetaType, parentMetaId, seasonNumber, episodeNumber)
+        ?.takeIf { key -> key.startsWith("series:") }
+        ?.let { key -> ProfilePlayingEpisode(key, durationMs) }
+
+/** One key for a movie or an episode, whether it was marked, played or synced. A series as a whole has none. */
+private fun profileActivityKey(type: String, id: String, season: Int?, episode: Int?): String? {
     val kind = type.profileCompletedContentKind() ?: return null
+    if (kind == "series" && (season == null || episode == null)) return null
     val contentId = id.trim().takeIf { it.isNotBlank() } ?: return null
     return "$kind:$contentId:${season ?: -1}:${episode ?: -1}"
-}
-
-private fun WatchProgressEntry.profileActivityKey(): String? {
-    if (!isProfileTrackableActivity()) return null
-    val kind = parentMetaType.profileCompletedContentKind() ?: return null
-    val contentId = parentMetaId.trim().takeIf { it.isNotBlank() } ?: return null
-    return "$kind:$contentId:${seasonNumber ?: -1}:${episodeNumber ?: -1}"
-}
-
-private fun WatchedItem.isProfileTrackableActivity(): Boolean {
-    val kind = type.profileCompletedContentKind() ?: return false
-    return kind == "movie" || (kind == "series" && season != null && episode != null)
-}
-
-private fun WatchProgressEntry.isProfileTrackableActivity(): Boolean {
-    val kind = parentMetaType.profileCompletedContentKind() ?: return false
-    return kind == "movie" || (kind == "series" && seasonNumber != null && episodeNumber != null)
 }
 
 private fun profileFallbackDurationMs(kind: String?, isEpisode: Boolean): Long = when {

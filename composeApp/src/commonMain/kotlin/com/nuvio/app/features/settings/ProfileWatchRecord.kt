@@ -1,6 +1,8 @@
 package com.nuvio.app.features.settings
 
 import com.nuvio.app.features.profiles.MAX_PROFILES
+import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
+import com.nuvio.app.features.watchprogress.WatchProgressClock
 import kotlin.time.Instant
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -31,6 +33,35 @@ internal data class ProfileWatchRecord(
     /** Found, but not shown yet. */
     val newSecrets: Set<ProfileSecretBadge> = emptySet(),
     val frame: ProfileAvatarFrame? = null,
+    /** From then on only [days], [lateNights] and [weekendEpisodes] tell what was watched, and not the history. */
+    val playedOnlySinceMs: Long? = null,
+    val weekendEpisodes: List<ProfileWeekendEpisode> = emptyList(),
+) {
+    /** Ticking an episode leaves the same time in the history as watching it, which nobody can tell apart later. */
+    fun trustsHistoryAt(epochMs: Long): Boolean = playedOnlySinceMs == null || epochMs <= playedOnlySinceMs
+
+    /** Only what brings a badge further. */
+    fun counted(): ProfileWatchRecord = ProfileWatchRecord(
+        days = days,
+        lateNights = lateNights,
+        playedOnlySinceMs = playedOnlySinceMs,
+        weekendEpisodes = weekendEpisodes.filter(ProfileWeekendEpisode::counts),
+    )
+}
+
+/** How much of an episode ran in the weekend that began on the day [saturday]. */
+internal data class ProfileWeekendEpisode(
+    val key: String,
+    val saturday: Long,
+    val ranMs: Long,
+    /** Since at least half of it ran. */
+    val counts: Boolean,
+)
+
+/** An episode that is playing, with the key the history has for it. */
+internal data class ProfilePlayingEpisode(
+    val key: String,
+    val durationMs: Long,
 )
 
 @Serializable
@@ -43,6 +74,16 @@ private data class StoredProfileWatchRecord(
     @SerialName("u") val newSecrets: List<String> = emptyList(),
     @SerialName("w") val frame: String? = null,
     @SerialName("v") val version: Int = 0,
+    @SerialName("p") val playedOnlySinceMs: Long? = null,
+    @SerialName("e") val weekendEpisodes: List<StoredWeekendEpisode> = emptyList(),
+)
+
+@Serializable
+private data class StoredWeekendEpisode(
+    @SerialName("k") val key: String,
+    @SerialName("s") val saturday: Long,
+    @SerialName("r") val ranMs: Long,
+    @SerialName("c") val counts: Boolean = false,
 )
 
 @Serializable
@@ -81,6 +122,10 @@ internal fun encodeProfileWatchRecord(record: ProfileWatchRecord): String =
                 null -> null
             },
             version = RECORD_VERSION_CURRENT_STREAK,
+            playedOnlySinceMs = record.playedOnlySinceMs,
+            weekendEpisodes = record.weekendEpisodes.map { episode ->
+                StoredWeekendEpisode(episode.key, episode.saturday, episode.ranMs, episode.counts)
+            },
         ),
     )
 
@@ -115,6 +160,10 @@ internal fun decodeProfileWatchRecord(payload: String?): ProfileWatchRecord {
                 .firstOrNull { kind -> kind.name == stored.frame }
                 ?.let(ProfileAvatarFrame::Badge)
         },
+        playedOnlySinceMs = stored.playedOnlySinceMs,
+        weekendEpisodes = stored.weekendEpisodes.map { episode ->
+            ProfileWeekendEpisode(episode.key, episode.saturday, episode.ranMs, episode.counts)
+        },
     )
 }
 
@@ -135,13 +184,32 @@ private const val FINISHED_LATELY_MS = 24L * 60L * 60_000L
 
 private const val SUNRISE_HOUR = 5
 
+/** Some players do not tell how long an episode is. */
+private const val UNKNOWN_EPISODE_MS = 20L * 60_000L
+
+/** The levels of a weekend are kept as soon as the app counts them, so a few weekends are more than enough. */
+private const val WEEKENDS_KEPT_DAYS = 28L
+
 /** Adds up the time really played from the positions the player reports. */
 internal class ProfilePlaybackMeter {
     private var playing: Pair<Int, String>? = null
     private var moment: ProfileWatchMoment? = null
     private var positionMs = 0L
     private var reportedAtMs = 0L
-    private var playedMs = 0L
+    private var dayPlayedMs = 0L
+    private var nightPlayedMs = 0L
+    private var partPlayedMs = 0L
+
+    /** How far the title went since the report before. Skipping ahead is not part of it, playing it faster is. */
+    var ranMs = 0L
+        private set
+
+    val playedEnoughOfTheNight: Boolean
+        get() = nightPlayedMs >= PROFILE_WATCH_DAY_MIN_MS
+
+    /** Since the night began or ended, or the day did. */
+    val playedEnoughOfThisPart: Boolean
+        get() = partPlayedMs >= PROFILE_WATCH_DAY_MIN_MS
 
     /** When something was last playing before the night was over. */
     var nightPlayedAtMs = 0L
@@ -151,44 +219,51 @@ internal class ProfilePlaybackMeter {
     var sawTheYearTurn = false
         private set
 
-    /** Whether enough was played by now, today and in this part of the night. */
+    /** Whether enough was played today by now. */
     fun report(
         profileId: Int,
         videoId: String,
         positionMs: Long,
         nowEpochMs: Long,
         moment: ProfileWatchMoment,
+        speed: Float = 1f,
     ): Boolean {
         val current = profileId to videoId
         val before = this.moment
-        if (moment != before) playedMs = 0L
-        val sample = if (current == playing) {
-            minOf(positionMs - this.positionMs, nowEpochMs - reportedAtMs, WATCH_SAMPLE_MAX_MS).coerceAtLeast(0L)
-        } else {
-            0L
+        if (playing?.first != profileId) {
+            dayPlayedMs = 0L
+            nightPlayedMs = 0L
+            nightPlayedAtMs = 0L
         }
+        if (moment.day != before?.day) dayPlayedMs = 0L
+        if (moment.lateNight != before?.lateNight) nightPlayedMs = 0L
+        if (moment != before || playing?.first != profileId) partPlayedMs = 0L
+        val movedMs = if (current == playing) positionMs - this.positionMs else 0L
+        val passedMs = minOf(nowEpochMs - reportedAtMs, WATCH_SAMPLE_MAX_MS)
+        val sample = minOf(movedMs, passedMs).coerceAtLeast(0L)
+        ranMs = minOf(movedMs, (passedMs * speed.coerceAtLeast(1f)).toLong()).coerceAtLeast(0L)
         if (sample > 0L && moment.lateNight != null) nightPlayedAtMs = nowEpochMs
         sawTheYearTurn = sample > 0L &&
             nowEpochMs - reportedAtMs <= WATCH_BREAK_MAX_MS &&
             before != null &&
             LocalDate.fromEpochDays(before.day).year < LocalDate.fromEpochDays(moment.day).year
-        if (current == playing) {
-            playedMs += sample
-        } else if (playing?.first != profileId) {
-            playedMs = 0L
-            nightPlayedAtMs = 0L
-        }
+        dayPlayedMs += sample
+        if (moment.lateNight != null) nightPlayedMs += sample
+        partPlayedMs += sample
         playing = current
         this.moment = moment
         this.positionMs = positionMs
         reportedAtMs = nowEpochMs
-        return playedMs >= PROFILE_WATCH_DAY_MIN_MS
+        return dayPlayedMs >= PROFILE_WATCH_DAY_MIN_MS
     }
 
     fun reset() {
         playing = null
         moment = null
-        playedMs = 0L
+        dayPlayedMs = 0L
+        nightPlayedMs = 0L
+        partPlayedMs = 0L
+        ranMs = 0L
         nightPlayedAtMs = 0L
         sawTheYearTurn = false
     }
@@ -209,17 +284,23 @@ internal object ProfileWatchRecordRepository {
         profileId: Int,
         videoId: String,
         positionMs: Long,
-        isCompleted: Boolean,
         nowEpochMs: Long,
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
+        speed: Float = 1f,
+        episode: ProfilePlayingEpisode? = null,
     ) {
         synchronized(lock) {
             val moment = profileWatchMoment(nowEpochMs, timeZone)
-            val watched = meter.report(profileId, videoId, positionMs, nowEpochMs, moment)
-            val stayedUp = watched &&
+            val watchedToday = meter.report(profileId, videoId, positionMs, nowEpochMs, moment, speed)
+            val stayedUp = meter.playedEnoughOfThisPart &&
                 Instant.fromEpochMilliseconds(nowEpochMs).toLocalDateTime(timeZone).hour == SUNRISE_HOUR &&
                 nowEpochMs - meter.nightPlayedAtMs <= WATCH_BREAK_MAX_MS
-            if (watched || isCompleted) record(profileId, moment)
+            record(
+                profileId = profileId,
+                day = moment.day.takeIf { watchedToday },
+                lateNight = moment.lateNight.takeIf { meter.playedEnoughOfTheNight },
+            )
+            episode?.let { recordRun(profileId, it, meter.ranMs, moment) }
             if (stayedUp) find(profileId, ProfileSecretBadge.Sunrise)
             if (meter.sawTheYearTurn) find(profileId, ProfileSecretBadge.HappyNewYear)
         }
@@ -258,10 +339,38 @@ internal object ProfileWatchRecordRepository {
     /** For a player that only tells how far it got once it is closed. */
     fun recordWatched(
         profileId: Int,
+        playedMs: Long,
         nowEpochMs: Long,
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
+        episode: ProfilePlayingEpisode? = null,
     ) {
-        synchronized(lock) { record(profileId, profileWatchMoment(nowEpochMs, timeZone)) }
+        synchronized(lock) {
+            val moment = profileWatchMoment(nowEpochMs, timeZone)
+            if (playedMs >= PROFILE_WATCH_DAY_MIN_MS) record(profileId, moment.day, moment.lateNight)
+            episode?.let { recordRun(profileId, it, playedMs, moment) }
+        }
+    }
+
+    /**
+     * Keeps the days the history has from before only playing counted. Marking a whole show gives all its
+     * episodes a new date, and the days they were watched on would be gone with the old ones.
+     */
+    fun keepHistory(
+        profileId: Int,
+        activityTimestampsMs: Iterable<Long>,
+        timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    ) {
+        synchronized(lock) {
+            val current = loaded(profileId)
+            val moments = activityTimestampsMs
+                .filter { epochMs -> epochMs > 0L && current.trustsHistoryAt(epochMs) }
+                .map { epochMs -> profileWatchMoment(epochMs, timeZone) }
+            val updated = current.copy(
+                days = current.days + moments.map(ProfileWatchMoment::day),
+                lateNights = current.lateNights + moments.mapNotNull(ProfileWatchMoment::lateNight),
+            )
+            if (updated != current) store(profileId, updated)
+        }
     }
 
     /** Keeps the levels reached, which only ever go up, and tells which badges got a new one. */
@@ -293,13 +402,31 @@ internal object ProfileWatchRecordRepository {
         }
     }
 
-    private fun record(profileId: Int, moment: ProfileWatchMoment) {
+    private fun record(profileId: Int, day: Long?, lateNight: Long?) {
         val current = loaded(profileId)
         val updated = current.copy(
-            days = current.days + moment.day,
-            lateNights = moment.lateNight?.let { night -> current.lateNights + night } ?: current.lateNights,
+            days = current.days + listOfNotNull(day),
+            lateNights = current.lateNights + listOfNotNull(lateNight),
         )
         if (updated != current) store(profileId, updated)
+    }
+
+    private fun recordRun(profileId: Int, episode: ProfilePlayingEpisode, ranMs: Long, moment: ProfileWatchMoment) {
+        val saturday = moment.weekend() ?: return
+        if (ranMs <= 0L || isShortPlaceholderDuration(episode.durationMs)) return
+        val current = loaded(profileId)
+        val before = current.weekendEpisodes.find { it.key == episode.key && it.saturday == saturday }
+        if (before?.counts == true) return
+        val allMs = (before?.ranMs ?: 0L) + ranMs
+        val durationMs = episode.durationMs.takeIf { it > 0L } ?: UNKNOWN_EPISODE_MS
+        val updated = ProfileWeekendEpisode(
+            key = episode.key,
+            saturday = saturday,
+            ranMs = allMs,
+            counts = allMs * 2 >= durationMs,
+        )
+        val others = current.weekendEpisodes.filter { it != before && saturday - it.saturday <= WEEKENDS_KEPT_DAYS }
+        store(profileId, current.copy(weekendEpisodes = others + updated))
     }
 
     private fun find(profileId: Int, secret: ProfileSecretBadge) {
@@ -311,10 +438,17 @@ internal object ProfileWatchRecordRepository {
         )
     }
 
-    private fun loaded(profileId: Int): ProfileWatchRecord =
-        _records.value[profileId]
-            ?: decodeProfileWatchRecord(ProfileWatchRecordStorage.loadPayload(profileId))
-                .also { record -> _records.value += profileId to record }
+    private fun loaded(profileId: Int): ProfileWatchRecord {
+        _records.value[profileId]?.let { return it }
+        val record = decodeProfileWatchRecord(ProfileWatchRecordStorage.loadPayload(profileId))
+        if (record.playedOnlySinceMs != null) {
+            _records.value += profileId to record
+            return record
+        }
+        // What was watched before this was kept is only in the history, so up to now that counts.
+        return record.copy(playedOnlySinceMs = WatchProgressClock.nowEpochMs())
+            .also { started -> store(profileId, started) }
+    }
 
     private fun store(profileId: Int, record: ProfileWatchRecord) {
         _records.value += profileId to record

@@ -542,7 +542,10 @@ internal fun ProfileMilestoneSheet(
                 }
             }
             Text(
-                text = stringResource(Res.string.profile_insights_milestone_keep),
+                text = listOfNotNull(
+                    milestone.kind.playedOnlyNote()?.let { note -> stringResource(note) },
+                    stringResource(Res.string.profile_insights_milestone_keep),
+                ).joinToString("\n"),
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.colors.textMuted,
                 textAlign = TextAlign.Center,
@@ -932,6 +935,13 @@ private fun ProfileMilestone.levelLabel(): String = when {
     completed -> stringResource(Res.string.profile_insights_milestone_all_levels)
     unlocked -> stringResource(Res.string.profile_insights_milestone_level, reachedLevels, kind.levels.size)
     else -> stringResource(Res.string.profile_insights_milestone_locked)
+}
+
+/** For the badges that go by what was really played. */
+private fun ProfileMilestoneKind.playedOnlyNote(): StringResource? = when (this) {
+    ProfileMilestoneKind.Streak, ProfileMilestoneKind.NightOwl -> Res.string.profile_insights_milestone_played_day
+    ProfileMilestoneKind.WeekendBinge -> Res.string.profile_insights_milestone_played_episode
+    else -> null
 }
 
 @Composable

@@ -223,6 +223,7 @@ import com.nuvio.app.features.watching.application.canMarkWatched
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
 import com.nuvio.app.features.watchprogress.ResumePromptRepository
+import com.nuvio.app.features.watchprogress.WatchProgressClock
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.WatchProgressSourceCoordinator
 import com.nuvio.app.features.watchprogress.continueWatchingItemKey
@@ -867,8 +868,9 @@ internal fun MainAppContent(
     var resumePromptItem by remember { mutableStateOf<ContinueWatchingItem?>(null) }
     var lastExternalPlayerLaunch by remember { mutableStateOf<PlayerLaunch?>(null) }
     var lastExternalContentEndSeconds by remember { mutableStateOf<Double?>(null) }
+    var lastExternalPlayerStartedAtMs by remember { mutableStateOf(0L) }
     val activePlaybackProfileId = activeProfileIndex ?: ProfileRepository.activeProfileId
-    val launchExternalPlayer = rememberExternalPlayerLauncher { result ->
+    val startExternalPlayer = rememberExternalPlayerLauncher { result ->
         // Back from the external player: nothing plays its Usenet session any more.
         UsenetPlayback.release(lastExternalPlayerLaunch?.sourceUrl)
         if (result != null) {
@@ -881,9 +883,16 @@ internal fun MainAppContent(
                         ?: lastExternalPlayerLaunch?.initialPositionMs
                         ?: 0L,
                     contentEndSeconds = result.contentEndSeconds ?: lastExternalContentEndSeconds,
+                    startedAtMs = result.startedAtMs.takeIf { it > 0L } ?: lastExternalPlayerStartedAtMs,
                 )
                 result.callbackId?.let(infusePlaybackCallbacks::consume)
             }
+        }
+    }
+    val launchExternalPlayer = remember(startExternalPlayer) {
+        { player: ExternalPlayerIntentResult.Success ->
+            lastExternalPlayerStartedAtMs = WatchProgressClock.nowEpochMs()
+            startExternalPlayer(player)
         }
     }
     val continueWatchingPreferencesUiState by remember {

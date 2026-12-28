@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.watchprogress.WatchProgressClock
 import com.nuvio.app.features.watchprogress.WatchProgressPlaybackSession
 import io.ktor.http.Url
 import io.ktor.http.encodeURLParameter
@@ -21,6 +22,7 @@ internal data class InfusePlaybackSession(
     val failed: Boolean = false,
     val startPositionMs: Long = 0L,
     val contentEndSeconds: Double? = null,
+    val startedAtMs: Long = 0L,
 ) {
     fun playbackResult(): ExternalPlaybackResult? = returnedPositionMs?.let {
         ExternalPlaybackResult(
@@ -31,6 +33,7 @@ internal data class InfusePlaybackSession(
             callbackId = id,
             startPositionMs = startPositionMs,
             contentEndSeconds = contentEndSeconds,
+            startedAtMs = startedAtMs,
         )
     }
 }
@@ -56,6 +59,7 @@ internal class InfusePlaybackCallbacks(
             durationMs = request.durationMs?.takeIf { it > 0L },
             startPositionMs = request.resumePositionMs.coerceAtLeast(0L),
             contentEndSeconds = request.contentEndSeconds,
+            startedAtMs = WatchProgressClock.nowEpochMs(),
         )
         save(json.encodeToString(session))
         pending.value = null

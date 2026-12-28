@@ -90,6 +90,8 @@
     <string name="profile_insights_milestone_all_levels">All levels earned</string>
     <string name="profile_insights_milestone_progress">%1$d / %2$d</string>
     <string name="profile_insights_milestone_progress_weekend">This weekend: %1$d / %2$d</string>
+    <string name="profile_insights_milestone_played_day">Five minutes played in the app are enough. Marking something as watched does not count.</string>
+    <string name="profile_insights_milestone_played_episode">An episode counts once half of it has played in the app. Marking it as watched does not count.</string>
     <string name="profile_insights_milestone_keep">Levels you earn stay yours</string>
     <string name="profile_insights_new_level_title">New badge level!</string>
     <string name="profile_insights_new_levels_title">%1$d badges leveled up!</string>

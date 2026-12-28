@@ -129,9 +129,7 @@ private fun profileActivity(profileId: Int): Flow<ProfileActivity> = combine(
     ProfileWatchRecordRepository.records
         .map { records ->
             // What was earned or put on brings no badge further.
-            records[profileId]?.run {
-                ProfileWatchRecord(days = days, lateNights = lateNights, finishedLately = finishedLately)
-            } ?: ProfileWatchRecord()
+            records[profileId]?.run { counted().copy(finishedLately = finishedLately) } ?: ProfileWatchRecord()
         }
         .distinctUntilChanged(),
     ::ProfileActivity,

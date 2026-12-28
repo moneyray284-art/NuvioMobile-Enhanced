@@ -108,6 +108,48 @@ class ProfileHighlightsTest {
     }
 
     @Test
+    fun `from then on only what was played counts and not what was ticked`() {
+        val today = profileWatchMoment(atUtc(2026, 12, 27), utc).day
+        val recorded = ProfileWatchRecord(
+            days = setOf(today),
+            playedOnlySinceMs = atUtc(2026, 12, 25),
+            weekendEpisodes = listOf(
+                ProfileWeekendEpisode("series:tt1:1:1", saturday = today - 1, ranMs = 1, counts = true),
+                ProfileWeekendEpisode("series:tt1:1:2", saturday = today - 1, ranMs = 1, counts = false),
+            ),
+        )
+        val ticked = listOf(atUtc(2026, 12, 24), atUtc(2026, 12, 25), atUtc(2026, 12, 26), atUtc(2026, 12, 27, hour = 23))
+        val now = atUtc(2026, 12, 27, hour = 23)
+        val streak = computeProfileWatchStreak(ticked, nowEpochMs = now, timeZone = utc, recorded = recorded)
+        // Nothing was played on the 26th.
+        assertEquals(ProfileWatchStreak(currentDays = 1, lateNights = 0), streak)
+        assertEquals(
+            4,
+            computeProfileWatchStreak(
+                ticked,
+                nowEpochMs = now,
+                timeZone = utc,
+                recorded = recorded.copy(days = setOf(today - 1, today)),
+            ).currentDays,
+        )
+        val episodes = ticked.mapIndexed { index, at -> "series:tt2:1:$index" to at }
+        assertEquals(
+            ProfileWeekendEpisodes(current = 1, best = 1),
+            computeProfileWeekendEpisodes(episodes, nowEpochMs = now, timeZone = utc, recorded = recorded),
+        )
+        // One from before then is not counted twice.
+        assertEquals(
+            ProfileWeekendEpisodes(current = 2, best = 2),
+            computeProfileWeekendEpisodes(
+                episodes = listOf("series:tt1:1:1", "series:tt1:1:3").map { key -> key to atUtc(2026, 12, 26) },
+                nowEpochMs = now,
+                timeZone = utc,
+                recorded = recorded.copy(playedOnlySinceMs = atUtc(2026, 12, 26)),
+            ),
+        )
+    }
+
+    @Test
     fun `an evening watched five minutes at a time counts once enough was played`() {
         val meter = ProfilePlaybackMeter()
         val start = atUtc(2026, 12, 27)
@@ -140,6 +182,8 @@ class ProfileHighlightsTest {
             days = setOf(20_000L, 20_001L),
             lateNights = setOf(20_000L),
             badges = mapOf(ProfileMilestoneKind.Marathoner to 500),
+            playedOnlySinceMs = 1_798_372_800_000L,
+            weekendEpisodes = listOf(ProfileWeekendEpisode("series:tt1:1:1", saturday = 20_000L, ranMs = 5L, counts = true)),
         )
         assertEquals(record, decodeProfileWatchRecord(encodeProfileWatchRecord(record)))
         assertEquals(ProfileWatchRecord(), decodeProfileWatchRecord("not json"))

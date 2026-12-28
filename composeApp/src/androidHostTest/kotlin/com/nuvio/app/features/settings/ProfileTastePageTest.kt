@@ -372,7 +372,7 @@ class ProfileTastePageTest {
     @Test
     fun aStreakComesFromTheDaysSomethingWasPlayed() {
         val profile = ProfileRepository.activeProfileId
-        (0..3).forEach { daysAgo -> ProfileWatchRecordRepository.recordWatched(profile, now - daysAgo * day) }
+        (0..3).forEach { daysAgo -> ProfileWatchRecordRepository.recordWatched(profile, PROFILE_WATCH_DAY_MIN_MS, now - daysAgo * day) }
         show()
         compose.waitUntilAtLeastOneExists(hasContentDescription("4-day streak"), 10_000)
     }
@@ -382,7 +382,7 @@ class ProfileTastePageTest {
         val profile = ProfileRepository.activeProfileId
         // 13 days up to now, and 25 in a row before that.
         ((0..12) + (20..44)).forEach { daysAgo ->
-            ProfileWatchRecordRepository.recordWatched(profile, now - daysAgo * day)
+            ProfileWatchRecordRepository.recordWatched(profile, PROFILE_WATCH_DAY_MIN_MS, now - daysAgo * day)
         }
         show()
         compose.waitUntilAtLeastOneExists(hasContentDescription("13-day streak"), 10_000)
@@ -394,7 +394,7 @@ class ProfileTastePageTest {
     @Test
     @Config(qualifiers = "w320dp-h640dp-xhdpi")
     fun theStreakLeavesTheHeaderOfANarrowPhoneAsItWas() {
-        ProfileWatchRecordRepository.recordWatched(ProfileRepository.activeProfileId, now)
+        ProfileWatchRecordRepository.recordWatched(ProfileRepository.activeProfileId, PROFILE_WATCH_DAY_MIN_MS, now)
         compose.setContent {
             NuvioTheme {
                 LazyColumn(Modifier.fillMaxSize()) {

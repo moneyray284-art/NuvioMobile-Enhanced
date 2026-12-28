@@ -103,8 +103,8 @@ internal fun profileWatchMoment(epochMs: Long, timeZone: TimeZone): ProfileWatch
 }
 
 /**
- * Counts the days in a row with something watched up to now, from the times the history still has and
- * the days [recorded] while playing.
+ * Counts the days in a row with something watched up to now, from the days [recorded] while playing and
+ * the times the history has from before that.
  */
 internal fun computeProfileWatchStreak(
     activityTimestampsMs: Iterable<Long>,
@@ -115,7 +115,7 @@ internal fun computeProfileWatchStreak(
     if (nowEpochMs <= 0L) return ProfileWatchStreak()
     val today = profileWatchMoment(nowEpochMs, timeZone).day
     val moments = activityTimestampsMs
-        .filter { epochMs -> epochMs > 0L }
+        .filter { epochMs -> epochMs > 0L && recorded.trustsHistoryAt(epochMs) }
         .map { epochMs -> profileWatchMoment(epochMs, timeZone) }
         // Ignore future timestamps caused by clock skew so they cannot inflate streaks.
         .filter { moment -> moment.day <= today }
@@ -142,22 +142,29 @@ private fun Set<Long>.daysInARowUntil(last: Long): Int {
 }
 
 /** The Saturday of the weekend this is in. It starts at midnight and ends when the Sunday night does. */
-private fun ProfileWatchMoment.weekend(): Long? = when (LocalDate.fromEpochDays(day).dayOfWeek) {
+internal fun ProfileWatchMoment.weekend(): Long? = when (LocalDate.fromEpochDays(day).dayOfWeek) {
     DayOfWeek.SATURDAY -> day
     DayOfWeek.SUNDAY -> day - 1L
     DayOfWeek.MONDAY -> (day - 2L).takeIf { lateNight == day - 1L }
     else -> null
 }
 
-/** How many episodes were watched in one weekend, each counted once. */
+/**
+ * How many episodes were watched in one weekend, each counted once: the ones [recorded] while playing and
+ * the ones the history has from before that.
+ */
 internal fun computeProfileWeekendEpisodes(
     episodes: List<Pair<String, Long>>,
     nowEpochMs: Long,
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    recorded: ProfileWatchRecord = ProfileWatchRecord(),
 ): ProfileWeekendEpisodes {
     val byWeekend = HashMap<Long, MutableSet<String>>()
+    recorded.weekendEpisodes.filter(ProfileWeekendEpisode::counts).forEach { episode ->
+        byWeekend.getOrPut(episode.saturday) { mutableSetOf() } += episode.key
+    }
     episodes.forEach { (key, watchedAt) ->
-        if (watchedAt !in 1L..nowEpochMs) return@forEach
+        if (watchedAt !in 1L..nowEpochMs || !recorded.trustsHistoryAt(watchedAt)) return@forEach
         val weekend = profileWatchMoment(watchedAt, timeZone).weekend() ?: return@forEach
         byWeekend.getOrPut(weekend) { mutableSetOf() } += key
     }

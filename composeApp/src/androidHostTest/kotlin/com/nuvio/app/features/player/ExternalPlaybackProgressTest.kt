@@ -124,6 +124,21 @@ class ExternalPlaybackProgressTest {
     }
 
     @Test
+    fun skippingThroughAnotherPlayerIsNotPlaying() {
+        val minute = 60_000L
+        val halfway = ExternalPlaybackResult(30 * minute, 60 * minute, endedByUser = true)
+        assertEquals(20 * minute, halfway.playedMs(startPositionMs = 10 * minute, openedForMs = 25 * minute))
+        assertEquals(minute, halfway.playedMs(startPositionMs = 0L, openedForMs = minute))
+        // Nobody knows when it was opened, or it was closed before the place it was started at.
+        assertEquals(30 * minute, halfway.playedMs(startPositionMs = 0L, openedForMs = null))
+        assertEquals(0L, halfway.playedMs(startPositionMs = 40 * minute, openedForMs = 5 * minute))
+        // MX Player tells the end, but not where it is.
+        val ended = ExternalPlaybackResult(0L, null, endedByUser = false)
+        assertEquals(25 * minute, ended.playedMs(startPositionMs = 0L, openedForMs = 25 * minute))
+        assertEquals(0L, ended.playedMs(startPositionMs = 0L, openedForMs = null))
+    }
+
+    @Test
     fun mxPlayerCompletionClearsEarlierResumeProgress() = runBlocking {
         recordExternalPlaybackProgress(ExternalPlaybackResult(1_080_000L, 3_600_000L, endedByUser = true), session())
         assertNotNull(WatchProgressRepository.progressForVideo("tt123"))

@@ -170,6 +170,7 @@ class ProfileRewardsUiTest {
         }
         compose.waitUntilAtLeastOneExists(hasText("Level 4 of 5"), 5_000)
         compose.onNodeWithText("This weekend: 5 / 24").assertExists()
+        compose.onNodeWithText("Marking it as watched does not count", substring = true).assertExists()
     }
 
     @Test
