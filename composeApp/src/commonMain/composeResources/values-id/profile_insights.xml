@@ -64,6 +64,8 @@
     <string name="profile_insights_level_up_title">%1$s level %2$d!</string>
     <string name="profile_insights_frame_title">Bingkai avatar</string>
     <string name="profile_insights_frame_subtitle">Selesaikan lencana untuk memakai bingkainya</string>
+    <string name="profile_insights_frame_wave">Gelombang</string>
+    <string name="profile_insights_frame_laurel">Laurel</string>
     <string name="profile_insights_frame_none">Tanpa bingkai</string>
     <string name="profile_insights_frame_secret">Rahasia</string>
     <string name="profile_insights_frame_wearing">Dipakai</string>

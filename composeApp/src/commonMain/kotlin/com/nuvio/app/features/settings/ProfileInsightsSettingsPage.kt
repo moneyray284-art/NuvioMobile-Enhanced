@@ -489,6 +489,7 @@ private fun ProfileInsightsBody(
                 ProfileHeroAvatar(
                     look = avatarLook,
                     frame = watchRecord.frame,
+                    shape = watchRecord.frameShape,
                     isTablet = isTablet,
                     streakDays = stats.streak.currentDays,
                     onClick = { showFrames = true },
@@ -559,6 +560,7 @@ private fun ProfileInsightsBody(
                     milestones = milestones,
                     onMilestoneClick = { milestone -> selectedMilestone = milestone.kind },
                     foundSecrets = watchRecord.secrets,
+                    wornFrame = watchRecord.frame,
                     onSecretClick = { secret -> openedSecret = ProfileSecretChoice(secret) },
                 )
             }
@@ -601,8 +603,10 @@ private fun ProfileInsightsBody(
             milestones = milestones,
             hasSecretFrame = watchRecord.secrets.isNotEmpty(),
             wornFrame = watchRecord.frame,
+            shape = watchRecord.frameShape,
             isTablet = isTablet,
             onWearFrame = onWearFrame,
+            onShapeChange = { shape -> ProfileWatchRecordRepository.shapeFrame(activeProfileIndex, shape) },
             onLockedClick = { milestone ->
                 showFrames = false
                 selectedMilestone = milestone.kind
@@ -962,6 +966,7 @@ private fun ProfileInsightsHeroCinematic(
 private fun ProfileHeroAvatar(
     look: ProfileAvatarLook,
     frame: ProfileAvatarFrame?,
+    shape: ProfileFrameShape,
     isTablet: Boolean,
     streakDays: Int,
     onClick: () -> Unit,
@@ -975,6 +980,7 @@ private fun ProfileHeroAvatar(
             look = look,
             size = if (isTablet) 92.dp else 78.dp,
             frame = frame,
+            shape = shape,
             modifier = Modifier.clickable(
                 interactionSource = null,
                 indication = null,

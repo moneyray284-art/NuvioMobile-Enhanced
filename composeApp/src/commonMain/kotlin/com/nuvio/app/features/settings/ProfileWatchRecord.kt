@@ -33,6 +33,7 @@ internal data class ProfileWatchRecord(
     /** Found, but not shown yet. */
     val newSecrets: Set<ProfileSecretBadge> = emptySet(),
     val frame: ProfileAvatarFrame? = null,
+    val frameShape: ProfileFrameShape = ProfileFrameShape.Wave,
     /** From then on only [days], [lateNights] and [weekendEpisodes] tell what was watched, and not the history. */
     val playedOnlySinceMs: Long? = null,
     val weekendEpisodes: List<ProfileWeekendEpisode> = emptyList(),
@@ -73,6 +74,7 @@ private data class StoredProfileWatchRecord(
     @SerialName("s") val secrets: List<String> = emptyList(),
     @SerialName("u") val newSecrets: List<String> = emptyList(),
     @SerialName("w") val frame: String? = null,
+    @SerialName("l") val frameShape: String? = null,
     @SerialName("v") val version: Int = 0,
     @SerialName("p") val playedOnlySinceMs: Long? = null,
     @SerialName("e") val weekendEpisodes: List<StoredWeekendEpisode> = emptyList(),
@@ -121,6 +123,7 @@ internal fun encodeProfileWatchRecord(record: ProfileWatchRecord): String =
                 ProfileAvatarFrame.Secret -> SECRET_FRAME
                 null -> null
             },
+            frameShape = record.frameShape.name,
             version = RECORD_VERSION_CURRENT_STREAK,
             playedOnlySinceMs = record.playedOnlySinceMs,
             weekendEpisodes = record.weekendEpisodes.map { episode ->
@@ -160,6 +163,8 @@ internal fun decodeProfileWatchRecord(payload: String?): ProfileWatchRecord {
                 .firstOrNull { kind -> kind.name == stored.frame }
                 ?.let(ProfileAvatarFrame::Badge)
         },
+        frameShape = ProfileFrameShape.entries.firstOrNull { shape -> shape.name == stored.frameShape }
+            ?: ProfileFrameShape.Wave,
         playedOnlySinceMs = stored.playedOnlySinceMs,
         weekendEpisodes = stored.weekendEpisodes.map { episode ->
             ProfileWeekendEpisode(episode.key, episode.saturday, episode.ranMs, episode.counts)
@@ -351,6 +356,13 @@ internal object ProfileWatchRecordRepository {
         synchronized(lock) {
             val current = loaded(profileId)
             if (current.frame != frame) store(profileId, current.copy(frame = frame))
+        }
+    }
+
+    fun shapeFrame(profileId: Int, shape: ProfileFrameShape) {
+        synchronized(lock) {
+            val current = loaded(profileId)
+            if (current.frameShape != shape) store(profileId, current.copy(frameShape = shape))
         }
     }
 

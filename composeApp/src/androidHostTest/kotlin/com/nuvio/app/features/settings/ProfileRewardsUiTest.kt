@@ -2,6 +2,7 @@ package com.nuvio.app.features.settings
 
 import android.app.Application
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -11,9 +12,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
@@ -21,10 +25,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.memory.PlaybackActivity
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.ui.NuvioToastController
@@ -32,6 +38,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +47,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -176,6 +184,7 @@ class ProfileRewardsUiTest {
     @Test
     fun onlyFinishedBadgesGiveAFrame() {
         var worn by mutableStateOf<ProfileAvatarFrame?>(null)
+        var shape by mutableStateOf(ProfileFrameShape.Wave)
         var opened: ProfileMilestoneKind? = null
         show {
             ProfileFramesSheet(
@@ -183,8 +192,10 @@ class ProfileRewardsUiTest {
                 milestones = milestones(),
                 hasSecretFrame = false,
                 wornFrame = worn,
+                shape = shape,
                 isTablet = false,
                 onWearFrame = { frame -> worn = frame },
+                onShapeChange = { choice -> shape = choice },
                 onLockedClick = { milestone -> opened = milestone.kind },
                 onDismiss = {},
             )
@@ -196,6 +207,13 @@ class ProfileRewardsUiTest {
         compose.waitForIdle()
         assertEquals(ProfileAvatarFrame.Badge(ProfileMilestoneKind.Explorer), worn)
         compose.onNode(hasText("Explorer") and hasText("Wearing")).assertIsSelected()
+        // Another look keeps the frame that is worn.
+        compose.onNodeWithText("Wave").assertIsSelected()
+        compose.onNodeWithText("Laurel").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(ProfileFrameShape.Laurel, shape)
+        compose.onNodeWithText("Laurel").assertIsSelected()
+        compose.onNode(hasText("Explorer") and hasText("Wearing")).assertIsSelected()
         compose.onNodeWithText("2 of 7").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(ProfileMilestoneKind.Marathoner, opened)
@@ -203,6 +221,30 @@ class ProfileRewardsUiTest {
         compose.onNodeWithText("None").performScrollTo().performClick()
         compose.waitForIdle()
         assertNull(worn)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onlyTheBadgeOfTheWornFrameTwinkles() {
+        compose.mainClock.autoAdvance = false
+        show {
+            Column {
+                listOf(true, false).forEach { isWorn ->
+                    ProfileBadgeEmblem(
+                        milestone = ProfileMilestone(ProfileMilestoneKind.Explorer, 20),
+                        size = 68.dp,
+                        modifier = Modifier.testTag("worn $isWorn"),
+                        isWorn = isWorn,
+                    )
+                }
+            }
+        }
+        fun pixels(tag: String) = compose.onNodeWithTag(tag).captureToImage().toPixelMap().buffer.toList()
+        compose.mainClock.advanceTimeBy(100)
+        val (worn, other) = listOf("worn true", "worn false").map(::pixels)
+        compose.mainClock.advanceTimeBy(900)
+        assertNotEquals(worn, pixels("worn true"))
+        assertEquals(other, pixels("worn false"))
     }
 
     @Test

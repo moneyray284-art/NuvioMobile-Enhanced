@@ -65,6 +65,7 @@ class ProfileSecretBadgesTest {
             secrets = setOf(ProfileSecretBadge.Sunrise, ProfileSecretBadge.TimeWarp),
             newSecrets = setOf(ProfileSecretBadge.TimeWarp),
             frame = ProfileAvatarFrame.Badge(ProfileMilestoneKind.Explorer),
+            frameShape = ProfileFrameShape.Laurel,
         )
         assertEquals(record, decodeProfileWatchRecord(encodeProfileWatchRecord(record)))
         val rainbow = record.copy(frame = ProfileAvatarFrame.Secret)

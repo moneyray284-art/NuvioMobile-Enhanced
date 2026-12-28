@@ -4,6 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -142,6 +145,7 @@ internal fun ProfileMilestonesRow(
     milestones: List<ProfileMilestone>,
     onMilestoneClick: (ProfileMilestone) -> Unit,
     foundSecrets: Set<ProfileSecretBadge> = emptySet(),
+    wornFrame: ProfileAvatarFrame? = null,
     onSecretClick: (ProfileSecretBadge?) -> Unit = {},
 ) {
     Row(
@@ -152,13 +156,21 @@ internal fun ProfileMilestonesRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         foundSecrets.forEach { secret ->
-            ProfileSecretBadgeCard(secret = secret, onClick = { onSecretClick(secret) })
+            ProfileSecretBadgeCard(
+                secret = secret,
+                isWorn = wornFrame == ProfileAvatarFrame.Secret,
+                onClick = { onSecretClick(secret) },
+            )
         }
         milestones.forEach { milestone ->
-            ProfileMilestoneCard(milestone = milestone, onClick = { onMilestoneClick(milestone) })
+            ProfileMilestoneCard(
+                milestone = milestone,
+                isWorn = wornFrame == ProfileAvatarFrame.Badge(milestone.kind),
+                onClick = { onMilestoneClick(milestone) },
+            )
         }
         repeat(ProfileSecretBadge.entries.size - foundSecrets.size) {
-            ProfileSecretBadgeCard(secret = null, onClick = { onSecretClick(null) })
+            ProfileSecretBadgeCard(secret = null, isWorn = false, onClick = { onSecretClick(null) })
         }
     }
 }
@@ -166,12 +178,13 @@ internal fun ProfileMilestonesRow(
 @Composable
 private fun ProfileMilestoneCard(
     milestone: ProfileMilestone,
+    isWorn: Boolean,
     onClick: () -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
     val tint = milestone.tint(tokens.colors.accent)
     ProfileBadgeCard(
-        emblem = { size -> ProfileBadgeEmblem(milestone = milestone, size = size) },
+        emblem = { size -> ProfileBadgeEmblem(milestone = milestone, size = size, isWorn = isWorn) },
         title = milestone.title(),
         label = milestone.levelLabel(),
         tint = tint.takeIf { milestone.unlocked },
@@ -301,13 +314,15 @@ private fun ProfileMilestoneProgress(
 
 /**
  * The badge as a medal in a ring with one piece for every level. The piece being worked on fills up as it
- * goes, and every level gives the medal one more petal and another metal.
+ * goes, and every level gives the medal one more petal and another metal. The stars of a finished one
+ * twinkle while its frame [isWorn].
  */
 @Composable
 internal fun ProfileBadgeEmblem(
     milestone: ProfileMilestone,
     size: Dp,
     modifier: Modifier = Modifier,
+    isWorn: Boolean = false,
 ) {
     val tokens = MaterialTheme.nuvio
     val tint = milestone.tint(tokens.colors.accent)
@@ -315,6 +330,7 @@ internal fun ProfileBadgeEmblem(
     val lockedFace = lerp(tokens.colors.surface, tint, 0.14f)
     val icon = milestone.kind.icon()
     val iconModifier = Modifier.size(size * 0.32f)
+    val twinkle = rememberTwinkle(isWorn = isWorn)
     Box(
         modifier = modifier
             .size(size)
@@ -331,7 +347,7 @@ internal fun ProfileBadgeEmblem(
                         drawPath(medal, lockedFace)
                         drawPath(medal, tint.copy(alpha = 0.25f), style = Stroke(1.dp.toPx()))
                     }
-                    if (milestone.completed) drawSparkles()
+                    if (milestone.completed) drawSparkles(twinkle())
                 }
             },
         contentAlignment = Alignment.Center,
@@ -443,15 +459,35 @@ private fun DrawScope.drawMedal(medal: Path, face: Path, tint: Color, isDiamond:
     }
 }
 
+private const val TWINKLE_MS = 2_600
+
+/**
+ * Where the stars of [drawSparkles] are in their twinkle, from 0 to 1. Only those of the frame that is worn
+ * move, and for whoever wants less motion none of them do. Null while they stand still.
+ */
+@Composable
+internal fun rememberTwinkle(isWorn: Boolean): () -> Float? {
+    val moves = remember { !isReducedMotionEnabled() }
+    if (!isWorn || !moves) return { null }
+    val twinkle = rememberInfiniteTransition().animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(TWINKLE_MS, easing = LinearEasing)),
+    )
+    return { twinkle.value }
+}
+
 /** A badge with nothing left to earn glints. */
-internal fun DrawScope.drawSparkles() {
+internal fun DrawScope.drawSparkles(twinkle: Float?) {
     listOf(
         Triple(0.86f, 0.15f, 0.1f),
         Triple(0.1f, 0.3f, 0.06f),
         Triple(0.88f, 0.8f, 0.055f),
-    ).forEach { (x, y, reach) ->
+    ).forEachIndexed { index, (x, y, reach) ->
+        // One after the other, and never all of them small at once.
+        val faded = if (twinkle == null) 0f else (1f - cos(2f * PI.toFloat() * (twinkle - index * 0.3f))) / 2f
         val at = Offset(size.width * x, size.height * y)
-        val long = size.minDimension * reach
+        val long = size.minDimension * reach * (1f - 0.55f * faded)
         val short = long * 0.2f
         val star = Path().apply {
             moveTo(at.x, at.y - long)
@@ -464,7 +500,7 @@ internal fun DrawScope.drawSparkles() {
             lineTo(at.x - short, at.y - short)
             close()
         }
-        drawPath(star, Color.White)
+        drawPath(star, Color.White.copy(alpha = 1f - 0.5f * faded))
     }
 }
 
@@ -530,6 +566,7 @@ internal fun ProfileMilestoneSheet(
                 milestone = milestone,
                 size = 140.dp,
                 modifier = Modifier.padding(vertical = 20.dp),
+                isWorn = wornFrame == ProfileAvatarFrame.Badge(milestone.kind),
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 milestone.kind.levels.forEachIndexed { index, level ->

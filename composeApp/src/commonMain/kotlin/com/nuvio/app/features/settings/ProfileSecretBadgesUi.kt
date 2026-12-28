@@ -64,11 +64,12 @@ private const val SECRET_MEDAL_LEVEL = 3
 @Composable
 internal fun ProfileSecretBadgeCard(
     secret: ProfileSecretBadge?,
+    isWorn: Boolean,
     onClick: () -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
     ProfileBadgeCard(
-        emblem = { size -> ProfileSecretEmblem(secret = secret, size = size) },
+        emblem = { size -> ProfileSecretEmblem(secret = secret, size = size, isWorn = isWorn) },
         title = secret?.title() ?: HIDDEN_BADGE_NAME,
         label = stringResource(Res.string.profile_insights_secret_badge),
         tint = SecretColor.takeIf { secret != null },
@@ -95,10 +96,12 @@ private fun ProfileSecretEmblem(
     secret: ProfileSecretBadge?,
     size: Dp,
     modifier: Modifier = Modifier,
+    isWorn: Boolean = false,
 ) {
     val tokens = MaterialTheme.nuvio
     val hiddenRing = tokens.colors.borderStrong
     val hiddenFace = tokens.colors.surface
+    val twinkle = rememberTwinkle(isWorn = isWorn)
     Box(
         modifier = modifier
             .size(size)
@@ -128,7 +131,7 @@ private fun ProfileSecretEmblem(
                         drawCircle(rainbow, radius, style = Stroke(ringWidth))
                         drawPath(medal, rainbow)
                         drawPath(face, Brush.linearGradient(listOf(Color(0xFF1B1430), Color(0xFF43307A))))
-                        drawSparkles()
+                        drawSparkles(twinkle())
                     }
                 }
             },
@@ -179,7 +182,12 @@ internal fun ProfileSecretBadgeSheet(
                 sheetState = sheetState,
                 onDismiss = onDismiss,
             )
-            ProfileSecretEmblem(secret = secret, size = 140.dp, modifier = Modifier.padding(vertical = 24.dp))
+            ProfileSecretEmblem(
+                secret = secret,
+                size = 140.dp,
+                modifier = Modifier.padding(vertical = 24.dp),
+                isWorn = secret != null && wornFrame == ProfileAvatarFrame.Secret,
+            )
             Text(
                 text = secret?.story() ?: stringResource(Res.string.profile_insights_secret_hint),
                 style = MaterialTheme.typography.bodyLarge,

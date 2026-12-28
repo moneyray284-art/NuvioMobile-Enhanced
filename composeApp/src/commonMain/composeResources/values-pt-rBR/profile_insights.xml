@@ -72,6 +72,8 @@
     <string name="profile_insights_level_up_title">%1$s nível %2$d!</string>
     <string name="profile_insights_frame_title">Moldura do avatar</string>
     <string name="profile_insights_frame_subtitle">Complete uma medalha para usar a moldura dela</string>
+    <string name="profile_insights_frame_wave">Onda</string>
+    <string name="profile_insights_frame_laurel">Louros</string>
     <string name="profile_insights_frame_none">Nenhuma</string>
     <string name="profile_insights_frame_secret">Secreta</string>
     <string name="profile_insights_frame_wearing">Em uso</string>

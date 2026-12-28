@@ -73,6 +73,8 @@
     <string name="profile_insights_level_up_title">%1$s 第 %2$d 級！</string>
     <string name="profile_insights_frame_title">頭像框</string>
     <string name="profile_insights_frame_subtitle">集滿徽章的所有等級即可配戴它的頭像框</string>
+    <string name="profile_insights_frame_wave">波浪</string>
+    <string name="profile_insights_frame_laurel">桂冠</string>
     <string name="profile_insights_frame_none">無</string>
     <string name="profile_insights_frame_secret">秘密</string>
     <string name="profile_insights_frame_wearing">配戴中</string>
