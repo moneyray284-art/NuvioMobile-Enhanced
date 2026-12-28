@@ -910,7 +910,7 @@ internal fun ProfileMilestoneKind.color(accent: Color): Color = when (this) {
     ProfileMilestoneKind.Collector -> accent
     ProfileMilestoneKind.GenreExpert -> Color(0xFFFB7185)
     ProfileMilestoneKind.Explorer -> Color(0xFF2DD4BF)
-    ProfileMilestoneKind.TimeTraveler -> Color(0xFFD9A066)
+    ProfileMilestoneKind.TimeTraveler -> Color(0xFFA3E635)
     ProfileMilestoneKind.WeekendBinge -> Color(0xFFFACC15)
     ProfileMilestoneKind.WatchTime -> Color(0xFF818CF8)
 }
