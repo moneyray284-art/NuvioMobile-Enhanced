@@ -23,8 +23,6 @@
     <string name="profile_insights_stat_watched">Filmes assistidos</string>
     <string name="profile_insights_stat_completed">Concluídas</string>
     <string name="profile_insights_stat_completed_caption">Séries que você assistiu até o final</string>
-    <string name="profile_insights_stat_ongoing">Contínuo</string>
-    <string name="profile_insights_stat_ongoing_caption">Séries que você começou, mas ainda não terminou</string>
     <string name="profile_insights_stat_library">Biblioteca</string>
     <string name="profile_insights_stat_library_caption">Títulos salvos na sua biblioteca</string>
     <string name="profile_insights_stat_time">Tempo assistido</string>
@@ -70,4 +68,30 @@
     <string name="profile_insights_taste_balance_series">Preferência por séries</string>
     <string name="profile_insights_taste_balance_balanced">Equilibrado</string>
 
+
+    <string name="profile_insights_level_up_title">%1$s nível %2$d!</string>
+    <string name="profile_insights_frame_title">Moldura do avatar</string>
+    <string name="profile_insights_frame_subtitle">Complete uma medalha para usar a moldura dela</string>
+    <string name="profile_insights_frame_none">Nenhuma</string>
+    <string name="profile_insights_frame_secret">Secreta</string>
+    <string name="profile_insights_frame_wearing">Em uso</string>
+    <string name="profile_insights_frame_unlocked">Liberada</string>
+    <string name="profile_insights_frame_progress">%1$d de %2$d</string>
+    <string name="profile_insights_frame_wear">Usar esta moldura</string>
+    <string name="profile_insights_frame_take_off">Tirar esta moldura</string>
+    <string name="profile_insights_frame_change">Trocar moldura do avatar</string>
+    <string name="profile_insights_frame_worn">Ficou ótimo</string>
+    <string name="profile_insights_secret_badge">Medalha secreta</string>
+    <string name="profile_insights_secret_hint">Ninguém conta como ganhar esta. Continue assistindo e talvez ela encontre você.</string>
+    <string name="profile_insights_secret_found">Encontrada</string>
+    <string name="profile_insights_secret_found_title">Medalha secreta encontrada!</string>
+    <string name="profile_insights_secret_wear">Usar a moldura arco-íris</string>
+    <string name="profile_insights_secret_one_sitting_title">De Uma Vez Só</string>
+    <string name="profile_insights_secret_one_sitting_story">Você terminou uma temporada inteira em um dia</string>
+    <string name="profile_insights_secret_sunrise_title">Nascer do Sol</string>
+    <string name="profile_insights_secret_sunrise_story">Você ainda estava assistindo às 5 da manhã</string>
+    <string name="profile_insights_secret_time_warp_title">Dobra no Tempo</string>
+    <string name="profile_insights_secret_time_warp_story">Três filmes de três décadas em um dia</string>
+    <string name="profile_insights_secret_new_year_title">Feliz Ano Novo</string>
+    <string name="profile_insights_secret_new_year_story">Você estava assistindo na virada do ano</string>
 </resources>

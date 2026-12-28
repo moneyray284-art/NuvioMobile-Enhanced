@@ -157,6 +157,10 @@ import com.nuvio.app.features.library.showTrackingMembershipRewriteFeedback
 import com.nuvio.app.features.library.toLibraryItem
 import com.nuvio.app.features.library.toggleLibraryWithFeedback
 import com.nuvio.app.features.player.PlayerSettingsRepository
+import com.nuvio.app.features.settings.ProfilePinnedFavorite
+import com.nuvio.app.features.settings.ProfileTopThreeDialogAction
+import com.nuvio.app.features.settings.ProfileTopThreeSwapSheet
+import com.nuvio.app.features.settings.toPinnedFavorite
 import com.nuvio.app.features.shuffle.EpisodeShuffleRepository
 import com.nuvio.app.features.shuffle.EpisodeShuffleSheet
 import com.nuvio.app.features.shuffle.ShuffleSurface
@@ -307,6 +311,7 @@ fun MetaDetailsScreen(
     var pickerMembership by remember(type, id) { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var pickerPending by remember(type, id) { mutableStateOf(false) }
     var pickerError by remember(type, id) { mutableStateOf<String?>(null) }
+    var topThreeSwapTitle by remember(type, id) { mutableStateOf<ProfilePinnedFavorite?>(null) }
     var pendingTrackingRemoval by remember(type, id) {
         mutableStateOf<PendingTrackingMembershipRemoval?>(null)
     }
@@ -1819,7 +1824,21 @@ fun MetaDetailsScreen(
                                     pickerPending = false
                                 }
                             },
+                            extraAction = if (remember(metaPreview) { metaPreview.toPinnedFavorite() } != null) {
+                                {
+                                    ProfileTopThreeDialogAction(
+                                        preview = metaPreview,
+                                        onFull = { title -> topThreeSwapTitle = title },
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         )
+
+                        topThreeSwapTitle?.let { title ->
+                            ProfileTopThreeSwapSheet(title = title, onDismiss = { topThreeSwapTitle = null })
+                        }
 
                         TrackingMembershipRemovalConfirmationHost(
                             pending = pendingTrackingRemoval,

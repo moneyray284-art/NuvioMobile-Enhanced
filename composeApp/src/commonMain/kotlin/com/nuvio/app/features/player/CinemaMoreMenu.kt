@@ -139,6 +139,8 @@ internal data class CinemaMoreMenuRow(
     val painter: Painter? = null,
     val tint: Color = Color.White,
     val showChevron: Boolean = true,
+    /** What it opens takes the place of the menu, so the menu must not close. */
+    val opensInMenu: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -338,7 +340,7 @@ internal fun ColumnScope.CinemaMoreMenuContent(
                 CinemaMoreMenuItemRow(
                     row = row,
                     onClick = {
-                        onDismiss()
+                        if (!row.opensInMenu) onDismiss()
                         onInteraction()
                         row.onClick()
                     },
@@ -367,7 +369,11 @@ internal fun ColumnScope.CinemaMoreMenuContent(
 
 /** A menu that stands beside the small film instead of over it. */
 @Stable
-internal class StageMenu(val onDismiss: () -> Unit, val content: @Composable ColumnScope.() -> Unit)
+internal class StageMenu(
+    val onDismiss: () -> Unit,
+    val title: String? = null,
+    val content: @Composable ColumnScope.() -> Unit,
+)
 
 /** The strip below the small film hands its menu over here, and the stage shows it in place of the open panel. */
 @Stable
@@ -393,7 +399,7 @@ internal fun StageMenuPanel(slot: StageMenuSlot) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 CinemaCompactPanelHeader(
-                    title = stringResource(Res.string.compose_player_more_actions),
+                    title = current.title ?: stringResource(Res.string.compose_player_more_actions),
                     closeContentDescription = stringResource(Res.string.action_close),
                     onDismiss = current.onDismiss,
                 )

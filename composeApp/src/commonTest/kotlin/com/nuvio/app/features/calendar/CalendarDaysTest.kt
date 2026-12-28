@@ -64,6 +64,23 @@ class CalendarDaysTest {
     }
 
     @Test
+    fun upcomingIsTheNextUnwatchedEpisodeOfEachShow() {
+        val entries = upcomingCalendarEntries(
+            series = listOf(
+                // Two episodes at once, a week without one, and then every week.
+                series("weekly", poster = null, episode(1, "2026-11-28"), episode(2, "2026-11-28"), episode(3, "2026-12-07"), episode(4, "2026-12-14")),
+                series("today", poster = null, episode(9, "2026-11-30"), episode(10, "2026-11-30"), episode(11, "2026-12-30")),
+                series("seen", poster = null, episode(8, "2026-11-30")),
+                series("ended", poster = null, episode(1, "2026-11-01")),
+            ),
+            today = today,
+            isWatched = { entry -> entry.contentId == "seen" || entry.contentId == "today" && entry.episode.episode == 9 },
+        )
+
+        assertEquals(listOf("today" to 10, "weekly" to 3), entries.map { it.contentId to it.episode.episode })
+    }
+
+    @Test
     fun stateCoversLastMonthAndFocusesTheNextAiringDay() {
         val state = buildCalendarUiState(
             series = listOf(

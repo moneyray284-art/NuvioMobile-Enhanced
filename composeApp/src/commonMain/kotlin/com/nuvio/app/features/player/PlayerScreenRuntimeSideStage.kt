@@ -325,7 +325,7 @@ private fun PlayerScreenRuntime.RenderSideStageDock(maxWidth: Dp, leaves: Boolea
         } else null,
         onNextEpisodeClick = nextEpisodeAction()?.let(::leaving),
         onSpeedClick = { showSpeedPanel = !showSpeedPanel },
-        speedPickerVisible = showSpeedPanel,
+        speedPickerVisible = showSpeedPanel && !leaves,
         onSpeedSelected = { speed ->
             setPlaybackSpeedFromPicker(speed)
             showSpeedPanel = false

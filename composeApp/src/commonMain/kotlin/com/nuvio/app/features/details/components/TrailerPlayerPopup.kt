@@ -118,6 +118,7 @@ fun TrailerPlayerPopup(
     NuvioModalBottomSheet(
         onDismissRequest = dismissSheet,
         sheetState = sheetState,
+        showCloseButton = false,
     ) {
         Column(
             modifier = Modifier

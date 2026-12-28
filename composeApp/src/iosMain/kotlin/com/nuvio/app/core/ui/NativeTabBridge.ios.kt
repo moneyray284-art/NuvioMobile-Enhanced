@@ -21,6 +21,7 @@ private const val nativeProfileNameKey = "NuvioNativeProfileName"
 private const val nativeProfileAvatarColorKey = "NuvioNativeProfileAvatarColor"
 private const val nativeProfileAvatarUrlKey = "NuvioNativeProfileAvatarURL"
 private const val nativeProfileAvatarBackgroundColorKey = "NuvioNativeProfileAvatarBackgroundColor"
+private const val nativeProfileAvatarFrameColorKey = "NuvioNativeProfileAvatarFrameColor"
 private const val nativeTabChromeDidChangeNotification = "NuvioNativeTabChromeDidChange"
 
 internal actual fun isLiquidGlassNativeTabBarSupported(): Boolean {
@@ -79,11 +80,13 @@ internal actual fun publishNativeProfileTabIcon(
     avatarColorHex: String?,
     avatarImageUrl: String?,
     avatarBackgroundColorHex: String?,
+    avatarFrameColorHex: String?,
 ) {
     publishString(nativeProfileNameKey, name)
     publishString(nativeProfileAvatarColorKey, avatarColorHex)
     publishString(nativeProfileAvatarUrlKey, avatarImageUrl)
     publishString(nativeProfileAvatarBackgroundColorKey, avatarBackgroundColorHex)
+    publishString(nativeProfileAvatarFrameColorKey, avatarFrameColorHex)
     notifyNativeTabChromeChanged()
 }
 

@@ -10,6 +10,7 @@ import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.watching.domain.WatchedThresholdSettings
 import com.nuvio.app.features.watching.domain.WatchingContentRef
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 internal fun watchProgressCompletionPercentThreshold(contentType: String? = null): Float =
     WatchedThresholdSettings.currentPercent(contentType).toFloat()
@@ -245,6 +246,9 @@ data class WatchProgressPlaybackSession(
     val lastStreamSubtitle: String? = null,
     val pauseDescription: String? = null,
     val lastSourceUrl: String? = null,
+    /** The same for as long as one player in the app stays open. Players outside of it have none. */
+    @Transient
+    val playerId: Any? = null,
 )
 
 data class ContinueWatchingItem(

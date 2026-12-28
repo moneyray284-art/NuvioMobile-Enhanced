@@ -15,6 +15,8 @@ data class ExternalPlaybackResult(
     val callbackId: String? = null,
     val startPositionMs: Long = 0L,
     val contentEndSeconds: Double? = null,
+    /** When the player was opened, or 0 when the caller has to know. */
+    val startedAtMs: Long = 0L,
 )
 
 @Composable

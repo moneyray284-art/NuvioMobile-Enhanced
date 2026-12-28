@@ -107,6 +107,7 @@ internal fun EpisodeShuffleSheet(
         onDismissRequest = { if (!starting) dismiss() },
         sheetState = sheetState,
         fullHeight = true,
+        closeEnabled = !starting,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())

@@ -4,21 +4,42 @@ import android.app.Application
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.auth.AuthRepository
+import com.nuvio.app.core.auth.AuthState
+import com.nuvio.app.core.time.isoDateFromEpochDay
 import com.nuvio.app.core.ui.NuvioTheme
+import com.nuvio.app.features.calendar.CalendarEpisode
+import com.nuvio.app.features.calendar.CalendarRepository
+import com.nuvio.app.features.calendar.CalendarSeries
+import com.nuvio.app.features.calendar.CalendarSnapshot
+import com.nuvio.app.features.calendar.CalendarStorage
+import com.nuvio.app.features.calendar.calendarToday
+import com.nuvio.app.features.home.HomeContinueWatchingRowHolder
 import com.nuvio.app.features.library.LibraryItem
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.library.LibraryStorage
@@ -32,15 +53,19 @@ import com.nuvio.app.features.watchprogress.WatchProgressCodec
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.WatchProgressStorage
+import com.nuvio.app.features.watchprogress.toContinueWatchingItem
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
 
 /** The whole way from the stored history to the cards on the profile page. */
 @OptIn(ExperimentalTestApi::class)
@@ -88,6 +113,9 @@ class ProfileTastePageTest {
         LibraryStorage.initialize(context)
         WatchProgressStorage.initialize(context)
         ProfileTitleFactsStorage.initialize(context)
+        ProfileWatchRecordStorage.initialize(context)
+        ProfilePinnedFavoritesStorage.initialize(context)
+        CalendarStorage.initialize(context)
         clear()
 
         val profile = ProfileRepository.activeProfileId
@@ -137,6 +165,11 @@ class ProfileTastePageTest {
             profile,
             WatchProgressCodec.encodeEntries(moreProgress),
         )
+        // Celebrated before, so nothing opens over the page.
+        ProfileWatchRecordRepository.rememberBadges(
+            profile,
+            ProfileMilestoneKind.entries.map { kind -> ProfileMilestone(kind, current = kind.levels[1]) },
+        )
         WatchedRepository.ensureLoaded()
         LibraryRepository.ensureLoaded()
         WatchProgressRepository.ensureLoaded()
@@ -147,8 +180,16 @@ class ProfileTastePageTest {
         WatchedRepository.clearLocalState()
         LibraryRepository.clearLocalState()
         WatchProgressRepository.clearLocalState()
-        clearProfileInsightsSnapshot()
+        clearProfileHighlights()
+        HomeContinueWatchingRowHolder.clear()
+        CalendarRepository.clearLocalState()
+        authState().value = AuthState.Loading
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun authState(): MutableStateFlow<AuthState> =
+        AuthRepository::class.java.getDeclaredField("_state").apply { isAccessible = true }
+            .get(AuthRepository) as MutableStateFlow<AuthState>
 
     private fun show(titles: Int = 5) {
         compose.setContent {
@@ -168,7 +209,9 @@ class ProfileTastePageTest {
         compose.waitUntilAtLeastOneExists(hasText(", then", substring = true), 10_000)
     }
 
+    // Tall enough to have the cards on screen, a touch outside of it reaches nothing.
     @Test
+    @Config(qualifiers = "w393dp-h2000dp-xhdpi")
     fun historyBecomesOneCardPerGenreAndOpensItsTitles() {
         show()
         // Night Ferry and Small Weather are each stored under two ids and count once: five titles, not seven.
@@ -176,9 +219,17 @@ class ProfileTastePageTest {
         compose.onNodeWithText("Series leaning").assertExists()
         compose.onNodeWithText("Titles: 60% movies · 40% series").assertExists()
 
-        compose.onAllNodesWithText("Mostly Harbour Nine").onFirst().performScrollTo().performClick()
-        compose.waitUntilAtLeastOneExists(hasText("2 titles"), 5_000)
+        compose.onAllNodesWithText("Mostly Harbour Nine").onFirst().performClick()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("Close"), 5_000)
         compose.onAllNodesWithText("Night Ferry").onFirst().assertExists()
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.waitUntilDoesNotExist(hasContentDescription("Close"), 5_000)
+
+        compose.onAllNodesWithText("Mostly Harbour Nine").onFirst().performClick()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("Close"), 5_000)
+        compose.waitForIdle()
+        compose.onAllNodesWithText("2 titles").onLast().performTouchInput { swipeDown(startY = centerY, endY = centerY + 400f) }
+        compose.waitUntilDoesNotExist(hasContentDescription("Close"), 5_000)
     }
 
     @Test
@@ -206,6 +257,60 @@ class ProfileTastePageTest {
     }
 
     @Test
+    fun watchingIsTheRowOfTheHomeScreen() {
+        fun started(id: String, name: String) = progress(episode = 3, percent = 12f).copy(
+            parentMetaId = id, videoId = "$id:1:3", title = name, lastUpdatedEpochMs = now - 4 * day,
+        )
+        // All of Harbour Nine was watched after its third episode was left halfway.
+        val entries = listOf(started("tt100", "Harbour Nine"), started("tt102", "Low Tide"), started("tt103", "Blue Hour"))
+        fillHistory(moreWatched = emptyList(), moreSaved = emptyList(), moreProgress = entries)
+        HomeContinueWatchingRowHolder.show(
+            profileId = ProfileRepository.activeProfileId,
+            items = entries.take(2).map(WatchProgressEntry::toContinueWatchingItem),
+            startedEntries = entries,
+        )
+        show()
+        compose.onNodeWithText("Ongoing").assertDoesNotExist()
+        compose.onNode(hasClickAction() and hasText("Watching") and hasText("1")).performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Continue Watching"), 5_000)
+        compose.onNodeWithText("Low Tide").assertExists()
+        compose.onNodeWithText("Blue Hour").assertDoesNotExist()
+    }
+
+    @Test
+    fun upcomingHasTheNextEpisodeOfAShowThatIsWatchedButNotSaved() {
+        fun scheduled(id: String, name: String, vararg episodes: Pair<Int, Long>) = CalendarSeries(
+            contentId = id, contentType = "series", name = name, fetchedAt = now, nextRefreshAt = now + day,
+            episodes = episodes.map { (episode, inDays) ->
+                CalendarEpisode(
+                    videoId = "$id:1:$episode", season = 1, episode = episode,
+                    released = isoDateFromEpochDay(calendarToday() + inDays),
+                )
+            },
+        )
+        CalendarStorage.savePayload(
+            ProfileRepository.activeProfileId,
+            Json.encodeToString(
+                CalendarSnapshot(
+                    series = listOf(
+                        // Everything that is out was watched, and the next one is more than a week away.
+                        scheduled("tt100", "Harbour Nine", 19 to -2L, 20 to 0L, 21 to 8L, 22 to 15L),
+                        scheduled("tt900", "Never Started", 1 to 3L),
+                    ),
+                ),
+            ),
+        )
+        authState().value = AuthState.Unauthenticated
+        show()
+        val tile = hasClickAction() and hasText("Upcoming") and hasText("1")
+        compose.waitUntilAtLeastOneExists(tile, 10_000)
+        compose.onNode(tile).performClick()
+        compose.waitUntilAtLeastOneExists(hasText("S1E21", substring = true), 5_000)
+        compose.onNodeWithText("S1E22", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Never Started").assertDoesNotExist()
+    }
+
+    @Test
     fun theLoadingLineGoesWhenNothingMoreCanBeFound() {
         show()
         // No service knows the title kept as trakt:55.
@@ -213,7 +318,9 @@ class ProfileTastePageTest {
         compose.waitUntilDoesNotExist(hasText("so far", substring = true), 10_000)
     }
 
+    // Tall enough to have the cards on screen, a touch outside of it reaches nothing.
     @Test
+    @Config(qualifiers = "w393dp-h2000dp-xhdpi")
     fun theCardsAreSwipedOrReachedByTheirDots() {
         show()
         compose.onAllNodesWithText("Mostly Harbour Nine").onFirst().performScrollTo().performTouchInput { swipeLeft() }
@@ -223,5 +330,91 @@ class ProfileTastePageTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Romance").assertIsSelected()
         compose.onNodeWithText("Mostly Paper Kingdoms").assertIsDisplayed()
+    }
+
+    @Test
+    fun badgesAreEarnedOnceAndOpenTheirLevels() {
+        clearProfileHighlights()
+        show()
+        // Explorer for five genres, Time Traveler for two decades and Screen Time for a day of watching.
+        compose.waitUntilAtLeastOneExists(hasText("3 badges leveled up!"), 10_000)
+        // A tap anywhere on it is enough.
+        compose.onNodeWithText("3 badges leveled up!").performTouchInput { click() }
+        compose.waitUntilDoesNotExist(hasText("3 badges leveled up!"), 10_000)
+
+        compose.onNodeWithText("Marathoner").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntilAtLeastOneExists(hasText("5000 episodes watched"), 5_000)
+        compose.onAllNodesWithText("22 / 25").onFirst().assertExists()
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.waitUntilDoesNotExist(hasText("5000 episodes watched"), 5_000)
+        // Three movies, two of which are kept under two ids.
+        compose.onAllNodesWithText("3 / 10").onFirst().assertExists()
+    }
+
+    @Test
+    fun thePictureOpensTheFramesAndALockedOneItsBadge() {
+        val profile = ProfileRepository.activeProfileId
+        ProfileWatchRecordRepository.findSecret(profile, ProfileSecretBadge.Sunrise)
+        show()
+        val picture = SemanticsMatcher("changes the frame") { node ->
+            node.config.getOrNull(SemanticsActions.OnClick)?.label == "Change avatar frame"
+        }
+        compose.onNode(picture).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntilAtLeastOneExists(hasText("Finish a badge to wear its frame"), 5_000)
+        compose.onNode(hasText("Secret") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(ProfileAvatarFrame.Secret, ProfileWatchRecordRepository.records.value.getValue(profile).frame)
+        compose.onNode(hasText("Film Buff") and hasText("2 of 7")).performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText("1000 movies watched"), 5_000)
+        compose.waitUntilDoesNotExist(hasText("Finish a badge to wear its frame"), 5_000)
+    }
+
+    @Test
+    fun aStreakComesFromTheDaysSomethingWasPlayed() {
+        val profile = ProfileRepository.activeProfileId
+        (0..3).forEach { daysAgo -> ProfileWatchRecordRepository.recordWatched(profile, PROFILE_WATCH_DAY_MIN_MS, now - daysAgo * day) }
+        show()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("4-day streak"), 10_000)
+    }
+
+    @Test
+    fun theStreakBadgeGoesByTheStreakOnThePicture() {
+        val profile = ProfileRepository.activeProfileId
+        // 13 days up to now, and 25 in a row before that.
+        ((0..12) + (20..44)).forEach { daysAgo ->
+            ProfileWatchRecordRepository.recordWatched(profile, PROFILE_WATCH_DAY_MIN_MS, now - daysAgo * day)
+        }
+        show()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("13-day streak"), 10_000)
+        compose.onNode(hasText("Daily Streak") and hasText("Level 2 of 7"))
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntilAtLeastOneExists(hasText("13 / 14"), 5_000)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun theStreakLeavesTheHeaderOfANarrowPhoneAsItWas() {
+        ProfileWatchRecordRepository.recordWatched(ProfileRepository.activeProfileId, PROFILE_WATCH_DAY_MIN_MS, now)
+        compose.setContent {
+            NuvioTheme {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    profileInsightsContent(
+                        isTablet = false,
+                        onSwitchProfile = {},
+                        onEditProfile = {},
+                        onBack = {},
+                        onPosterClick = {},
+                    )
+                }
+            }
+        }
+        compose.waitUntilAtLeastOneExists(hasContentDescription("1-day streak"), 10_000)
+        val pill = compose.onNodeWithContentDescription("1-day streak").getBoundsInRoot()
+        // The page title is at the top, the same word is also the name of a profile without one.
+        val titles = compose.onAllNodesWithText("Profile")
+        val titleBottom = titles.fetchSemanticsNodes().indices.minOf { index -> titles[index].getBoundsInRoot().bottom }
+        // The pill hangs 6dp out of the 78dp avatar.
+        val avatarTop = pill.bottom - 84.dp
+        assertTrue(avatarTop >= titleBottom, "avatar starts at $avatarTop, title ends at $titleBottom")
     }
 }

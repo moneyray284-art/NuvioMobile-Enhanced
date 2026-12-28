@@ -646,6 +646,7 @@ private enum NuvioNativeTabIcon {
         name: String?,
         avatarColor: UIColor?,
         backgroundColor: UIColor?,
+        frameColor: UIColor?,
         avatarImage: UIImage?,
         selected: Bool,
         accent: UIColor
@@ -658,7 +659,8 @@ private enum NuvioNativeTabIcon {
         let baseColor = avatarColor
             ?? UIColor(red: 30 / 255, green: 136 / 255, blue: 229 / 255, alpha: 1)
         let fillColor = backgroundColor ?? baseColor.withAlphaComponent(0.15)
-        let borderColor = selected ? accent : baseColor.withAlphaComponent(0.5)
+        let borderColor = frameColor ?? (selected ? accent : baseColor.withAlphaComponent(0.5))
+        let borderWidth: CGFloat = frameColor == nil ? 1.5 : 2.5
         let initial = name?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .prefix(1)
@@ -693,8 +695,8 @@ private enum NuvioNativeTabIcon {
             }
 
             borderColor.setStroke()
-            let borderPath = UIBezierPath(ovalIn: rect.insetBy(dx: 0.75, dy: 0.75))
-            borderPath.lineWidth = 1.5
+            let borderPath = UIBezierPath(ovalIn: rect.insetBy(dx: borderWidth / 2, dy: borderWidth / 2))
+            borderPath.lineWidth = borderWidth
             borderPath.stroke()
         }.withRenderingMode(.alwaysOriginal)
     }
@@ -724,6 +726,7 @@ final class NativeTabIconStore: ObservableObject {
     private static let profileColorKey = "NuvioNativeProfileAvatarColor"
     private static let profileURLKey = "NuvioNativeProfileAvatarURL"
     private static let profileBackgroundKey = "NuvioNativeProfileAvatarBackgroundColor"
+    private static let profileFrameKey = "NuvioNativeProfileAvatarFrameColor"
 
     @Published private(set) var revision = 0
     @Published private(set) var isKineticTheme = false
@@ -788,6 +791,7 @@ final class NativeTabIconStore: ObservableObject {
             name: defaults.string(forKey: Self.profileNameKey),
             avatarColor: UIColor(hexString: defaults.string(forKey: Self.profileColorKey)),
             backgroundColor: UIColor(hexString: defaults.string(forKey: Self.profileBackgroundKey)),
+            frameColor: UIColor(hexString: defaults.string(forKey: Self.profileFrameKey)),
             avatarImage: profileAvatarImage,
             selected: selected,
             accent: accentColor

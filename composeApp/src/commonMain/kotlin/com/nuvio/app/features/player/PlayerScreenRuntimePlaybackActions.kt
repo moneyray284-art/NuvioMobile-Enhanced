@@ -208,6 +208,7 @@ internal val PlayerScreenRuntime.playbackSession: WatchProgressPlaybackSession
         lastStreamSubtitle = activeStreamSubtitle,
         pauseDescription = activePauseDescription,
         lastSourceUrl = activeSourceUrl.takeUnless { ServerStreams.isServerSourceId(activeProviderAddonId) },
+        playerId = playerId,
     )
 
 internal fun PlayerScreenRuntime.currentLaunch(launch: PlayerLaunch): PlayerLaunch {
@@ -819,6 +820,14 @@ internal fun PlayerScreenRuntime.currentContentEndPercent(): Double? =
         .contentEndWithTolerance(playbackSnapshot.durationMs)
 
 internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek(targetMs: Long) {
+    if (shouldTrackWatchProgress) {
+        WatchProgressRepository.onPlaybackPositionLeft(
+            session = playbackSession,
+            positionMs = reachedPosition.reachedMs,
+            durationMs = playbackSnapshot.durationMs,
+            speed = playbackSnapshot.playbackSpeed,
+        )
+    }
     reachedPosition.onSeek(targetMs)
     // A chosen position replaces a start position that was still being reached.
     if (reachedPositionMs == null) reachedPositionMs = playbackSnapshot.itemPositionMs

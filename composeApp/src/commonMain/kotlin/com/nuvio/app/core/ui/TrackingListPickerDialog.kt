@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,6 +30,7 @@ import nuvio.composeapp.generated.resources.compose_tracking_list_picker_subtitl
 import nuvio.composeapp.generated.resources.library_title
 import org.jetbrains.compose.resources.stringResource
 
+/** [extraAction] follows the lists of the library itself and works at once, without [onSave]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackingListPickerDialog(
@@ -42,11 +44,14 @@ fun TrackingListPickerDialog(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
     preferredProviderId: TrackingProviderId? = null,
+    extraAction: (@Composable () -> Unit)? = null,
 ) {
     if (!visible) return
     val tokens = MaterialTheme.nuvio
     val sources = trackingMembershipSources(tabs)
     val showSourceTitles = sources.size > 1
+    val extraActionIndex = sources.indexOfFirst { (providerId, _) -> providerId == null }
+        .let { index -> if (index < 0) sources.lastIndex else index }
 
     DialogSurface(
         scrollContent = false,
@@ -70,6 +75,7 @@ fun TrackingListPickerDialog(
         if (isPending && sources.isEmpty()) {
             Box(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
                     .height(NuvioTokens.Space.s80 + NuvioTokens.Space.s80 + NuvioTokens.Space.s80 + NuvioTokens.Space.s40),
                 contentAlignment = Alignment.Center,
@@ -94,18 +100,27 @@ fun TrackingListPickerDialog(
                 if (!showSourceTitles || sourceIndex <= 0) {
                     0
                 } else {
-                    sources.take(sourceIndex).sumOf { (_, sourceTabs) -> sourceTabs.size + 1 }
+                    val extraItems = if (extraAction != null && extraActionIndex < sourceIndex) 1 else 0
+                    sources.take(sourceIndex).sumOf { (_, sourceTabs) -> sourceTabs.size + 1 } + extraItems
                 }
             }
             val listState = rememberLazyListState(initialFirstVisibleItemIndex = preferredIndex)
             LazyColumn(
                 state = listState,
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
-                    .height(NuvioTokens.Space.s80 + NuvioTokens.Space.s80 + NuvioTokens.Space.s80 + NuvioTokens.Space.s40),
+                    .then(
+                        if (extraAction != null) {
+                            // The library, what follows it and the start of the next lists show without scrolling.
+                            Modifier.heightIn(max = NuvioTokens.Space.s80 * 4 + NuvioTokens.Space.s40)
+                        } else {
+                            Modifier.height(NuvioTokens.Space.s80 * 3 + NuvioTokens.Space.s40)
+                        },
+                    ),
                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.controlGap),
             ) {
-                sources.forEach { (providerId, sourceTabs) ->
+                sources.forEachIndexed { index, (providerId, sourceTabs) ->
                     if (showSourceTitles) {
                         item(key = "source:${providerId?.storageId}") {
                             Text(
@@ -124,6 +139,9 @@ fun TrackingListPickerDialog(
                             role = if (tab.selectionGroup != null) Role.RadioButton else Role.Checkbox,
                             onClick = { onToggle(tab.key) },
                         )
+                    }
+                    if (extraAction != null && index == extraActionIndex) {
+                        item(key = "extra") { extraAction() }
                     }
                 }
             }

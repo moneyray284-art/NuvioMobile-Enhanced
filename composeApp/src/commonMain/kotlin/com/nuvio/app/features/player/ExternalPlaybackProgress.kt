@@ -5,14 +5,19 @@ import com.nuvio.app.features.player.skip.contentEndWithTolerance
 import com.nuvio.app.features.addons.AddonEventDispatcher
 import com.nuvio.app.features.addons.AddonPlayerAction
 import com.nuvio.app.features.addons.AddonPlayerEventTarget
+import com.nuvio.app.features.settings.ProfilePlayedTimeRepository
+import com.nuvio.app.features.settings.ProfileWatchRecordRepository
+import com.nuvio.app.features.settings.profilePlayingEpisode
 import com.nuvio.app.features.tracking.TRACKING_COMPLETION_BAR_PERCENT
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import com.nuvio.app.features.tracking.TrackingScrobbleCoordinator
 import com.nuvio.app.features.tracking.TrackingScrobbleEvent
 import com.nuvio.app.features.tracking.buildTrackingMediaReference
 import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
+import com.nuvio.app.features.watchprogress.WatchProgressClock
 import com.nuvio.app.features.watchprogress.WatchProgressPlaybackSession
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import com.nuvio.app.features.watchprogress.isLiveTvSession
 
 internal fun PlayerLaunch.externalPlaybackSession(): WatchProgressPlaybackSession = WatchProgressPlaybackSession(
     profileId = profileId,
@@ -36,14 +41,24 @@ internal fun PlayerLaunch.externalPlaybackSession(): WatchProgressPlaybackSessio
     lastSourceUrl = sourceUrl,
 )
 
+/** How much was really played: no more than the position moved, and no more than the time the player was open. */
+internal fun ExternalPlaybackResult.playedMs(startPositionMs: Long, openedForMs: Long?): Long {
+    // MX Player says it got to the end without saying where that is.
+    val endMs = if (positionMs <= 0L && !endedByUser) durationMs?.takeIf { it > 0L } else positionMs
+    val movedMs = endMs?.let { it - startPositionMs }
+    return (listOfNotNull(movedMs, openedForMs).minOrNull() ?: 0L).coerceAtLeast(0L)
+}
+
 internal suspend fun recordExternalPlaybackProgress(
     result: ExternalPlaybackResult,
     fallbackSession: WatchProgressPlaybackSession?,
     startPositionMs: Long = 0L,
     contentEndSeconds: Double? = null,
+    startedAtMs: Long = 0L,
 ) {
     if (PlayerSettingsRepository.uiState.value.privateViewingEnabled) return
-    val session = result.playbackSession ?: fallbackSession ?: return
+    // Sent on from the player in the app, but not what that one played.
+    val session = (result.playbackSession ?: fallbackSession ?: return).copy(playerId = null)
     // A completed playback may carry no position at all (MX Player), so only drop position-less
     // results that were not reported as played to the end.
     if (result.positionMs <= 0L && result.endedByUser) return
@@ -53,6 +68,20 @@ internal suspend fun recordExternalPlaybackProgress(
     // seconds early as the internal player reads it, so the tracker and the local row agree on it.
     val contentEndPercent = contentEndPercentAt(contentEndSeconds, durationMs ?: 0L)
         .contentEndWithTolerance(durationMs ?: 0L)
+    if (!session.isLiveTvSession()) {
+        val nowEpochMs = WatchProgressClock.nowEpochMs()
+        val playedMs = result.playedMs(
+            startPositionMs = startPositionMs,
+            openedForMs = startedAtMs.takeIf { it > 0L }?.let { nowEpochMs - it },
+        )
+        ProfilePlayedTimeRepository.onPlayed(session.profileId, session.videoId, playerId = null, ranMs = playedMs)
+        ProfileWatchRecordRepository.recordWatched(
+            profileId = session.profileId,
+            playedMs = playedMs,
+            nowEpochMs = nowEpochMs,
+            episode = session.profilePlayingEpisode(durationMs ?: 0L),
+        )
+    }
     WatchProgressRepository.upsertPlaybackProgress(
         session = session,
         snapshot = PlayerPlaybackSnapshot(

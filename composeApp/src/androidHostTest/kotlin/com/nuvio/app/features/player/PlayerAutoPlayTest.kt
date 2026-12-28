@@ -27,6 +27,9 @@ import com.nuvio.app.features.player.skip.PlayerNextEpisodeRules
 import com.nuvio.app.features.player.skip.SkipInterval
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.settings.ProfilePlayedTimeRepository
+import com.nuvio.app.features.settings.clearProfileHighlights
+import com.nuvio.app.features.settings.letTimePassForTheTimer
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.WatchProgressStorage
 import kotlinx.coroutines.CoroutineScope
@@ -327,6 +330,33 @@ class PlayerAutoPlayTest {
             assertFalse(progress.isCompleted)
             assertFalse(runtime.nextEpisodeAutoPlaySearching)
         }
+    }
+
+    @Test
+    fun theTimerCountsWhatPlayedBeforeAndAfterGoingBack() {
+        clearProfileHighlights()
+        val runtime = startRuntime()
+        fun playTo(positionMs: Long, passedMs: Long) {
+            letTimePassForTheTimer(passedMs)
+            compose.runOnIdle {
+                runtime.updatePlaybackSnapshot(
+                    PlayerPlaybackSnapshot(
+                        isLoading = false, isPlaying = true, positionMs = positionMs, durationMs = 1_200_000L,
+                    ),
+                )
+            }
+            compose.waitForIdle()
+        }
+        playTo(300_000L, passedMs = 0L)
+        playTo(350_000L, passedMs = 50_000L)
+        compose.runOnIdle { runtime.scheduleProgressSyncAfterSeek(100_000L) }
+        playTo(100_000L, passedMs = 1_000L)
+        compose.runOnIdle { runtime.flushWatchProgress() }
+        playTo(130_000L, passedMs = 30_000L)
+        compose.runOnIdle { runtime.flushWatchProgress() }
+        val time = ProfilePlayedTimeRepository.times.value.values.single().values.single()
+        assertEquals(80_000L, time.playedMs)
+        clearProfileHighlights()
     }
 
     @Test

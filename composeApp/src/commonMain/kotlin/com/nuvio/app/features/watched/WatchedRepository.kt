@@ -15,6 +15,7 @@ import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.profiles.ProfilePreload
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.servers.ServerWatched
+import com.nuvio.app.features.settings.ProfilePlayedTimeRepository
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
@@ -633,6 +634,7 @@ object WatchedRepository {
         var preservedDirtyCount = 0
         var acknowledgedDirtyCount = 0
         var ignoredCount = 0
+        val unmarkedElsewhere = mutableListOf<WatchedItem>()
 
         events.forEach { event ->
             val key = watchedItemKey(event.contentType, event.contentId, event.season, event.episode)
@@ -684,6 +686,7 @@ object WatchedRepository {
                     val removedItem = targetItems.remove(matchingKey)
                     if (removedItem != null) {
                         removedCount += 1
+                        unmarkedElsewhere += removedItem
                         if (matchingKey != key) {
                             removedByFallbackKeyCount += 1
                         }
@@ -694,6 +697,14 @@ object WatchedRepository {
                 }
             }
         }
+
+        // Taken back and watched again counts as watched.
+        ProfilePlayedTimeRepository.forget(
+            currentProfileId,
+            unmarkedElsewhere.filter { item ->
+                watchedItemKey(item.type, item.id, item.season, item.episode) !in targetItems
+            },
+        )
 
         log.i {
             "Applied watched delta events total=${events.size} upserts=$upsertCount deletes=$deleteCount " +
@@ -870,6 +881,7 @@ object WatchedRepository {
             emptyList()
         }
         unmarkWatched(items = items, syncRemote = true)
+        ProfilePlayedTimeRepository.forget(currentProfileId, items)
         emitAddonWatchedEvents(changedItems, AddonLibraryAction.UNWATCHED)
     }
 

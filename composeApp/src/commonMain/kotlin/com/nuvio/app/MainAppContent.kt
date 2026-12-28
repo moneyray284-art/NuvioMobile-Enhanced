@@ -192,9 +192,13 @@ import com.nuvio.app.features.settings.LicensesAttributionsSettingsScreen
 import com.nuvio.app.features.settings.MetaScreenSettingsScreen
 import com.nuvio.app.features.settings.PluginsSettingsScreen
 import com.nuvio.app.features.settings.PluginProviderTestScreen
+import com.nuvio.app.features.settings.ProfilePinnedFavorite
+import com.nuvio.app.features.settings.ProfileTopThreeSwapSheet
 import com.nuvio.app.features.plugins.PluginProviderTestNavigator
 import com.nuvio.app.features.settings.SupportersContributorsSettingsScreen
 import com.nuvio.app.features.settings.ThemeSettingsRepository
+import com.nuvio.app.features.settings.profileTopThreeAction
+import com.nuvio.app.features.settings.ProfileLevelUpHost
 import com.nuvio.app.features.whatsnew.WhatsNewSettingsScreen
 import com.nuvio.app.features.streams.BingeGroupCacheRepository
 import com.nuvio.app.features.streams.StreamAutoPlayPolicy
@@ -219,6 +223,7 @@ import com.nuvio.app.features.watching.application.canMarkWatched
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
 import com.nuvio.app.features.watchprogress.ResumePromptRepository
+import com.nuvio.app.features.watchprogress.WatchProgressClock
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.WatchProgressSourceCoordinator
 import com.nuvio.app.features.watchprogress.continueWatchingItemKey
@@ -327,6 +332,7 @@ internal fun MainAppContent(
         var showExitConfirmation by rememberSaveable { mutableStateOf(false) }
         var selectedPosterActionTarget by remember { mutableStateOf<PosterActionTarget?>(null) }
         var selectedPosterAnchor by remember { mutableStateOf<PosterZoomAnchor?>(null) }
+        var topThreeSwapTitle by remember { mutableStateOf<ProfilePinnedFavorite?>(null) }
         val posterOverlayBackdrop = rememberNuvioBackdrop()
         var selectedContinueWatchingForActions by remember { mutableStateOf<ContinueWatchingItem?>(null) }
         var selectedContinueWatchingZoomAnchor by remember { mutableStateOf<PosterZoomAnchor?>(null) }
@@ -866,8 +872,9 @@ internal fun MainAppContent(
     var resumePromptItem by remember { mutableStateOf<ContinueWatchingItem?>(null) }
     var lastExternalPlayerLaunch by remember { mutableStateOf<PlayerLaunch?>(null) }
     var lastExternalContentEndSeconds by remember { mutableStateOf<Double?>(null) }
+    var lastExternalPlayerStartedAtMs by remember { mutableStateOf(0L) }
     val activePlaybackProfileId = activeProfileIndex ?: ProfileRepository.activeProfileId
-    val launchExternalPlayer = rememberExternalPlayerLauncher { result ->
+    val startExternalPlayer = rememberExternalPlayerLauncher { result ->
         // Back from the external player: nothing plays its Usenet session any more.
         UsenetPlayback.release(lastExternalPlayerLaunch?.sourceUrl)
         if (result != null) {
@@ -880,9 +887,16 @@ internal fun MainAppContent(
                         ?: lastExternalPlayerLaunch?.initialPositionMs
                         ?: 0L,
                     contentEndSeconds = result.contentEndSeconds ?: lastExternalContentEndSeconds,
+                    startedAtMs = result.startedAtMs.takeIf { it > 0L } ?: lastExternalPlayerStartedAtMs,
                 )
                 result.callbackId?.let(infusePlaybackCallbacks::consume)
             }
+        }
+    }
+    val launchExternalPlayer = remember(startExternalPlayer) {
+        { player: ExternalPlayerIntentResult.Success ->
+            lastExternalPlayerStartedAtMs = WatchProgressClock.nowEpochMs()
+            startExternalPlayer(player)
         }
     }
     val continueWatchingPreferencesUiState by remember {
@@ -2256,7 +2270,7 @@ internal fun MainAppContent(
                         isInLibrary = posterActionTarget.libraryItem == null &&
                             libraryMembershipLookup.contains(preview.id, preview.type),
                         anchor = selectedPosterAnchor,
-                        actions = listOf(
+                        actions = listOfNotNull(
                             PosterZoomOverlayAction(
                                 icon = if (isSaved) Icons.Default.DeleteOutline else Icons.Default.Add,
                                 label = if (isSaved) {
@@ -2355,6 +2369,7 @@ internal fun MainAppContent(
                                     }
                                 },
                             ),
+                            profileTopThreeAction(preview = preview, onFull = { title -> topThreeSwapTitle = title }),
                             PosterZoomOverlayAction(
                                 icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                                 label = stringResource(Res.string.library_manage_lists),
@@ -2402,6 +2417,10 @@ internal fun MainAppContent(
                         },
                     )
                 }
+            }
+
+            topThreeSwapTitle?.let { title ->
+                ProfileTopThreeSwapSheet(title = title, onDismiss = { topThreeSwapTitle = null })
             }
 
             selectedContinueWatchingForActions?.let { item ->
@@ -2624,6 +2643,14 @@ internal fun MainAppContent(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(15f),
+            )
+
+            ProfileLevelUpHost(
+                profileId = activeProfileIndex,
+                isReady = rootContentReady && currentRoute !is StreamRoute && currentRoute !is PlayerRoute,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .zIndex(18f),
             )
 
             NuvioToastHost(

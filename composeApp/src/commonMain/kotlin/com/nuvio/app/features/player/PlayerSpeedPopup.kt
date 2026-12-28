@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,9 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -34,9 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 import com.nuvio.app.core.ui.nuvio
 import kotlin.math.abs
-import com.nuvio.app.core.ui.glass.LocalNativeGlassSurfaceHost
 
 internal val PlayerPlaybackSpeedOptions: List<Float> =
     listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
@@ -47,6 +48,7 @@ internal fun PlayerSpeedPopup(
     currentSpeed: Float,
     onSpeedSelected: (Float) -> Unit,
     onDismiss: () -> Unit,
+    cinemaMaxHeight: Dp = Dp.Unspecified,
 ) {
     var keepMounted by remember { mutableStateOf(visible) }
     val reveal = remember { Animatable(if (visible) 1f else 0f) }
@@ -60,9 +62,7 @@ internal fun PlayerSpeedPopup(
         }
     }
     if (!visible && !keepMounted) return
-    val gapPx = with(LocalDensity.current) { 8.dp.roundToPx() }
-    val positionProvider = remember(gapPx) { AboveAnchorPositionProvider(gapPx) }
-    val accent = MaterialTheme.nuvio.colors.accent
+    val positionProvider = rememberButtonListPosition(aboveSeekBar = cinemaMaxHeight != Dp.Unspecified, atMenu = false)
 
     Popup(
         popupPositionProvider = positionProvider,
@@ -73,6 +73,7 @@ internal fun PlayerSpeedPopup(
             modifier = Modifier
                 .graphicsLayer { alpha = reveal.value }
                 .width(76.dp)
+                .heightIn(max = cinemaListHeight(cinemaMaxHeight))
                 .playerFrostedPanelSurface(
                     shape = RoundedCornerShape(14.dp),
                     blurRadius = 16.dp,
@@ -83,23 +84,47 @@ internal fun PlayerSpeedPopup(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             CompositionLocalProvider(LocalNativeGlassSurfaceHost provides null) {
-                PlayerPlaybackSpeedOptions.asReversed().forEach { speed ->
-                    val selected = abs(currentSpeed - speed) < 0.01f
-                    Text(
-                        text = formatPlaybackSpeedLabel(speed),
-                        color = if (selected) accent else Color.White,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .padding(horizontal = 6.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent)
-                            .clickable { onSpeedSelected(speed) }
-                            .padding(vertical = 6.dp)
-                            .width(64.dp),
-                    )
-                }
+                PlayerSpeedOptions(currentSpeed, onSpeedSelected, besideFilm = false, modifier = Modifier.weight(1f, fill = false))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlayerSpeedOptions(
+    currentSpeed: Float,
+    onSpeedSelected: (Float) -> Unit,
+    besideFilm: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val speeds = PlayerPlaybackSpeedOptions.asReversed()
+    val accent = MaterialTheme.nuvio.colors.accent
+    fun isSelected(speed: Float) = abs(currentSpeed - speed) < 0.01f
+    PlayerButtonList(count = speeds.size, chosen = speeds.indexOfFirst(::isSelected), modifier = modifier) {
+        speeds.forEach { speed ->
+            val selected = isSelected(speed)
+            if (besideFilm) {
+                SideStageOptionRow(
+                    title = formatPlaybackSpeedLabel(speed),
+                    selected = selected,
+                    onClick = { onSpeedSelected(speed) },
+                    minHeight = 36.dp, // All of them fit beside the film on a phone.
+                )
+            } else {
+                Text(
+                    text = formatPlaybackSpeedLabel(speed),
+                    color = if (selected) accent else Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+                        .clickable { onSpeedSelected(speed) }
+                        .padding(vertical = 6.dp)
+                        .width(64.dp),
+                )
             }
         }
     }

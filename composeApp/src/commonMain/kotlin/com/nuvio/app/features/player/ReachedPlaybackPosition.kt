@@ -23,7 +23,9 @@ internal fun hasReachedPlaybackEnd(positionMs: Long, durationMs: Long): Boolean 
  * `keep-open` even moves to the end of the file. What counts is where playback really got to.
  */
 internal class ReachedPlaybackPosition {
-    private var reachedMs = 0L
+    /** The last position that showed. */
+    var reachedMs = 0L
+        private set
     private var seekTargetMs: Long? = null
     private var hasRendered = false
 

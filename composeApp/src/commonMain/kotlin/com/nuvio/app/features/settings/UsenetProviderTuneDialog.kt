@@ -122,6 +122,7 @@ internal fun ProviderTuneDialog(
         scrollContent = false,
         onDismissRequest = { if (running) stop() else onDismiss() },
         title = stringResource(Res.string.usenet_provider_tune_title, provider.name.ifBlank { provider.host }),
+        closeEnabled = !running,
     ) {
         val tokens = MaterialTheme.nuvio
         val readings = success?.result?.readings ?: progress?.readings.orEmpty()

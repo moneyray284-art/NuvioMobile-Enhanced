@@ -127,6 +127,7 @@ private fun PublicMetaDbApiKeyDialog(
     DialogSurface(
         onDismissRequest = { if (!isBusy) onDismiss() },
         title = stringResource(Res.string.settings_publicmetadb_api_key_title),
+        closeEnabled = !isBusy,
         message = stringResource(Res.string.settings_publicmetadb_api_key_description),
     ) {
         SettingsSecretTextField(

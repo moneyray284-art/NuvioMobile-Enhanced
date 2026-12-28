@@ -114,7 +114,8 @@ internal actual fun NuvioNativeModalBottomSheet(
                             modifier = latestModifier.value
                                 .fillMaxSize()
                                 .background(sheetFill)
-                                .padding(top = NuvioTokens.Space.s20),
+                                .pullDownToClose { latestOnDismissRequest.value() }
+                                .padding(top = NuvioTokens.Space.s8),
                         ) {
                             latestContent.value(this)
                         }

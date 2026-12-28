@@ -80,6 +80,8 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.NuvioAsyncImage
 import com.kyant.backdrop.Backdrop
 import com.nuvio.app.isIos
+import com.nuvio.app.features.settings.color
+import com.nuvio.app.features.settings.rememberProfileFrame
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -289,6 +291,7 @@ fun ProfileSwitcherTab(
                 selected = selected,
                 size = 28,
                 iconColorOverride = defaultIconColorOverride,
+                frameColor = rememberProfileFrame(activeProfile?.profileIndex)?.color(MaterialTheme.nuvio.colors.accent),
             )
         }
 
@@ -843,6 +846,7 @@ fun ActiveProfileMiniAvatar(
     selected: Boolean,
     size: Int = 24,
     iconColorOverride: Color? = null,
+    frameColor: Color? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     if (profile == null) {
@@ -863,11 +867,12 @@ fun ActiveProfileMiniAvatar(
         profileAvatarImageUrl(profile, avatarItem)
     }
 
-    val borderColor = if (selected) {
-        tokens.colors.borderSelected
-    } else {
-        iconColorOverride ?: avatarColor.copy(alpha = 0.5f)
+    val borderColor = when {
+        frameColor != null -> frameColor
+        selected -> tokens.colors.borderSelected
+        else -> iconColorOverride ?: avatarColor.copy(alpha = 0.5f)
     }
+    val borderWidth = if (frameColor != null) tokens.borders.medium else tokens.borders.thin + NuvioTokens.Space.hairline
 
     Box(
         modifier = Modifier
@@ -880,7 +885,7 @@ fun ActiveProfileMiniAvatar(
                     avatarColor.copy(alpha = 0.15f)
                 },
             )
-            .border(tokens.borders.thin + NuvioTokens.Space.hairline, borderColor, tokens.shapes.avatar),
+            .border(borderWidth, borderColor, tokens.shapes.avatar),
         contentAlignment = Alignment.Center,
     ) {
         if (avatarImageUrl != null) {

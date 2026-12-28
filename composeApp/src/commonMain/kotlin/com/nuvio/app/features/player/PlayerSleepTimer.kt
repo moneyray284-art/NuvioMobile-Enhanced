@@ -4,11 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,9 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -141,12 +140,21 @@ internal fun sleepTimerTint(control: PlayerSleepTimerControl): Color =
     if (control.timer != null) MaterialTheme.nuvio.colors.accent else Color.White
 
 @Composable
-internal fun PlayerSleepTimerPopup(control: PlayerSleepTimerControl) {
+internal fun sleepTimerHeading(control: PlayerSleepTimerControl): String =
+    if (control.timer is PlayerSleepTimer.After) sleepTimerLabel(control) else stringResource(Res.string.player_sleep_timer)
+
+/**
+ * [cinemaMaxHeight] is the room between the top of the screen and the seek bar in the Cinema controls. The list then
+ * stands where the menu of the three dots does and scrolls, and never lies over the seek bar.
+ */
+@Composable
+internal fun PlayerSleepTimerPopup(control: PlayerSleepTimerControl, cinemaMaxHeight: Dp = Dp.Unspecified) {
     if (!control.pickerVisible) return
-    val gapPx = with(LocalDensity.current) { 8.dp.roundToPx() }
-    val edgePx = with(LocalDensity.current) { 12.dp.roundToPx() }
-    val positionProvider = remember(gapPx, edgePx) { AboveAnchorPositionProvider(gapPx, edgePx) }
-    val shape = RoundedCornerShape(14.dp)
+    val positionProvider = rememberButtonListPosition(
+        aboveSeekBar = cinemaMaxHeight != Dp.Unspecified,
+        atMenu = true,
+        edge = 12.dp,
+    )
 
     Popup(
         popupPositionProvider = positionProvider,
@@ -156,46 +164,51 @@ internal fun PlayerSleepTimerPopup(control: PlayerSleepTimerControl) {
         Column(
             modifier = Modifier
                 .width(172.dp)
+                .heightIn(max = cinemaListHeight(cinemaMaxHeight))
                 .playerFrostedPanelSurface(
-                    shape = shape,
+                    shape = RoundedCornerShape(14.dp),
                     blurRadius = 16.dp,
                     tint = Color.Black.copy(alpha = 0.45f),
                     rim = true,
                 )
-                .verticalScroll(rememberScrollState())
                 .padding(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = if (control.timer is PlayerSleepTimer.After) {
-                    sleepTimerLabel(control)
-                } else {
-                    stringResource(Res.string.player_sleep_timer)
-                },
+                text = sleepTimerHeading(control),
                 color = Color.White.copy(alpha = 0.7f),
                 style = MaterialTheme.typography.labelMedium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
             )
-            SleepTimerOption(
-                label = stringResource(Res.string.player_sleep_timer_off),
-                selected = control.timer == null,
-                onClick = { control.onSelected(null) },
-            )
-            PlayerSleepTimerMinuteOptions.forEach { minutes ->
-                val option = PlayerSleepTimer.After(minutes)
-                SleepTimerOption(
-                    label = stringResource(Res.string.player_sleep_timer_minutes, minutes),
-                    selected = control.timer == option,
-                    onClick = { control.onSelected(option) },
-                )
+            SleepTimerOptions(control, besideFilm = false, modifier = Modifier.weight(1f, fill = false))
+        }
+    }
+}
+
+@Composable
+internal fun SleepTimerOptions(control: PlayerSleepTimerControl, besideFilm: Boolean, modifier: Modifier = Modifier) {
+    val choices = remember(control.endOfEpisodeAvailable) {
+        listOf(null) + PlayerSleepTimerMinuteOptions.map(PlayerSleepTimer::After) +
+            listOfNotNull(PlayerSleepTimer.EndOfEpisode.takeIf { control.endOfEpisodeAvailable })
+    }
+    PlayerButtonList(count = choices.size, chosen = choices.indexOf(control.timer), modifier = modifier) {
+        choices.forEach { choice ->
+            val label = when (choice) {
+                null -> stringResource(Res.string.player_sleep_timer_off)
+                is PlayerSleepTimer.After -> stringResource(Res.string.player_sleep_timer_minutes, choice.minutes)
+                PlayerSleepTimer.EndOfEpisode -> stringResource(Res.string.player_sleep_timer_end_of_episode)
             }
-            if (control.endOfEpisodeAvailable) {
-                SleepTimerOption(
-                    label = stringResource(Res.string.player_sleep_timer_end_of_episode),
-                    selected = control.timer == PlayerSleepTimer.EndOfEpisode,
-                    onClick = { control.onSelected(PlayerSleepTimer.EndOfEpisode) },
+            val selected = control.timer == choice
+            if (besideFilm) {
+                SideStageOptionRow(
+                    title = label,
+                    selected = selected,
+                    onClick = { control.onSelected(choice) },
+                    minHeight = 40.dp, // All of them fit beside the film on a phone.
                 )
+            } else {
+                SleepTimerOption(label = label, selected = selected, onClick = { control.onSelected(choice) })
             }
         }
     }

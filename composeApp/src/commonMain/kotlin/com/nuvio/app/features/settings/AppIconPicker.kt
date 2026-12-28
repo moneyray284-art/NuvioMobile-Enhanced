@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioStatusModal
+import com.nuvio.app.core.ui.PanelCloseButton
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.SurfaceEdge
@@ -167,6 +168,7 @@ private fun AppIconPickerDialog(
                 state = state,
                 columns = 3,
                 onSelected = onSelected,
+                onClose = onDismiss,
             )
         }
     }
@@ -178,6 +180,7 @@ private fun AppIconPickerContent(
     columns: Int,
     onSelected: (AppIconOption) -> Unit,
     modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     val access by remember {
@@ -196,12 +199,16 @@ private fun AppIconPickerContent(
             .verticalScroll(rememberScrollState())
             .padding(start = horizontalPadding, top = 10.dp, end = horizontalPadding, bottom = 20.dp),
     ) {
-        Text(
-            text = stringResource(Res.string.settings_appearance_app_icon_sheet_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = tokens.colors.textPrimary,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                modifier = Modifier.weight(1f),
+                text = stringResource(Res.string.settings_appearance_app_icon_sheet_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = tokens.colors.textPrimary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            onClose?.let { PanelCloseButton(onClick = it) }
+        }
 
         if (state.changeFailed) {
             Spacer(modifier = Modifier.height(14.dp))

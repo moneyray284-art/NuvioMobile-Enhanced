@@ -3221,10 +3221,6 @@ internal suspend fun clearLibraryReleaseScheduleCache() {
     LibraryReleaseCalendarCache.clearAndRebuild()
 }
 
-internal suspend fun forceRefreshLibraryReleaseSchedule(items: List<LibraryItem>) {
-    LibraryReleaseCalendarCache.forceRefresh(items)
-}
-
 private fun libraryCalendarWarmMonthKeys(): Set<String> {
     val currentMonth = initialLibraryCalendarMonth()
     return setOf(
@@ -3540,42 +3536,8 @@ private class LibraryDisintegrationHolder {
     }
 }
 
-internal data class LibraryUpcomingEpisode(
-    val key: String,
-    val item: LibraryItem,
-    val dateIso: String,
-    val subtitle: String?,
-    val imageUrl: String?,
-    val seasonNumber: Int?,
-    val episodeNumber: Int?,
-)
-
 internal suspend fun warmLibraryReleaseSchedule(items: List<LibraryItem>) {
     if (items.isNotEmpty()) LibraryReleaseCalendarCache.warm(items)
-}
-
-internal fun libraryUpcomingEpisodesFlow(days: Int = 7): Flow<List<LibraryUpcomingEpisode>> =
-    LibraryReleaseCalendarCache.state.map { state -> state.events.upcomingEpisodes(days) }
-
-private fun List<LibraryCalendarEvent>.upcomingEpisodes(days: Int): List<LibraryUpcomingEpisode> {
-    val today = parseLibraryCalendarDate(CurrentDateProvider.todayIsoDate()) ?: return emptyList()
-    val windowIsoDates = (0 until days).map { offset -> libraryCalendarDatePlusDays(today, offset).iso }.toSet()
-    return asSequence()
-        .filter { event -> event.key.startsWith("episode:") && event.date.iso in windowIsoDates }
-        .distinctBy { it.key }
-        .sortedWith(compareBy<LibraryCalendarEvent> { it.date.iso }.thenBy { it.sortTitle.lowercase() })
-        .map { event ->
-            LibraryUpcomingEpisode(
-                key = event.key,
-                item = event.item,
-                dateIso = event.date.iso,
-                subtitle = event.subtitle,
-                imageUrl = event.imageUrl,
-                seasonNumber = event.seasonNumber,
-                episodeNumber = event.episodeNumber,
-            )
-        }
-        .toList()
 }
 
 @Serializable
@@ -3675,22 +3637,6 @@ private object LibraryReleaseSchedulePersistence {
             events = events,
         )
     }
-}
-
-private fun libraryCalendarDatePlusDays(date: LibraryCalendarDate, days: Int): LibraryCalendarDate {
-    var year = date.year
-    var month = date.month
-    var day = date.day + days
-    while (day > daysInLibraryCalendarMonth(year, month)) {
-        day -= daysInLibraryCalendarMonth(year, month)
-        if (month == 12) {
-            month = 1
-            year += 1
-        } else {
-            month += 1
-        }
-    }
-    return LibraryCalendarDate(year, month, day)
 }
 
 internal fun libraryGridColumnCount(isLandscape: Boolean, isTablet: Boolean): Int = when {
