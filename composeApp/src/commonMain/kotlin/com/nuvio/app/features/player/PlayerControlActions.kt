@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Toc
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Cast
@@ -214,6 +215,7 @@ internal fun PlayerControlActions(
     onRateClick: (() -> Unit)? = null,
     onCastListClick: (() -> Unit)? = null,
     userRating: Int? = null,
+    sleepTimer: PlayerSleepTimerControl? = null,
     onInteraction: () -> Unit,
     modifier: Modifier = Modifier,
     cinemaLayout: Boolean = false,
@@ -328,6 +330,14 @@ internal fun PlayerControlActions(
                 icon = Icons.Rounded.Tune,
             )
         }
+        sleepTimer?.let {
+            this[PlayerToolbarButton.SLEEP_TIMER] = PlayerControlAction(
+                sleepTimerLabel(it), it.onClick,
+                icon = Icons.Rounded.Bedtime,
+                tint = sleepTimerTint(it),
+                popup = { PlayerSleepTimerPopup(it) },
+            )
+        }
         onSubmitIntroClick?.let {
             this[PlayerToolbarButton.SUBMIT_INTRO] = PlayerControlAction(
                 stringResource(Res.string.submit_intro_action), it,
@@ -351,12 +361,14 @@ internal fun PlayerControlActions(
         val showSpeedInDock = PlayerToolbarButton.SPEED in overflowSet && speedAvailable
         val qualityTitle = stringResource(Res.string.player_toolbar_button_quality)
         val rateTitle = stringResource(Res.string.user_rating_action_rate)
+        val sleepTimerTitle = stringResource(Res.string.player_sleep_timer)
         val cinemaRows = buildList {
             cinemaListOverflowButtons(toolbarLayout.overflowButtons).forEach { button ->
                 val action = availableActions[button] ?: return@forEach
                 val title = when (button) {
                     PlayerToolbarButton.QUALITY -> qualityTitle
                     PlayerToolbarButton.RATE -> rateTitle
+                    PlayerToolbarButton.SLEEP_TIMER -> sleepTimerTitle
                     else -> action.description
                 }
                 val subtitle = when (button) {
@@ -366,6 +378,8 @@ internal fun PlayerControlActions(
                         it.isNotBlank() && !it.equals(qualityTitle, ignoreCase = true)
                     }
                     PlayerToolbarButton.RATE -> userRating?.let { "$it / 10" }
+                    PlayerToolbarButton.SLEEP_TIMER ->
+                        sleepTimer?.takeIf { it.timer != null }?.let { sleepTimerLabel(it) }
                     else -> null
                 }
                 add(
@@ -498,6 +512,10 @@ internal fun PlayerControlActions(
                                     icon = Icons.Rounded.MoreHoriz,
                                     selected = expanded,
                                 )
+                            }
+                            // The menu goes away with the tap on its row, so the picker stands at the menu's button.
+                            if (PlayerToolbarButton.SLEEP_TIMER in overflowSet) {
+                                availableActions[PlayerToolbarButton.SLEEP_TIMER]?.popup?.invoke()
                             }
                             val dismissMenu = {
                                 expanded = false
@@ -779,6 +797,9 @@ internal fun playerControlActions(
     onChaptersClick: (() -> Unit)?,
     onNextEpisodeClick: (() -> Unit)?,
     onSpeedClick: () -> Unit,
+    speedPickerVisible: Boolean,
+    onSpeedSelected: (Float) -> Unit,
+    onSpeedPickerDismiss: () -> Unit,
     onResizeModeClick: () -> Unit,
     onResizeModeSelected: (PlayerResizeMode) -> Unit = { onResizeModeClick() },
     speedAvailable: Boolean = true,
@@ -826,6 +847,14 @@ internal fun playerControlActions(
         PlayerControlAction(
             "${stringResource(Res.string.compose_player_speed)} ${formatPlaybackSpeedLabel(playbackSnapshot.playbackSpeed)}",
             onSpeedClick, icon = Icons.Rounded.Speed,
+            popup = {
+                PlayerSpeedPopup(
+                    visible = speedPickerVisible,
+                    currentSpeed = playbackSnapshot.playbackSpeed,
+                    onSpeedSelected = onSpeedSelected,
+                    onDismiss = onSpeedPickerDismiss,
+                )
+            },
         ),
         PlayerControlAction(
             stringResource(resizeMode.labelRes), onResizeModeClick,

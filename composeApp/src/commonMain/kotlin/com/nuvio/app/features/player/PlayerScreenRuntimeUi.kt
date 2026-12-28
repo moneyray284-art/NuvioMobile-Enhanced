@@ -1273,6 +1273,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             } else null,
             onCastListClick = if (isCastListAvailable) ::openCastPanel else null,
             userRating = userRating,
+            sleepTimer = sleepTimerControl(),
             onVideoSettingsClick = if (isIos || isAnimePlayback) {
                 {
                     showVideoSettingsModal = true

@@ -16,6 +16,7 @@ internal fun TestCinemaControls(
     partyActive: Boolean,
     onGuideDone: () -> Unit,
     showSkipButtons: Boolean = true,
+    sleepTimer: PlayerSleepTimerControl? = null,
 ) = CinemaPlayerControls(
     title = TestTitle,
     titleLogo = null,
@@ -71,6 +72,7 @@ internal fun TestCinemaControls(
     onInfoClick = null,
     onRateClick = null,
     userRating = null,
+    sleepTimer = sleepTimer,
     onSourcesClick = {},
     onEpisodesClick = {},
     chapters = emptyList(),
