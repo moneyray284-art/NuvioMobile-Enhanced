@@ -39,6 +39,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.LocalNuvioThemeTokens
 import com.nuvio.app.core.ui.NuvioThemeTokens
@@ -113,13 +114,14 @@ internal fun SideStageOptionRow(
     enabled: Boolean = true,
     trailing: String? = null,
     leading: (@Composable () -> Unit)? = null,
+    minHeight: Dp = 48.dp,
 ) {
     CinemaFocalRowContainer(isFocused = selected, modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-                .heightIn(min = 48.dp)
+                .heightIn(min = minHeight)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),

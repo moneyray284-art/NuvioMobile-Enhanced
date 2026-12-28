@@ -335,7 +335,12 @@ internal fun PlayerControlActions(
                 sleepTimerLabel(it), it.onClick,
                 icon = Icons.Rounded.Bedtime,
                 tint = sleepTimerTint(it),
-                popup = { PlayerSleepTimerPopup(it) },
+                popup = {
+                    PlayerSleepTimerPopup(
+                        control = it,
+                        cinemaMaxHeight = if (cinemaLayout && dockFit == null) cinemaPopoverMaxHeight else Dp.Unspecified,
+                    )
+                },
             )
         }
         onSubmitIntroClick?.let {
@@ -356,6 +361,15 @@ internal fun PlayerControlActions(
     val scrollState = rememberScrollState()
     var expanded by remember(if (cinemaLayout) Unit else hasOverflow) { mutableStateOf(false) }
     if (cinemaLayout) {
+        // Beside the small film the times take the place of the menu there, as the film's own seek bar is right above the strip.
+        val stageMenus = if (dockFit == null) null else LocalStageMenuSlot.current
+        var timesInMenu by remember { mutableStateOf(false) }
+        val showsTimes = expanded && timesInMenu && sleepTimer != null
+        val openTimesBesideFilm = {
+            timesInMenu = true
+            expanded = true
+            onMoreMenuOpenChange(true)
+        }
         val overflowSet = toolbarLayout.overflowButtons.toSet()
         val showZoomBar = PlayerToolbarButton.RESIZE in overflowSet
         val showSpeedInDock = PlayerToolbarButton.SPEED in overflowSet && speedAvailable
@@ -390,7 +404,12 @@ internal fun PlayerControlActions(
                         painter = action.painter,
                         tint = action.tint,
                         showChevron = button.opensCinemaSubPanel(),
-                        onClick = action.onClick,
+                        opensInMenu = button == PlayerToolbarButton.SLEEP_TIMER && stageMenus != null,
+                        onClick = if (button == PlayerToolbarButton.SLEEP_TIMER && stageMenus != null) {
+                            openTimesBesideFilm
+                        } else {
+                            action.onClick
+                        },
                     ),
                 )
             }
@@ -434,7 +453,14 @@ internal fun PlayerControlActions(
             onPictureInPictureClick != null ||
             onCastClick != null
         val hasCinemaMenuContent = showZoomBar || cinemaRows.isNotEmpty() || hasCinemaUtility
+        val timerAction = availableActions[PlayerToolbarButton.SLEEP_TIMER]
+        val timesGoBesideFilm = stageMenus != null && hasCinemaMenuContent
+        val timerInStrip = timerAction in primaryActions
 
+        val dismissMenu = {
+            expanded = false
+            onMoreMenuOpenChange(false)
+        }
         LaunchedEffect(cinemaPopoverDismissTick) {
             expanded = false
             onMoreMenuOpenChange(false)
@@ -443,6 +469,13 @@ internal fun PlayerControlActions(
             if (!hasCinemaMenuContent && expanded) {
                 expanded = false
                 onMoreMenuOpenChange(false)
+            }
+        }
+        if (timesGoBesideFilm && sleepTimer?.pickerVisible == true) {
+            // Still open over the film when that moved aside, for the credits.
+            LaunchedEffect(Unit) {
+                sleepTimer.onDismiss()
+                openTimesBesideFilm()
             }
         }
         Box(
@@ -477,13 +510,18 @@ internal fun PlayerControlActions(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             primaryActions.forEach { action ->
+                                val isTimerBesideFilm = timesGoBesideFilm && action === timerAction
                                 Box {
                                     CinemaDockAction(
-                                        action = action,
-                                        selected = action === openAction && !expanded,
+                                        action = if (isTimerBesideFilm) {
+                                            action.copy(onClick = { if (showsTimes) dismissMenu() else openTimesBesideFilm() })
+                                        } else {
+                                            action
+                                        },
+                                        selected = if (isTimerBesideFilm) showsTimes else action === openAction && !expanded,
                                         onInteraction = onInteraction,
                                     )
-                                    action.popup?.invoke()
+                                    if (!isTimerBesideFilm) action.popup?.invoke()
                                 }
                             }
                         }
@@ -501,6 +539,7 @@ internal fun PlayerControlActions(
                         Box {
                             IconButton(
                                 onClick = {
+                                    timesInMenu = false
                                     expanded = !expanded
                                     onMoreMenuOpenChange(expanded)
                                     onInteraction()
@@ -510,20 +549,28 @@ internal fun PlayerControlActions(
                                 CinemaDockIcon(
                                     description = stringResource(Res.string.compose_player_more_actions),
                                     icon = Icons.Rounded.MoreHoriz,
-                                    selected = expanded,
+                                    selected = expanded && !(showsTimes && timerInStrip),
                                 )
                             }
                             // The menu goes away with the tap on its row, so the picker stands at the menu's button.
-                            if (PlayerToolbarButton.SLEEP_TIMER in overflowSet) {
-                                availableActions[PlayerToolbarButton.SLEEP_TIMER]?.popup?.invoke()
+                            if (PlayerToolbarButton.SLEEP_TIMER in overflowSet && !timesGoBesideFilm) {
+                                timerAction?.popup?.invoke()
                             }
-                            val dismissMenu = {
-                                expanded = false
-                                onMoreMenuOpenChange(false)
-                            }
-                            val stageMenus = LocalStageMenuSlot.current
-                            if (dockFit != null && stageMenus != null) {
-                                val menu = if (expanded) {
+                            if (stageMenus != null) {
+                                val menu = if (showsTimes) {
+                                    StageMenu(dismissMenu, title = sleepTimerHeading(sleepTimer)) {
+                                        SleepTimerOptions(
+                                            control = sleepTimer.copy(
+                                                onSelected = { choice ->
+                                                    sleepTimer.onSelected(choice)
+                                                    dismissMenu()
+                                                },
+                                            ),
+                                            besideFilm = true,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                    }
+                                } else if (expanded) {
                                     StageMenu(dismissMenu) {
                                         CinemaMoreMenuContent(
                                             showZoomBar = showZoomBar,

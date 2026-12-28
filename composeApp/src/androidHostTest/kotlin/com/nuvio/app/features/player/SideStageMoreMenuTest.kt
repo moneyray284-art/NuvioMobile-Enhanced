@@ -16,15 +16,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioTheme
@@ -39,6 +45,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The three dots below the small film, with the film playing and a panel open, as on the phone. */
@@ -83,7 +90,30 @@ class SideStageMoreMenuTest {
     @After
     fun tearDown() = PlayerSettingsRepository.clearLocalState()
 
-    private fun show() {
+    private fun putInStrip(vararg buttons: PlayerToolbarButton) = PlayerSettingsRepository.setToolbarLayout(
+        PlayerToolbarLayout(
+            PlayerToolbarButton.entries.map {
+                PlayerToolbarEntry(it, if (it in buttons) PlayerToolbarPlacement.BAR else PlayerToolbarPlacement.OVERFLOW)
+            },
+        ),
+    )
+
+    private fun openTimes() {
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Sleep timer"))
+        compose.onNodeWithText("Sleep timer").performClick()
+        play()
+    }
+
+    /** The list is in the panel beside the film, and nothing stands over the film or its seek bar. */
+    private fun assertTimesAreBesideTheFilm() {
+        assertTrue(runtime.isStagePanelOpen(), "the film stays small")
+        assertFalse(runtime.showSleepTimerPanel, "no list over the film")
+        compose.onAllNodes(isPopup()).assertCountEquals(0)
+        val option = compose.onNodeWithText("30 min").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(option.left >= stage.panel.x && option.right <= stage.panel.x + stage.panel.width)
+    }
+
+    private fun show(openMenu: Boolean = true) {
         compose.setContent {
             NuvioTheme {
                 Box(Modifier.size(932.dp, 430.dp).testTag("screen")) {
@@ -120,6 +150,7 @@ class SideStageMoreMenuTest {
             }
         }
         compose.waitForIdle()
+        if (!openMenu) return
         compose.onNodeWithContentDescription("More controls").performClick()
         play()
         compose.onNodeWithText("Playback Info").assertExists()
@@ -227,6 +258,62 @@ class SideStageMoreMenuTest {
         play()
         assertTrue(runtime.showSubtitleModal && runtime.isStagePanelOpen())
         assertFalse(runtime.cinemaMoreMenuOpen)
+    }
+
+    @Test
+    fun theSleepTimerTakesThePlaceOfTheMenu() {
+        show()
+        openTimes()
+        assertTimesAreBesideTheFilm()
+        compose.onNodeWithText("Playback Info").assertDoesNotExist()
+        compose.onNodeWithText("Off").assertIsDisplayed()
+        compose.onNodeWithText("90 min").assertIsDisplayed()
+        compose.onNodeWithText("30 min").performClick()
+        assertFilmIsFull()
+        assertEquals(PlayerSleepTimer.After(30), runtime.sleepTimer)
+    }
+
+    @Test
+    fun closingTheTimesBringsBackTheFullFilm() {
+        show()
+        openTimes()
+        compose.onNodeWithContentDescription("Close").performClick()
+        assertFilmIsFull()
+        assertNull(runtime.sleepTimer)
+    }
+
+    @Test
+    fun theThreeDotsShowTheMenuAgainAfterTheTimes() {
+        show()
+        openTimes()
+        val dots = compose.onNode(hasContentDescription("More controls") and hasClickAction())
+        dots.performClick()
+        play()
+        compose.runOnIdle { runtime.showSourcesPanel = true }
+        play()
+        dots.performClick()
+        play()
+        compose.onNodeWithText("Playback Info").assertExists()
+        compose.onNodeWithText("30 min").assertDoesNotExist()
+    }
+
+    @Test
+    fun theSleepTimerInTheStripOpensBesideTheFilmToo() {
+        putInStrip(PlayerToolbarButton.SOURCES, PlayerToolbarButton.SLEEP_TIMER)
+        show(openMenu = false)
+        compose.onNode(hasContentDescription("Sleep timer") and hasClickAction()).performClick()
+        play()
+        assertTimesAreBesideTheFilm()
+        compose.onNode(hasContentDescription("Sleep timer") and hasClickAction()).performClick()
+        assertFilmIsFull()
+    }
+
+    @Test
+    fun aListThatIsOpenOverTheFilmMovesAsideWithIt() {
+        runtime.showSleepTimerPanel = true
+        show(openMenu = false)
+        play()
+        assertTimesAreBesideTheFilm()
     }
 
     @Test
