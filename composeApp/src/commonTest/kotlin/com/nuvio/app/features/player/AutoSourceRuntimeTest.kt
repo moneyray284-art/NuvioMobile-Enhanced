@@ -4,88 +4,86 @@ import com.nuvio.app.features.streams.StreamBehaviorHints
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.StreamProxyHeaders
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.testTimeSource
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Moving between the streams of a live event, with a simulated player and connection. */
-@OptIn(ExperimentalCoroutinesApi::class)
+/** Manual quality tiers for single-quality live event streams (no automatic cross-feed switching). */
 class AutoSourceRuntimeTest {
     @AfterTest
     fun tearDown() = WatchProgressRepository.clearLocalState()
 
     @Test
-    fun aSlowConnectionMovesToALighterStreamAndBack() = runTest {
-        val event = LiveEvent(this) { seconds -> if (seconds in 40..<120) 1_500_000L else 20_000_000L }
+    fun loadingLiveEventTiersExposesCleanDeduplicatedManualOptions() = runTest {
+        val runtime = eventRuntime()
 
-        event.watch(seconds = 400)
+        runtime.loadLiveEventQualityTiers(listStreams = { sampleMatchStreams() })
 
-        assertEquals("light", event.opened.first())
-        assertEquals("best", event.opened.last())
-        assertTrue(event.opened.size <= 3, "${event.opened}")
-        assertEquals(event.opened.map { it == "light" }, event.announced)
+        val state = runtime.effectiveLiveQualityState()
+        assertTrue(state != null)
+        assertFalse(state.supportsAuto)
+        assertEquals(listOf("1080p", "720p"), state.variants.map { it.qualityName })
+        assertEquals("live-tier-1080", runtime.currentLiveQualityTierId())
+        // No automatic switch happened during loading.
+        assertEquals("https://example.com/sky-1080", runtime.currentLivePlaybackUrl())
     }
 
     @Test
-    fun aGoodConnectionStaysOnTheStreamTheUserOpened() = runTest {
-        val event = LiveEvent(this) { 20_000_000L }
+    fun selectingALowerQualitySwitchesWithItsOwnHeadersAndReturningRestoresOriginal() = runTest {
+        val runtime = eventRuntime()
+        runtime.loadLiveEventQualityTiers(listStreams = { sampleMatchStreams() })
 
-        event.watch(seconds = 300)
+        assertTrue(runtime.selectLiveQualityTier("live-tier-720"))
+        assertEquals("https://example.com/bein-720-a", runtime.activePlaybackSourceUrl)
+        assertEquals("https://example.com/bein-720-a", runtime.currentLivePlaybackUrl())
+        assertEquals(mapOf("Referer" to "https://bein-a.example.com/"), runtime.autoSource.activeOverrideHeaders)
+        assertEquals("live-tier-720", runtime.currentLiveQualityTierId())
+        assertEquals(0L, runtime.activeInitialPositionMs)
 
-        assertEquals(emptyList(), event.opened)
+        // Switching back to 1080p returns to the exact stream originally opened and clears the override.
+        assertTrue(runtime.selectLiveQualityTier("live-tier-1080"))
+        assertEquals("https://example.com/sky-1080", runtime.activePlaybackSourceUrl)
+        assertNull(runtime.autoSource.activeOverrideUrl)
+        assertNull(runtime.autoSource.activeOverrideHeaders)
+        assertEquals("live-tier-1080", runtime.currentLiveQualityTierId())
     }
 
     @Test
-    fun aStreamOpenedInItsPlaceStartsLiveWithItsOwnHeaders() = runTest {
-        val event = LiveEvent(this) { 1_500_000L }
-        event.runtime.activeInitialPositionMs = 900_000L
+    fun aFailedTierFeedTriesItsBackupThenRevertsToPreviousWorkingStream() = runTest {
+        val runtime = eventRuntime()
+        runtime.loadLiveEventQualityTiers(listStreams = { sampleMatchStreams() })
 
-        event.watch(seconds = 60)
+        assertTrue(runtime.selectLiveQualityTier("live-tier-720"))
+        assertEquals("https://example.com/bein-720-a", runtime.activePlaybackSourceUrl)
 
-        assertEquals("https://example.com/light", event.runtime.activeSourceUrl)
-        assertEquals("light", event.runtime.activeStreamTitle)
-        assertEquals(mapOf("Referer" to "https://light.example.com/"), event.runtime.activeSourceHeaders)
-        assertEquals(0L, event.runtime.activeInitialPositionMs)
+        // First 720p feed fails -> tries second 720p backup in the same tier.
+        assertTrue(runtime.tryUndoAutoSourceAfterError("http 503"))
+        assertEquals("https://example.com/bein-720-b", runtime.activePlaybackSourceUrl)
+        assertNull(runtime.errorMessage)
+
+        // Second 720p feed also fails -> reverts to original 1080p stream and removes failed tier.
+        assertTrue(runtime.tryUndoAutoSourceAfterError("timeout"))
+        assertEquals("https://example.com/sky-1080", runtime.activePlaybackSourceUrl)
+        assertNull(runtime.autoSource.activeOverrideUrl)
+        assertNull(runtime.effectiveLiveQualityState())
     }
 
     @Test
-    fun aLighterStreamThatDoesNotPlayIsLeftAndNotTriedAgain() = runTest {
-        val event = LiveEvent(this, broken = setOf("light")) { seconds -> if (seconds < 40) 20_000_000L else 1_500_000L }
+    fun replaysDoNotExposeLiveFeedQualitySwitching() = runTest {
+        val runtime = eventRuntime().apply {
+            playbackSnapshot = PlayerPlaybackSnapshot(
+                durationMs = 7_200_000L,
+                bufferedPositionMs = 120_000L,
+            )
+        }
 
-        event.watch(seconds = 200)
+        runtime.loadLiveEventQualityTiers(listStreams = { sampleMatchStreams() })
 
-        assertEquals(1, event.opened.count { it == "light" })
-        assertEquals("medium", event.opened.last())
-        assertEquals(null, event.runtime.errorMessage)
-    }
-
-    @Test
-    fun openingTheLeftStreamAgainStaysOnIt() = runTest {
-        val event = LiveEvent(this) { seconds -> if (seconds < 40) 20_000_000L else 1_500_000L }
-        event.watch(seconds = 90)
-        assertEquals("light", event.opened.last())
-
-        event.runtime.setActiveSource(event.stream("best"), "https://example.com/best")
-        event.watch(seconds = 200)
-
-        assertEquals("best", event.opened.last())
-    }
-
-    @Test
-    fun aReplayIsLeftAlone() = runTest {
-        val event = LiveEvent(this, replayMs = 7_200_000L) { 1_500_000L }
-
-        event.watch(seconds = 200)
-
-        assertEquals(emptyList(), event.opened)
+        assertNull(runtime.effectiveLiveQualityState())
     }
 
     @Test
@@ -102,86 +100,46 @@ class AutoSourceRuntimeTest {
         assertFalse(testPlayerRuntime("sport", "https://example.com/a").tryUndoAutoSourceAfterError("failed"))
     }
 
-    /** An event with three streams, and a player that loads the one that is open over [connection]. */
-    private class LiveEvent(
-        private val test: TestScope,
-        private val broken: Set<String> = emptySet(),
-        private val replayMs: Long? = null,
-        private val connection: (seconds: Int) -> Long,
-    ) {
-        private val speeds = mapOf("best" to 5_400_000L, "medium" to 2_600_000L, "light" to 1_000_000L)
-        val runtime = testPlayerRuntime("sport", "https://example.com/best", streamSubtitle = label("best"))
-        val opened = mutableListOf<String>()
-        val announced = mutableListOf<Boolean>()
-        private var url = ""
-        private var openUntilMs = 0L
-        private var startMs = 0L
-        private var bufferedMs = 0.0
-        private var positionMs = 0.0
-        private var isStalled = false
-
-        fun stream(name: String) = StreamItem(
-            name = name,
-            description = label(name),
-            url = "https://example.com/$name",
-            addonName = "Addon",
-            addonId = "addon",
-            behaviorHints = StreamBehaviorHints(
-                proxyHeaders = StreamProxyHeaders(request = mapOf("Referer" to "https://$name.example.com/")),
-            ),
-        )
-
-        private fun label(name: String) = "Channel · ~${speeds.getValue(name) / 100_000L / 10.0} Mbps"
-
-        suspend fun watch(seconds: Int) {
-            val switching = test.launch {
-                while (true) {
-                    runtime.adaptLiveSource(
-                        timeSource = test.testTimeSource,
-                        listStreams = { speeds.keys.map(::stream) },
-                        announce = { announced += it },
-                    )
-                }
-            }
-            repeat(seconds * 4) {
-                play()
-                delay(250L)
-            }
-            switching.cancel()
-        }
-
-        private fun play() {
-            val nowMs = test.testScheduler.currentTime
-            if (runtime.activeSourceUrl != url) {
-                if (url.isNotEmpty()) opened += runtime.activeSourceUrl.substringAfterLast('/')
-                url = runtime.activeSourceUrl
-                openUntilMs = nowMs + 1_000L
-                startMs = nowMs - 12_000L
-                bufferedMs = 1_000.0
-                positionMs = 0.0
-                isStalled = false
-                runtime.initialLoadCompleted = false
-                runtime.playbackSnapshot = PlayerPlaybackSnapshot()
-            }
-            if (nowMs < openUntilMs) return
-            val name = url.substringAfterLast('/')
-            if (name in broken) {
-                if (!runtime.tryUndoAutoSourceAfterError("broken")) runtime.errorMessage = "broken"
-                return
-            }
-            val publishedMs = if (replayMs != null) replayMs.toDouble() else ((nowMs - startMs) / 4_000L) * 4_000.0
-            bufferedMs = maxOf(bufferedMs, minOf(bufferedMs + 250.0 * connection((nowMs / 1_000L).toInt()) / speeds.getValue(name), publishedMs))
-            isStalled = bufferedMs - positionMs < if (isStalled) 1_000.0 else 250.0
-            if (!isStalled) positionMs += 250.0
-            runtime.initialLoadCompleted = true
-            runtime.playbackSnapshot = PlayerPlaybackSnapshot(
-                isLoading = isStalled,
-                isOpening = false,
-                isPlaying = !isStalled,
-                durationMs = replayMs ?: bufferedMs.toLong(),
-                positionMs = positionMs.toLong(),
-                bufferedPositionMs = bufferedMs.toLong(),
-            )
-        }
+    private fun eventRuntime(): PlayerScreenRuntime = testPlayerRuntime(
+        contentType = "tv",
+        sourceUrl = "https://example.com/sky-1080",
+        streamSubtitle = "⚽ Kaizu | 📺 UK┃ SKY SPORTS PREMIER LEAGUE · Feed 1 [UK • English]\n📺 Quality: 1080p H264 50fps",
+        title = "Everton vs. Manchester City",
+    ).apply {
+        activeStream = sampleMatchStreams().first()
     }
+
+    private fun sampleMatchStreams(): List<StreamItem> = listOf(
+        liveStream(
+            id = "sky-1080",
+            label = "⚽ Kaizu | 📺 UK┃ SKY SPORTS PREMIER LEAGUE · Feed 1 [UK • English]\n📺 Quality: 1080p H264 50fps",
+            referer = "https://sky.example.com/",
+        ),
+        liveStream(
+            id = "bein-720-a",
+            label = "⚽ Kaizu | 📺 AU┃ BEIN SPORTS 1 [AU • English]\n📺 Quality: 720p H264 50fps · ~926 kbps TS",
+            referer = "https://bein-a.example.com/",
+        ),
+        liveStream(
+            id = "bein-720-b",
+            label = "⚽ Kaizu | 📺 beIN Sports 1 · AU · Feed 1 [AU • English]\n📺 Quality: 720p H264 50fps · ~330 kbps TS",
+            referer = "https://bein-b.example.com/",
+        ),
+        liveStream(
+            id = "wrong-match",
+            label = "⚽ Kaizu | 📺 AU (STAN 37) | Brentford v Crystal Palace [AU • English]\n📺 Quality: 480p",
+            referer = "https://wrong.example.com/",
+        ),
+    )
+
+    private fun liveStream(id: String, label: String, referer: String) = StreamItem(
+        name = "Direct Stream",
+        description = label,
+        url = "https://example.com/$id",
+        addonName = "Nuvio Live Sports",
+        addonId = "nuvio-sports",
+        behaviorHints = StreamBehaviorHints(
+            proxyHeaders = StreamProxyHeaders(request = mapOf("Referer" to referer)),
+        ),
+    )
 }

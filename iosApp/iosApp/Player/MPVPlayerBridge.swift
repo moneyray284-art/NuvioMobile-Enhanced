@@ -704,6 +704,10 @@ final class MPVPlayerViewController: UIViewController {
 
     var audioTracks: [TrackInfo] = []
     static let baseDemuxerLavfOptions = "protocol_whitelist=[file,crypto,data,http,https,tcp,tls]"
+    /// FFmpeg reconnect options for live streams whose proxies close keep-alive sockets or stall between segments.
+    private static let liveNetworkReconnectOptions = "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5"
+    private static let liveNetworkTimeoutSeconds = 15
+    private static let defaultNetworkTimeoutSeconds = 60
     var demuxerLavfOptions = MPVPlayerViewController.baseDemuxerLavfOptions
     private(set) var tracksGeneration: Int64 = 0
     var subtitleTracks: [TrackInfo] = []
@@ -1327,11 +1331,10 @@ final class MPVPlayerViewController: UIViewController {
         setStringProperty("cache-secs", "\(enabled ? Self.storagePreloadSeconds : Self.memoryPreloadSeconds)")
     }
 
-    /// How many seconds of a live stream have to be loaded before it goes on after it ran dry, for the
-    /// first stop, the second and all later ones. After mpv's usual second, the next segment that comes
-    /// a little late stops an uneven stream again. A live stream cannot catch up, so what it waits for
-    /// once stays in reserve from then on.
-    private static let liveResumeSeconds = [4, 8, 12]
+    /// How many seconds of a live stream have to be loaded before it goes on after it ran dry.
+    /// Kept small (2s, capped at 3s) because many live HLS relays expose short 1-3 segment windows:
+    /// waiting 8-12s causes long freezes or deadlocks when the live window rolls past the paused point.
+    private static let liveResumeSeconds = [2, 3]
     /// mpv's default.
     private static let resumeSeconds = 1
     /// A stream that ran this long without stopping starts over with the shortest wait.
@@ -1346,6 +1349,9 @@ final class MPVPlayerViewController: UIViewController {
         isWaitingForCache = false
         liveStopCount = 0
         setStringProperty("cache-pause-wait", "\(isLive ? Self.liveResumeSeconds[0] : Self.resumeSeconds)")
+        setStringProperty("cache-pause-initial", isLive ? "yes" : "no")
+        setStringProperty("stream-lavf-o", isLive ? Self.liveNetworkReconnectOptions : "")
+        setStringProperty("network-timeout", "\(isLive ? Self.liveNetworkTimeoutSeconds : Self.defaultNetworkTimeoutSeconds)")
     }
 
     private func handleWaitingForCache(_ isWaiting: Bool) {
@@ -1706,16 +1712,21 @@ final class MPVPlayerViewController: UIViewController {
         activeRequestHeaders = sanitizedHeaders
         applyRequestHeaders(sanitizedHeaders)
         // A single HLS quality is opened through a playlist file. mpv takes that for local media and
-        // reads only about a second ahead, although the segments come from the network.
+        // reads only about a second ahead, although the segments come from the network. Live streams
+        // also keep cache enabled explicitly so short-window proxies do not stutter at the edge.
+        let isLive = !request.preloadToStorage && !isEmbeddedPreviewMode
         let opensPlaylistFile = request.urlString.hasPrefix("file://") && request.urlString.hasSuffix(".m3u8")
-        setStringProperty("cache", opensPlaylistFile ? "yes" : "auto")
-        setStringProperty(
-            "demuxer-lavf-o",
-            request.lavfOptions.isEmpty ? MPVPlayerViewController.baseDemuxerLavfOptions : request.lavfOptions
-        )
+        setStringProperty("cache", (opensPlaylistFile || isLive) ? "yes" : "auto")
+        let baseLavfOptions = request.lavfOptions.isEmpty
+            ? MPVPlayerViewController.baseDemuxerLavfOptions
+            : request.lavfOptions
+        let effectiveLavfOptions = isLive
+            ? "\(baseLavfOptions),\(Self.liveNetworkReconnectOptions)"
+            : baseLavfOptions
+        setStringProperty("demuxer-lavf-o", effectiveLavfOptions)
         configurePreload(toStorage: request.preloadToStorage && !isEmbeddedPreviewMode)
         // Live streams are what is not preloaded, see PlayerEngine.ios.kt.
-        configureLiveResume(isLive: !request.preloadToStorage && !isEmbeddedPreviewMode)
+        configureLiveResume(isLive: isLive)
         isPlayerLoading = true
         isPlayerEnded = false
         playbackStateGeneration &+= 1

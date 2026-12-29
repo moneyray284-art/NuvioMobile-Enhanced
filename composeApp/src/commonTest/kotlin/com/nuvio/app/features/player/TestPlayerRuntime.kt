@@ -7,10 +7,11 @@ internal fun testPlayerRuntime(
     contentType: String,
     sourceUrl: String,
     streamSubtitle: String? = null,
+    title: String = "Title",
 ) = PlayerScreenRuntime(
     PlayerScreenArgs(
         profileId = 1,
-        title = "Title",
+        title = title,
         sourceUrl = sourceUrl,
         sourceAudioUrl = null,
         sourceHeaders = emptyMap(),

@@ -142,10 +142,10 @@ internal class PlayerScreenRuntime(
     var controlsVisible by mutableStateOf(false)
     var showRemainingTime by mutableStateOf(false)
     var playerControlsLocked by mutableStateOf(false)
-    // Live TV starts with the HLS master, so a channel does not wait for its qualities. ExoPlayer
-    // switches between them by itself; on iOS see adaptLiveQuality.
+    // Live TV and live sports events start immediately without waiting for HLS master inspection.
     private val shouldResolveInitialPlayerQuality: Boolean
         get() = !isLiveTvPlayback &&
+            !isLiveEventPlayback &&
             torrentInfoHash == null &&
             sourceAudioUrl == null &&
             isHlsSource(sourceUrl, streamType)

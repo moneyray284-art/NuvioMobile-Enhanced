@@ -348,10 +348,11 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         selectedPlayerQualityId = null
         autoQualityFallbackUrl = null
         autoQualityStopped = false
+        autoSource.resetForSourceChange()
         val shouldInspectHls = activeTorrentInfoHash == null &&
             activeSourceAudioUrl == null &&
             isHlsSource(activeSourceUrl, activeStreamType)
-        val waitForQuality = shouldInspectHls && !isLiveTvPlayback
+        val waitForQuality = shouldInspectHls && !isLiveTvPlayback && !isLiveEventPlayback
         activePlaybackSourceUrl = if (waitForQuality) null else activeSourceUrl
         playerQualityState = PlayerQualitySelectionState(
             isLoading = waitForQuality,
@@ -395,16 +396,19 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             }
 
             val best = resolved.selectedVariantFor(null)
-            if (isLiveTvPlayback && isIos && best != null && canOpenSingleQuality(resolved)) {
+            val isLive = isLiveTvPlayback || isLiveEventPlayback
+            if (isLive && isIos && best != null && canOpenSingleQuality(resolved)) {
                 playerQualityState = resolved
                 // mpv reads the start of every quality before it plays a master, which takes long
                 // on a slow connection. A channel that already plays is left alone.
-                if (selectedPlayerQualityId == null && !initialLoadCompleted) {
+                if (selectedPlayerQualityId == null && autoSource.activeOverrideUrl == null && !initialLoadCompleted) {
                     openAutoQuality(best, fallbackUrl = resolvingSourceUrl)
                 }
-            } else if (isLiveTvPlayback) {
+            } else if (isLive) {
                 playerQualityState = resolved.copy(recommendedVariantId = null)
-                if (selectedPlayerQualityId == null) activePlaybackSourceUrl = resolvingSourceUrl
+                if (selectedPlayerQualityId == null && autoSource.activeOverrideUrl == null) {
+                    activePlaybackSourceUrl = resolvingSourceUrl
+                }
             } else {
                 playerQualityState = resolved
                 activePlaybackSourceUrl = resolved.playbackUrlFor(null) ?: resolvingSourceUrl
@@ -637,11 +641,11 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 PlatformPlayerSurface(
                     sourceUrl = playerSurfaceSourceUrl,
                     sourceAudioUrl = activeSourceAudioUrl,
-                    sourceHeaders = activeSourceHeaders,
-                    sourceResponseHeaders = activeSourceResponseHeaders,
-                    clearKeys = activeStream?.behaviorHints?.clearKeys,
+                    sourceHeaders = autoSource.activeOverrideHeaders ?: activeSourceHeaders,
+                    sourceResponseHeaders = autoSource.activeOverrideResponseHeaders ?: activeSourceResponseHeaders,
+                    clearKeys = (autoSource.activeOverrideStream ?: activeStream)?.behaviorHints?.clearKeys,
                     externalSubtitles = externalSubtitles,
-                    streamType = activeStreamType,
+                    streamType = autoSource.activeOverrideStreamType ?: activeStreamType,
                     modifier = playerSurfaceModifier,
                     playWhenReady = shouldPlay,
                     initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
@@ -1566,6 +1570,13 @@ internal fun PlayerScreenRuntime.openQualityPanel() {
 }
 
 internal fun PlayerScreenRuntime.playerQualityControlLabel(): String {
+    val liveState = effectiveLiveQualityState()
+    if (liveState != null) {
+        if (liveState.isLoading) return playbackResolutionLabel(forButton = true) ?: "Quality"
+        return liveState.labelFor(currentLiveQualityTierId(), forButton = true)
+            ?: playbackResolutionLabel(forButton = true)
+            ?: "Quality"
+    }
     if (playerQualityState.isLoading) return playbackResolutionLabel(forButton = true) ?: "Quality"
     val label = playerQualityState.labelFor(selectedPlayerQualityId, forButton = true)
     if (label.isNullOrBlank() && selectedPlayerQualityId == null && playerQualityState.hasSelectableQualities) {
@@ -1583,6 +1594,8 @@ internal fun PlayerScreenRuntime.playerQualityControlLabel(): String {
 
 private fun PlayerScreenRuntime.currentQualityPanelResolutionLabel(): String? {
     playbackResolutionLabel(forButton = false)?.let { return it }
+    val liveState = effectiveLiveQualityState()
+    if (liveState != null) return liveState.labelFor(currentLiveQualityTierId(), forButton = false)
     return playerQualityState.labelFor(selectedPlayerQualityId, forButton = false)
 }
 
@@ -1615,6 +1628,13 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         watchProgressUiState.byVideoIdForContent(parentMetaId)
     }
     val besideFilm = LocalPlayerSideStage.current != null
+    val liveQualityState = effectiveLiveQualityState()
+    val effectiveQualityState = liveQualityState ?: playerQualityState
+    val effectiveSelectedQualityId = if (liveQualityState != null) {
+        currentLiveQualityTierId()
+    } else {
+        selectedPlayerQualityId
+    }
     RenderChaptersPanel(besideFilm = besideFilm, durationMs = snapshotDurationMs)
     PlayerCastPanel(
         visible = showCastPanel,
@@ -1737,20 +1757,22 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         contentTitle = title,
         activeEpisodeTitle = activeEpisodeTitle,
         currentStream = PlayerCurrentStream(
-            url = activeSourceUrl,
+            url = currentLivePlaybackUrl(),
             name = activeStreamTitle,
             description = activeStreamSubtitle,
             addonId = activeProviderAddonId,
-            infoHash = activeStream?.p2pInfoHash ?: activeTorrentInfoHash,
-            fileIdx = activeStream?.p2pFileIdx ?: activeTorrentFileIdx,
+            infoHash = (autoSource.activeOverrideStream ?: activeStream)?.p2pInfoHash ?: activeTorrentInfoHash,
+            fileIdx = (autoSource.activeOverrideStream ?: activeStream)?.p2pFileIdx ?: activeTorrentFileIdx,
             filename = activeSourceFilename,
         ),
         showQualityPanel = showQualityPanel,
-        playerQualityState = playerQualityState,
-        selectedPlayerQualityId = selectedPlayerQualityId,
+        playerQualityState = effectiveQualityState,
+        selectedPlayerQualityId = effectiveSelectedQualityId,
         currentQualityLabel = currentQualityLabel,
-        selectedQualityVariant = playerQualityState.selectedVariantFor(selectedPlayerQualityId),
-        selectedQualityIsAuto = selectedPlayerQualityId == null && playerQualityState.hasSelectableQualities,
+        selectedQualityVariant = effectiveQualityState.selectedVariantFor(effectiveSelectedQualityId),
+        selectedQualityIsAuto = liveQualityState == null &&
+            selectedPlayerQualityId == null &&
+            playerQualityState.hasSelectableQualities,
         onPlayerQualitySelected = { qualityId -> selectPlayerQuality(qualityId) },
         onQualityPanelDismissed = {
             showQualityPanel = false

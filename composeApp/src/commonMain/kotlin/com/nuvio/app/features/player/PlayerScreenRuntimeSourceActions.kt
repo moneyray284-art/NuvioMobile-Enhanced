@@ -956,6 +956,7 @@ internal fun PlayerScreenRuntime.saveDirectStreamForReuse(
 
 
 internal fun PlayerScreenRuntime.selectPlayerQuality(qualityId: String?) {
+    if (!playerQualityState.hasSelectableQualities && selectLiveQualityTier(qualityId)) return
     selectedPlayerQualityId = qualityId.takeUnless { it == PlayerQualityAutoId }
     autoQualityFallbackUrl = null
     if (selectedPlayerQualityId == null) autoQualityStopped = false
