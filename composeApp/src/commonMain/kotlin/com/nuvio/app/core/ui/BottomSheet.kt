@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -279,6 +280,10 @@ suspend fun dismissNuvioBottomSheet(
         sheetState.hide()
     }
     onDismiss()
+}
+
+suspend fun awaitNuvioBottomSheetRemoval() {
+    repeat(2) { withFrameNanos {} }
 }
 
 /** A long list would otherwise fill the screen and leave nothing beside the sheet to tap. */
