@@ -96,6 +96,21 @@ class AutoSourceRuntimeTest {
     }
 
     @Test
+    fun runtimeInitializesCleanlyForMoviesAndLiveHlsStreams() {
+        val movieHls = testPlayerRuntime("movie", "https://example.com/movie/master.m3u8")
+        assertNull(movieHls.activePlaybackSourceUrl)
+        assertTrue(movieHls.playerQualityState.isLoading)
+
+        val liveEventHls = testPlayerRuntime("sport", "https://example.com/live/index.m3u8")
+        assertEquals("https://example.com/live/index.m3u8", liveEventHls.activePlaybackSourceUrl)
+        assertFalse(liveEventHls.playerQualityState.isLoading)
+
+        val liveTvHls = testPlayerRuntime("live", "https://example.com/channel/index.m3u8")
+        assertEquals("https://example.com/channel/index.m3u8", liveTvHls.activePlaybackSourceUrl)
+        assertFalse(liveTvHls.playerQualityState.isLoading)
+    }
+
+    @Test
     fun anErrorOfTheUsersOwnStreamIsShown() {
         assertFalse(testPlayerRuntime("sport", "https://example.com/a").tryUndoAutoSourceAfterError("failed"))
     }

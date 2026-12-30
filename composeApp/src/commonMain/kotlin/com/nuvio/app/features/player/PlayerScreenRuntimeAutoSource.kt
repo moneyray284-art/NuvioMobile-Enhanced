@@ -68,9 +68,15 @@ internal class AutoSourceState {
     }
 }
 
+internal fun isLiveEventType(
+    contentType: String?,
+    parentMetaType: String,
+    seasonNumber: Int?,
+): Boolean = contentType != "live" && seasonNumber == null &&
+    (contentType ?: parentMetaType).trim().lowercase() in LIVE_EVENT_TYPES
+
 internal val PlayerScreenRuntime.isLiveEventPlayback: Boolean
-    get() = !isLiveTvPlayback && activeSeasonNumber == null &&
-        (contentType ?: parentMetaType).trim().lowercase() in LIVE_EVENT_TYPES
+    get() = isLiveEventType(contentType, parentMetaType, activeSeasonNumber)
 
 internal fun PlayerScreenRuntime.currentLivePlaybackUrl(): String =
     autoSource.activeOverrideUrl ?: activeSourceUrl

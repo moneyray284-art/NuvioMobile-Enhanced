@@ -438,7 +438,7 @@ private val MULTI_SPACE = Regex("""\s+""")
 
 private val BRACKETED_LANGUAGE = Regex("""\[(?:[A-Z]{2}\s*[•·\-]\s*)?([A-Za-z]+)]""")
 private val BRACKETED_REGION = Regex("""\[([A-Z]{2})\s*[•·\-]\s*[A-Za-z]+]""")
-private val REGION_PREFIX_LANGUAGE = Regex("""(?:^|[|\s📺])\s*([A-Z]{2})\s*┃""")
+private val REGION_PREFIX_LANGUAGE = Regex("""(?:^|[|\s]|📺)\s*([A-Z]{2})\s*┃""")
 private val FINNISH_PROVIDER = Regex(""":(?:viaplay|telia)\s+fi\b""", RegexOption.IGNORE_CASE)
 
 private val KNOWN_LANGUAGES = mapOf(

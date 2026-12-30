@@ -143,9 +143,10 @@ internal class PlayerScreenRuntime(
     var showRemainingTime by mutableStateOf(false)
     var playerControlsLocked by mutableStateOf(false)
     // Live TV and live sports events start immediately without waiting for HLS master inspection.
+    // Must only read constructor-arg getters because this runs while initializing properties below.
     private val shouldResolveInitialPlayerQuality: Boolean
         get() = !isLiveTvPlayback &&
-            !isLiveEventPlayback &&
+            !isLiveEventType(contentType, parentMetaType, seasonNumber) &&
             torrentInfoHash == null &&
             sourceAudioUrl == null &&
             isHlsSource(sourceUrl, streamType)
