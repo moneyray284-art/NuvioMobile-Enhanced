@@ -174,6 +174,7 @@ fun NuvioModalBottomSheet(
                 shouldDismissOnClickOutside = closeEnabled,
             ),
         ) {
+            RefreshPopupWindowSize()
             CompositionLocalProvider(LocalBottomInsetsConsumed provides true) {
                 Column(
                     modifier = modifier

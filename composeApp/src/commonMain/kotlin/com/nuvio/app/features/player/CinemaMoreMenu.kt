@@ -100,6 +100,8 @@ internal fun cinemaListOverflowButtons(overflowButtons: List<PlayerToolbarButton
     overflowButtons.filterNot { it in CinemaInlineDockedButtons }
 
 internal fun PlayerToolbarButton.opensCinemaSubPanel(): Boolean = when (this) {
+    PlayerToolbarButton.LIVE_CHANNELS,
+    PlayerToolbarButton.MATCH_DETAILS,
     PlayerToolbarButton.AUDIO,
     PlayerToolbarButton.SUBTITLES,
     PlayerToolbarButton.CHAPTERS,

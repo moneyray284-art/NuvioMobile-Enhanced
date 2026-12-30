@@ -23,6 +23,7 @@ internal fun PlayerScreenRuntime.openCastPanel() {
     showSourcesPanel = false
     showEpisodesPanel = false
     showChaptersPanel = false
+    showMatchPanel = false
     showQualityPanel = false
     showSpeedPanel = false
     showLiveChannelsPanel = false

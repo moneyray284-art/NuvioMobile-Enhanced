@@ -42,6 +42,8 @@ enum class CinemaBadgeLimit(val storageId: String, val maxCount: Int?) {
 
 enum class PlayerToolbarButton(val storageId: String) {
     NEXT_EPISODE("next_episode"),
+    LIVE_CHANNELS("live_channels"),
+    MATCH_DETAILS("match_details"),
     SPEED("speed"),
     RESIZE("resize"),
     SUBTITLES("subtitles"),
@@ -150,6 +152,8 @@ data class PlayerToolbarLayout(
         val Default = PlayerToolbarLayout(
             listOf(
                 PlayerToolbarButton.NEXT_EPISODE,
+                PlayerToolbarButton.LIVE_CHANNELS,
+                PlayerToolbarButton.MATCH_DETAILS,
                 PlayerToolbarButton.SPEED,
                 PlayerToolbarButton.RESIZE,
                 PlayerToolbarButton.SUBTITLES,

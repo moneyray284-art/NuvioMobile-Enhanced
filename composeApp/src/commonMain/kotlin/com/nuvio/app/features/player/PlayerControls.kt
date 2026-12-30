@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Replay30
 import androidx.compose.material.icons.rounded.Replay5
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VideoLibrary
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
@@ -178,6 +179,7 @@ internal fun PlayerControlsShell(
     chapters: List<PlayerChapter> = emptyList(),
     onChaptersClick: (() -> Unit)? = null,
     onLiveChannelsClick: (() -> Unit)? = null,
+    onMatchDetailsClick: (() -> Unit)? = null,
     onDiscTitlesClick: (() -> Unit)? = null,
     qualityLabel: String? = null,
     onQualityClick: (() -> Unit)? = null,
@@ -221,6 +223,8 @@ internal fun PlayerControlsShell(
             partyActive = partyActive,
             onDiscTitlesClick = onDiscTitlesClick,
             onNextEpisodeClick = onNextEpisodeClick,
+            onLiveChannelsClick = onLiveChannelsClick,
+            onMatchDetailsClick = onMatchDetailsClick,
             onTogglePlayback = onTogglePlayback,
             onSeekBack = onSeekBack,
             onSeekForward = onSeekForward,
@@ -313,6 +317,7 @@ internal fun PlayerControlsShell(
             chapters = chapters,
             onChaptersClick = onChaptersClick,
             onLiveChannelsClick = onLiveChannelsClick,
+            onMatchDetailsClick = onMatchDetailsClick,
             onDiscTitlesClick = onDiscTitlesClick,
             qualityLabel = qualityLabel,
             onQualityClick = onQualityClick,
@@ -519,6 +524,7 @@ internal fun PlayerControlsShell(
                     chapters = chapters,
                     onChaptersClick = onChaptersClick,
                     onLiveChannelsClick = onLiveChannelsClick,
+                    onMatchDetailsClick = onMatchDetailsClick,
                     qualityLabel = qualityLabel,
                     onQualityClick = onQualityClick,
                     seekPreview = seekPreview,
@@ -613,6 +619,8 @@ internal fun PlayerControlsShell(
                         onEpisodesClick = onEpisodesClick,
                         onChaptersClick = onChaptersClick,
                         onNextEpisodeClick = onNextEpisodeClick,
+                        onLiveChannelsClick = onLiveChannelsClick,
+                        onMatchDetailsClick = onMatchDetailsClick,
                         onSpeedClick = { onSpeedClick?.invoke() },
                         speedPickerVisible = speedPickerVisible,
                         onSpeedSelected = onSpeedSelected,
@@ -1149,6 +1157,7 @@ private fun ProgressControls(
     chapters: List<PlayerChapter> = emptyList(),
     onChaptersClick: (() -> Unit)? = null,
     onLiveChannelsClick: (() -> Unit)? = null,
+    onMatchDetailsClick: (() -> Unit)? = null,
     qualityLabel: String? = null,
     onQualityClick: (() -> Unit)? = null,
     seekPreview: SeekPreviewController? = null,
@@ -1318,6 +1327,15 @@ private fun ProgressControls(
                                                 label = stringResource(Res.string.compose_player_channels),
                                                 icon = Icons.Rounded.Tv,
                                                 onClick = onLiveChannelsClick,
+                                            )
+                                        }
+                                    }
+                                    LegacyBottomButton.MATCH_DETAILS -> {
+                                        if (onMatchDetailsClick != null) {
+                                            PlayerActionPillButton(
+                                                label = stringResource(Res.string.player_match_details),
+                                                icon = Icons.Rounded.Leaderboard,
+                                                onClick = onMatchDetailsClick,
                                             )
                                         }
                                     }
