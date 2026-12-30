@@ -32,7 +32,6 @@ import org.jetbrains.compose.resources.Font
 
 val LocalAppTheme = staticCompositionLocalOf { AppTheme.WHITE }
 val LocalThemePalette = staticCompositionLocalOf { ThemeColors.White }
-val LocalThemeGradientOpacity = staticCompositionLocalOf { 0.85f }
 
 val MaterialTheme.themePalette: ThemeColorPalette
     @Composable
@@ -214,7 +213,6 @@ fun NuvioTheme(
     appTheme: AppTheme = AppTheme.WHITE,
     amoled: Boolean = false,
     customThemeColors: CustomThemeColors = CustomThemeColors.Default,
-    themeGradientOpacity: Float = 0.85f,
     content: @Composable () -> Unit,
 ) {
     val fontRevision by AppFont.revision.collectAsState()
@@ -227,7 +225,6 @@ fun NuvioTheme(
             appTheme = appTheme,
             amoled = amoled,
             customThemeColors = customThemeColors,
-            themeGradientOpacity = themeGradientOpacity,
             content = content,
         )
     }
@@ -239,18 +236,10 @@ private fun NuvioThemeContent(
     appTheme: AppTheme,
     amoled: Boolean,
     customThemeColors: CustomThemeColors,
-    themeGradientOpacity: Float,
     content: @Composable () -> Unit,
 ) {
-    val palette = remember(appTheme, customThemeColors, themeGradientOpacity) {
+    val palette = remember(appTheme, customThemeColors) {
         ThemeColors.getColorPalette(appTheme, customThemeColors)
-            .let { basePalette ->
-                if (appTheme.isGradientTheme) {
-                    basePalette.withGradientOpacity(themeGradientOpacity)
-                } else {
-                    basePalette
-                }
-            }
     }
     val colorScheme = buildColorScheme(palette, amoled = amoled)
     val tokens = defaultNuvioThemeTokens(palette, amoled = amoled, colorScheme = colorScheme)
@@ -266,7 +255,6 @@ private fun NuvioThemeContent(
         LocalRippleConfiguration provides NuvioRippleConfiguration,
         LocalAppTheme provides appTheme,
         LocalThemePalette provides palette,
-        LocalThemeGradientOpacity provides themeGradientOpacity,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

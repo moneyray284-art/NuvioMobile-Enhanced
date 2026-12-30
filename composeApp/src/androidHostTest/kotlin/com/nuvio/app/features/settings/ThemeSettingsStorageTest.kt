@@ -57,23 +57,6 @@ class ThemeSettingsStorageTest {
     }
 
     @Test
-    fun gradientOpacityLoadsAndMigratesWithinTheRequestedProfile() {
-        val preferences = RuntimeEnvironment.getApplication()
-            .getSharedPreferences("nuvio_theme_settings", Context.MODE_PRIVATE)
-        preferences.edit()
-            .putFloat(ProfileScopedKey.of("theme_gradient_opacity", 7), 0.42f)
-            .putFloat(ProfileScopedKey.of("animated_theme_opacity", 8), 0.63f)
-            .commit()
-
-        assertEquals(0.42f, ThemeSettingsStorage.loadThemeGradientOpacity(7))
-        assertEquals(0.63f, ThemeSettingsStorage.loadThemeGradientOpacity(8))
-        assertTrue(preferences.contains(ProfileScopedKey.of("theme_gradient_opacity", 8)))
-        assertTrue(!preferences.contains(ProfileScopedKey.of("animated_theme_opacity", 8)))
-        assertNull(ThemeSettingsStorage.loadThemeGradientOpacity(9))
-    }
-
-
-    @Test
     fun liquidGlassEffectSettingsSurviveReloadAndStayOutOfSync() {
         val bar = """{"cornerRadiusPercent":44.0,"blurRadiusDp":12.0}"""
         val lens = """{"cornerRadiusPercent":28.0,"refractionAmountDp":19.0}"""

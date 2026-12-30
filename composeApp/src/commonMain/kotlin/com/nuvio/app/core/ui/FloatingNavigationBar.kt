@@ -131,10 +131,9 @@ internal fun FloatingNavigationBar(
     val tokens = MaterialTheme.nuvio
     val accentColor = tokens.colors.accent
     val appTheme = LocalAppTheme.current
-    val themeGradientOpacity = LocalThemeGradientOpacity.current
-    val gradientRimPalette = remember(appTheme, themeGradientOpacity) {
+    val gradientRimPalette = remember(appTheme) {
         if (appTheme.isGradientTheme) {
-            ThemeColors.getColorPalette(appTheme).withGradientOpacity(themeGradientOpacity)
+            ThemeColors.getColorPalette(appTheme)
         } else {
             null
         }

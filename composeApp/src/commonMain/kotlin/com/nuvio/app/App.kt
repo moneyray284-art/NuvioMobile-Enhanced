@@ -111,13 +111,11 @@ internal fun AppEnvironment(
     }.collectAsStateWithLifecycle()
 
     val customThemeColors by ThemeSettingsRepository.customThemeColors.collectAsStateWithLifecycle()
-    val themeGradientOpacity by ThemeSettingsRepository.themeGradientOpacity.collectAsStateWithLifecycle()
 
     NuvioTheme(
         appTheme = selectedTheme,
         amoled = amoledEnabled,
         customThemeColors = customThemeColors,
-        themeGradientOpacity = themeGradientOpacity,
     ) {
         if (drawAppBackground) {
             AppBackgroundHost {

@@ -10,8 +10,6 @@ internal expect object ThemeSettingsStorage {
     fun saveCustomThemeColors(colors: String)
     fun loadAmoledEnabled(): Boolean?
     fun saveAmoledEnabled(enabled: Boolean)
-    fun loadThemeGradientOpacity(profileId: Int = ProfileRepository.activeProfileId): Float?
-    fun saveThemeGradientOpacity(opacity: Float)
     fun loadLiquidGlassNativeTabBarEnabled(): Boolean?
     fun saveLiquidGlassNativeTabBarEnabled(enabled: Boolean)
     fun loadTabBarBehavior(): String?

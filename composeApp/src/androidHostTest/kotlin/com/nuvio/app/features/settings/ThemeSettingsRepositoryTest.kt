@@ -319,22 +319,18 @@ class ThemeSettingsRepositoryTest {
     }
 
     @Test
-    fun applyingAnotherProfileReloadsItsGradientOpacityBeforePublishingTheTheme() {
+    fun applyingAnotherProfileLoadsItsSavedTheme() {
         val preferences = RuntimeEnvironment.getApplication()
             .getSharedPreferences("nuvio_theme_settings", Context.MODE_PRIVATE)
         preferences.edit()
-            .putFloat(ProfileScopedKey.of("theme_gradient_opacity", 7), 0.35f)
-            .putFloat(ProfileScopedKey.of("theme_gradient_opacity", 8), 0.72f)
             .putString(ProfileScopedKey.of("selected_theme", 7), AppTheme.LIQUID_CHROME.name)
             .putString(ProfileScopedKey.of("selected_theme", 8), AppTheme.CRIMSON_CARBON.name)
             .commit()
 
         ThemeSettingsRepository.applyProfileTheme(7)
-        assertEquals(0.35f, ThemeSettingsRepository.themeGradientOpacity.value)
         assertEquals(AppTheme.LIQUID_CHROME, ThemeSettingsRepository.selectedTheme.value)
 
         ThemeSettingsRepository.applyProfileTheme(8)
-        assertEquals(0.72f, ThemeSettingsRepository.themeGradientOpacity.value)
         assertEquals(AppTheme.CRIMSON_CARBON, ThemeSettingsRepository.selectedTheme.value)
     }
 }

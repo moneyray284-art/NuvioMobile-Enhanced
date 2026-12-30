@@ -4,9 +4,7 @@ import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.CustomThemeColors
 import com.nuvio.app.core.ui.NativeTabBridge
 import com.nuvio.app.core.ui.ThemeColors
-import com.nuvio.app.core.ui.isGradientTheme
 import com.nuvio.app.core.ui.isKineticTheme
-import com.nuvio.app.core.ui.withGradientOpacity
 import com.nuvio.app.core.ui.glass.LiquidGlassSettings
 import com.nuvio.app.core.ui.glass.LiquidGlassStyle
 import com.nuvio.app.core.ui.glass.LiquidGlassEffectDefaults
@@ -45,9 +43,6 @@ object ThemeSettingsRepository {
 
     private val _amoledEnabled = MutableStateFlow(false)
     val amoledEnabled: StateFlow<Boolean> = _amoledEnabled.asStateFlow()
-
-    private val _themeGradientOpacity = MutableStateFlow(0.85f)
-    val themeGradientOpacity: StateFlow<Float> = _themeGradientOpacity.asStateFlow()
 
     private val _tabBarBehavior = MutableStateFlow(NuvioTabBarBehavior.Default)
     val tabBarBehavior: StateFlow<NuvioTabBarBehavior> = _tabBarBehavior.asStateFlow()
@@ -119,7 +114,6 @@ object ThemeSettingsRepository {
         _customThemePreference.value = CustomThemeColors.Default
         _customThemeColors.value = CustomThemeColors.solid(CustomThemeColors.Default.second)
         _amoledEnabled.value = false
-        _themeGradientOpacity.value = 0.85f
         val resetTabBarBehavior = if (ThemeSettingsStorage.isTabBarBehaviorDeviceLocal()) {
             NuvioTabBarBehavior.fromKey(ThemeSettingsStorage.loadTabBarBehavior()) ?: NuvioTabBarBehavior.OFF
         } else {
@@ -166,7 +160,6 @@ object ThemeSettingsRepository {
         }
         _selectedThemePreference.value = theme
         _customThemePreference.value = CustomThemeColors.decode(ThemeSettingsStorage.loadCustomThemeColors(profileId))
-        _themeGradientOpacity.value = ThemeSettingsStorage.loadThemeGradientOpacity(profileId)?.coerceIn(0.15f, 1f) ?: 0.85f
         applyEffectiveTheme()
     }
 
@@ -236,21 +229,6 @@ object ThemeSettingsRepository {
         if (_amoledEnabled.value == enabled) return
         _amoledEnabled.value = enabled
         ThemeSettingsStorage.saveAmoledEnabled(enabled)
-    }
-
-    /** Update the in-memory value on every drag frame; the caller persists it on drag end. */
-    fun previewThemeGradientOpacity(opacity: Float) {
-        ensureLoaded()
-        _themeGradientOpacity.value = opacity.coerceIn(0.15f, 1f)
-        applyEffectiveTheme(publishNativeChrome = false)
-    }
-
-    fun saveThemeGradientOpacity(opacity: Float) {
-        ensureLoaded()
-        val value = opacity.coerceIn(0.15f, 1f)
-        _themeGradientOpacity.value = value
-        ThemeSettingsStorage.saveThemeGradientOpacity(value)
-        applyEffectiveTheme()
     }
 
     fun setTabBarBehavior(behavior: NuvioTabBarBehavior) {
@@ -451,7 +429,7 @@ object ThemeSettingsRepository {
         }
     }
 
-    private fun applyEffectiveTheme(publishNativeChrome: Boolean = true) {
+    private fun applyEffectiveTheme() {
         val access = MemberAccessRepository.access.value
         val effective = resolveAppTheme(
             selectedTheme = _selectedThemePreference.value,
@@ -459,13 +437,7 @@ object ThemeSettingsRepository {
         )
         _customThemeColors.value = resolveCustomThemeColors(_customThemePreference.value, access.tier)
         _selectedTheme.value = effective
-        if (!publishNativeChrome) return
-        val basePalette = ThemeColors.getColorPalette(effective, _customThemeColors.value)
-        val palette = if (effective.isGradientTheme) {
-            basePalette.withGradientOpacity(_themeGradientOpacity.value)
-        } else {
-            basePalette
-        }
+        val palette = ThemeColors.getColorPalette(effective, _customThemeColors.value)
         NativeTabBridge.publishAccentColor(
             hexColor = palette.nativeAccentHex,
             gradientHexColors = palette.nativeAccentGradientHex(),

@@ -16,8 +16,6 @@ actual object ThemeSettingsStorage {
     private const val selectedThemeKey = "selected_theme"
     private const val customThemeColorsKey = "custom_theme_colors"
     private const val amoledEnabledKey = "amoled_enabled"
-    private const val themeGradientOpacityKey = "theme_gradient_opacity"
-    private const val legacyAnimatedThemeOpacityKey = "animated_theme_opacity"
     private const val liquidGlassNativeTabBarEnabledKey = "liquid_glass_native_tab_bar_enabled"
     private const val dynamicArtworkBackgroundEnabledKey = "dynamic_artwork_background_enabled"
     private const val showCatalogAccentEnabledKey = "show_catalog_accent_enabled"
@@ -73,29 +71,6 @@ actual object ThemeSettingsStorage {
 
     actual fun saveAmoledEnabled(enabled: Boolean) {
         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(amoledEnabledKey))
-    }
-
-    actual fun loadThemeGradientOpacity(profileId: Int): Float? {
-        val defaults = NSUserDefaults.standardUserDefaults
-        val key = ProfileScopedKey.of(themeGradientOpacityKey, profileId)
-        if (defaults.objectForKey(key) != null) {
-            return defaults.doubleForKey(key).toFloat().coerceIn(0.15f, 1f)
-        }
-
-        // Migrate the previous slider value so profile-specific settings survive the rename.
-        val legacyKey = ProfileScopedKey.of(legacyAnimatedThemeOpacityKey, profileId)
-        if (defaults.objectForKey(legacyKey) == null) return null
-        val opacity = defaults.doubleForKey(legacyKey).toFloat().coerceIn(0.15f, 1f)
-        defaults.setDouble(opacity.toDouble(), forKey = key)
-        defaults.removeObjectForKey(legacyKey)
-        return opacity
-    }
-
-    actual fun saveThemeGradientOpacity(opacity: Float) {
-        NSUserDefaults.standardUserDefaults.setDouble(
-            opacity.coerceIn(0.15f, 1f).toDouble(),
-            forKey = ProfileScopedKey.of(themeGradientOpacityKey),
-        )
     }
 
     actual fun loadNavBarGlowEnabled(): Boolean? {
