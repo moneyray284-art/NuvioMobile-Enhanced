@@ -27,7 +27,7 @@ private const val LIST_STREAMS_TIMEOUT_MS = 20_000L
 /** A live stream is as long as what has been loaded of it; a replay is longer. */
 private const val REPLAY_MIN_REMAINING_MS = 60_000L
 
-private val LIVE_EVENT_TYPES = setOf("sport", "sports", "event", "events", "channel", "tv")
+private val LIVE_EVENT_TYPES = setOf("sport", "sports", "event", "events", "channel", "channels", "tv")
 
 /** State for manual live-event quality tiers and in-place feed switches. */
 internal class AutoSourceState {
@@ -78,6 +78,14 @@ internal fun isLiveEventType(
 internal val PlayerScreenRuntime.isLiveEventPlayback: Boolean
     get() = isLiveEventType(contentType, parentMetaType, activeSeasonNumber)
 
+internal val PlayerScreenRuntime.isLiveEventReplay: Boolean
+    get() = sportsSession?.isReplay == true ||
+        (playbackSnapshot.durationMs - playbackSnapshot.bufferedPositionMs > REPLAY_MIN_REMAINING_MS)
+
+/** True while playing a live TV channel or live sports/event broadcast (never movies, series, or replays). */
+internal val PlayerScreenRuntime.isLiveStreamPlayback: Boolean
+    get() = isLiveSource || (isLiveEventPlayback && !isLiveEventReplay)
+
 internal fun PlayerScreenRuntime.currentLivePlaybackUrl(): String =
     autoSource.activeOverrideUrl ?: activeSourceUrl
 
@@ -100,8 +108,7 @@ internal fun PlayerScreenRuntime.currentLiveQualityTierId(): String? {
 
 internal fun PlayerScreenRuntime.effectiveLiveQualityState(): PlayerQualitySelectionState? {
     if (!isLiveEventPlayback || playerQualityState.hasSelectableQualities) return null
-    val isReplay = playbackSnapshot.durationMs - playbackSnapshot.bufferedPositionMs > REPLAY_MIN_REMAINING_MS
-    if (isReplay) return null
+    if (isLiveEventReplay) return null
     val tiers = autoSource.tiers
     if (tiers.size < 2 && !autoSource.isLoadingTiers) return null
     return PlayerQualitySelectionState(
@@ -166,8 +173,7 @@ internal suspend fun PlayerScreenRuntime.loadLiveEventQualityTiers(
     listStreams: suspend () -> List<StreamItem> = { listLiveEventStreams() },
 ) {
     if (!isLiveEventPlayback || playerQualityState.hasSelectableQualities) return
-    val isReplay = playbackSnapshot.durationMs - playbackSnapshot.bufferedPositionMs > REPLAY_MIN_REMAINING_MS
-    if (isReplay) return
+    if (isLiveEventReplay) return
     val sourceUrl = activeSourceUrl
     autoSource.isLoadingTiers = true
     val streams = try {

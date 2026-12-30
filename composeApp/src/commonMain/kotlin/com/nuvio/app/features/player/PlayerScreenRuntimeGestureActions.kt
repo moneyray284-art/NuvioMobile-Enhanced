@@ -255,7 +255,14 @@ internal fun PlayerScreenRuntime.togglePlayback() {
         playerController?.pause()
     } else {
         if (playbackSnapshot.isEnded) {
-            playerController?.seekTo(0L)
+            if (isLiveStreamPlayback) {
+                resetLiveEndReconnect()
+                endReportedFor = null
+                playbackSnapshot = playbackSnapshot.copy(isEnded = false, isLoading = true)
+                playerController?.retry()
+            } else {
+                playerController?.seekTo(0L)
+            }
         }
         shouldPlay = true
         playerController?.play()
@@ -278,7 +285,16 @@ internal fun PlayerScreenRuntime.setPlaybackPlaying(playing: Boolean) {
         return
     }
     val restart = playing && playbackSnapshot.isEnded
-    if (restart) playerController?.seekTo(0L)
+    if (restart) {
+        if (isLiveStreamPlayback) {
+            resetLiveEndReconnect()
+            endReportedFor = null
+            playbackSnapshot = playbackSnapshot.copy(isEnded = false, isLoading = true)
+            playerController?.retry()
+        } else {
+            playerController?.seekTo(0L)
+        }
+    }
     shouldPlay = playing
     if (playing) playerController?.play() else playerController?.pause()
     // A seek issued just before may not be reflected in the playback snapshot yet.

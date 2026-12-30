@@ -18,6 +18,7 @@ internal val PlayerScreenRuntime.sourcesVideoId: String?
     get() = activeVideoId ?: parentMetaId.takeIf { sportsSession?.hasSources == true }
 
 internal fun PlayerScreenRuntime.sourceSwitchPositionMs(stream: StreamItem): Long? {
+    if (isLiveStreamPlayback) return 0L
     val reachedMs = reachedPositionMs
     val session = sportsSession ?: return reachedMs
     return session.positionAfterSwitch(

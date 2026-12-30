@@ -213,4 +213,29 @@ final class SideStageSubtitleMarginsTests: XCTestCase {
             isSmallFilm: true, isReturning: false, resizeMode: 0, videoZoom: 1.25
         ))
     }
+
+    func testLiveLavfOptionsTailorHlsAndContinuousStreams() {
+        let hlsUrl = "https://stream.nuviosports.xyz/api/kaizu/m/k1.abc.m3u8"
+        let hlsDemuxer = MPVPlayerViewController.liveDemuxerLavfOptions(
+            base: MPVPlayerViewController.baseDemuxerLavfOptions,
+            urlString: hlsUrl
+        )
+        let hlsStream = MPVPlayerViewController.liveStreamLavfOptions(urlString: hlsUrl)
+        XCTAssertTrue(hlsDemuxer.contains("http_persistent=0"))
+        XCTAssertTrue(hlsDemuxer.contains("reconnect_on_http_error=[429,5xx]"))
+        XCTAssertFalse(hlsDemuxer.contains("reconnect_streamed=1"))
+        XCTAssertTrue(hlsStream.contains("reconnect_on_http_error=[429,5xx]"))
+        XCTAssertFalse(hlsStream.contains("reconnect_streamed=1"))
+
+        let tsUrl = "https://iptv.example.com/live/user/pass/12345.ts"
+        let tsDemuxer = MPVPlayerViewController.liveDemuxerLavfOptions(
+            base: MPVPlayerViewController.baseDemuxerLavfOptions,
+            urlString: tsUrl
+        )
+        let tsStream = MPVPlayerViewController.liveStreamLavfOptions(urlString: tsUrl)
+        XCTAssertFalse(tsDemuxer.contains("http_persistent=0"))
+        XCTAssertTrue(tsDemuxer.contains("reconnect_streamed=1"))
+        XCTAssertTrue(tsDemuxer.contains("reconnect_on_http_error=[429,5xx]"))
+        XCTAssertTrue(tsStream.contains("reconnect_streamed=1"))
+    }
 }

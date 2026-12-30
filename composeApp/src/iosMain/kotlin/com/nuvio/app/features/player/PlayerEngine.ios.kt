@@ -717,7 +717,7 @@ actual fun PlatformPlayerSurface(
             playbackDrm.mpvDemuxerLavfOptions()
         }
         val playbackSource = moveUrlCredentialsToHeader(sourceUrl, sourceHeaders)
-        val startPosition = latestStartPosition.value
+        val startPosition = if (liveStream) null else latestStartPosition.value
         bridge.loadFileWithAudio(
             videoUrl = playbackSource.url,
             audioUrl = sourceAudioUrl,

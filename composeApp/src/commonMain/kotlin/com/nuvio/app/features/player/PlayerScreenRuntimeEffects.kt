@@ -478,6 +478,10 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         val controllerSourceUrl = playerControllerSourceUrl ?: return@LaunchedEffect
         if (!isControllerOnActivePlayback(controllerSourceUrl)) return@LaunchedEffect
         if (initialSeekApplied || playbackSnapshot.isLoading) return@LaunchedEffect
+        if (isLiveStreamPlayback) {
+            initialSeekApplied = true
+            return@LaunchedEffect
+        }
         if (isPartySynced && PartyRepository.playback.value != null) {
             initialSeekApplied = true
             // The party decides where to be, so the own start position is no longer aimed for.

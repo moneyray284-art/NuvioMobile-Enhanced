@@ -332,6 +332,9 @@ internal class PlayerScreenRuntime(
 
     /** The playback whose end the engine is reporting. */
     var endReportedFor: PlaybackKey? = null
+    var liveEndReconnectJob by mutableStateOf<Job?>(null)
+    var liveEndReconnectAttempts: Int = 0
+    var lastLiveEndReconnectMark: TimeMark? = null
     var skipIntervalDismissed by mutableStateOf(false)
     var parentalWarnings by mutableStateOf<List<ParentalWarning>>(emptyList())
     var showParentalGuide by mutableStateOf(false)

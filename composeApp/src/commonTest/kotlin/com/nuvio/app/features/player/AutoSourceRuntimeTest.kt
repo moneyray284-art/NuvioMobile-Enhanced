@@ -4,6 +4,7 @@ import com.nuvio.app.features.streams.StreamBehaviorHints
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.StreamProxyHeaders
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -90,9 +91,129 @@ class AutoSourceRuntimeTest {
     fun onlyLiveEventsOfAddonsAreFollowed() {
         assertTrue(testPlayerRuntime("sport", "https://example.com/a").isLiveEventPlayback)
         assertTrue(testPlayerRuntime("tv", "https://example.com/a").isLiveEventPlayback)
+        assertTrue(testPlayerRuntime("channels", "https://example.com/a").isLiveEventPlayback)
+        assertFalse(testPlayerRuntime("tv", "https://example.com/a", seasonNumber = 1).isLiveEventPlayback)
         assertFalse(testPlayerRuntime("live", "https://example.com/a").isLiveEventPlayback)
         assertFalse(testPlayerRuntime("movie", "https://example.com/a").isLiveEventPlayback)
         assertFalse(testPlayerRuntime("series", "https://example.com/a").isLiveEventPlayback)
+    }
+
+    @Test
+    fun liveEventsSkipWatchProgressAndSourceSwitchCarryOverWithoutAffectingMoviesOrReplays() {
+        val liveEvent = testPlayerRuntime("tv", "https://example.com/live.m3u8").apply {
+            playbackSnapshot = PlayerPlaybackSnapshot(durationMs = 49_000L, bufferedPositionMs = 49_000L)
+            reachedPositionMs = 34_669L
+        }
+        assertTrue(liveEvent.isLiveStreamPlayback)
+        assertFalse(liveEvent.shouldTrackWatchProgress)
+        assertEquals(0L, liveEvent.sourceSwitchPositionMs(sampleMatchStreams().first()))
+
+        val replayEvent = testPlayerRuntime("tv", "https://example.com/replay.m3u8").apply {
+            playbackSnapshot = PlayerPlaybackSnapshot(durationMs = 7_200_000L, bufferedPositionMs = 120_000L)
+            reachedPositionMs = 95_000L
+        }
+        assertFalse(replayEvent.isLiveStreamPlayback)
+        assertTrue(replayEvent.shouldTrackWatchProgress)
+        assertEquals(95_000L, replayEvent.sourceSwitchPositionMs(sampleMatchStreams().first()))
+
+        val movie = testPlayerRuntime("movie", "https://example.com/movie.mkv").apply {
+            playbackSnapshot = PlayerPlaybackSnapshot(durationMs = 7_200_000L, bufferedPositionMs = 120_000L)
+            reachedPositionMs = 600_000L
+        }
+        assertFalse(movie.isLiveStreamPlayback)
+        assertTrue(movie.shouldTrackWatchProgress)
+        assertEquals(600_000L, movie.sourceSwitchPositionMs(sampleMatchStreams().first()))
+
+        val series = testPlayerRuntime("series", "https://example.com/ep1.mkv", seasonNumber = 1).apply {
+            playbackSnapshot = PlayerPlaybackSnapshot(durationMs = 2_700_000L, bufferedPositionMs = 120_000L)
+            reachedPositionMs = 300_000L
+        }
+        assertFalse(series.isLiveStreamPlayback)
+        assertTrue(series.shouldTrackWatchProgress)
+        assertEquals(300_000L, series.sourceSwitchPositionMs(sampleMatchStreams().first()))
+    }
+
+    @Test
+    fun playAfterEndRetriesLiveStreamsAndSeeksMoviesToStart() {
+        val liveController = RecordingPlayerController()
+        val liveRuntime = testPlayerRuntime("tv", "https://example.com/live.m3u8").apply {
+            playerController = liveController
+            playbackSnapshot = PlayerPlaybackSnapshot(
+                isPlaying = false,
+                isEnded = true,
+                positionMs = 49_548L,
+                durationMs = 49_493L,
+                bufferedPositionMs = 49_493L,
+            )
+            shouldPlay = false
+        }
+        liveRuntime.togglePlayback()
+        assertEquals(1, liveController.retryCount)
+        assertEquals(1, liveController.playCount)
+        assertTrue(liveController.seeks.isEmpty())
+        assertTrue(liveRuntime.shouldPlay)
+
+        val movieController = RecordingPlayerController()
+        val movieRuntime = testPlayerRuntime("movie", "https://example.com/movie.mkv").apply {
+            playerController = movieController
+            playbackSnapshot = PlayerPlaybackSnapshot(
+                isPlaying = false,
+                isEnded = true,
+                positionMs = 7_200_000L,
+                durationMs = 7_200_000L,
+                bufferedPositionMs = 7_200_000L,
+            )
+            shouldPlay = false
+        }
+        movieRuntime.togglePlayback()
+        assertEquals(0, movieController.retryCount)
+        assertEquals(listOf(0L), movieController.seeks)
+        assertEquals(1, movieController.playCount)
+    }
+
+    @Test
+    fun liveEndAutoReconnectsUpToLimitAndNeverTouchesMovies() = runTest {
+        val liveController = RecordingPlayerController()
+        val liveRuntime = testPlayerRuntime("tv", "https://example.com/live.m3u8").apply {
+            scope = this@runTest
+            playerController = liveController
+            initialLoadCompleted = true
+            playbackSnapshot = PlayerPlaybackSnapshot(
+                isEnded = true,
+                positionMs = 49_548L,
+                durationMs = 49_493L,
+                bufferedPositionMs = 49_493L,
+            )
+        }
+
+        assertTrue(liveRuntime.tryReconnectLiveStreamAfterEnd(reconnectDelayMs = 1L))
+        advanceUntilIdle()
+        assertEquals(1, liveController.retryCount)
+
+        liveRuntime.playbackSnapshot = liveRuntime.playbackSnapshot.copy(isEnded = true, isLoading = false)
+        assertTrue(liveRuntime.tryReconnectLiveStreamAfterEnd(reconnectDelayMs = 1L))
+        advanceUntilIdle()
+        assertEquals(2, liveController.retryCount)
+
+        // Third EOF within the window falls through instead of looping forever.
+        liveRuntime.playbackSnapshot = liveRuntime.playbackSnapshot.copy(isEnded = true, isLoading = false)
+        assertFalse(liveRuntime.tryReconnectLiveStreamAfterEnd(reconnectDelayMs = 1L))
+        assertEquals(2, liveController.retryCount)
+
+        val movieController = RecordingPlayerController()
+        val movieRuntime = testPlayerRuntime("movie", "https://example.com/movie.mkv").apply {
+            scope = this@runTest
+            playerController = movieController
+            initialLoadCompleted = true
+            playbackSnapshot = PlayerPlaybackSnapshot(
+                isEnded = true,
+                positionMs = 7_200_000L,
+                durationMs = 7_200_000L,
+                bufferedPositionMs = 7_200_000L,
+            )
+        }
+        assertFalse(movieRuntime.tryReconnectLiveStreamAfterEnd(reconnectDelayMs = 1L))
+        assertEquals(0, movieController.retryCount)
     }
 
     @Test
@@ -157,4 +278,26 @@ class AutoSourceRuntimeTest {
             proxyHeaders = StreamProxyHeaders(request = mapOf("Referer" to referer)),
         ),
     )
+
+    private class RecordingPlayerController : PlayerEngineController {
+        var playCount = 0
+        var pauseCount = 0
+        var retryCount = 0
+        val seeks = mutableListOf<Long>()
+
+        override fun play() { playCount += 1 }
+        override fun pause() { pauseCount += 1 }
+        override fun seekTo(positionMs: Long) { seeks += positionMs }
+        override fun seekBy(offsetMs: Long) {}
+        override fun retry() { retryCount += 1 }
+        override fun setPlaybackSpeed(speed: Float) {}
+        override fun getAudioTracks(): List<AudioTrack> = emptyList()
+        override fun getSubtitleTracks(): List<SubtitleTrack> = emptyList()
+        override fun applyAudioLanguagePreferences(languages: List<String>) {}
+        override fun selectAudioTrack(index: Int) {}
+        override fun selectSubtitleTrack(index: Int) {}
+        override fun setSubtitleUri(url: String) {}
+        override fun clearExternalSubtitle() {}
+        override fun clearExternalSubtitleAndSelect(trackIndex: Int) {}
+    }
 }

@@ -31,10 +31,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.getString
 import nuvio.composeapp.generated.resources.player_error_stream_ended_early
 import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.isIos
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.player_engine_switching_automatic_message
 import nuvio.composeapp.generated.resources.player_engine_switching_manual_message
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 internal fun PlayerScreenRuntime.finishTimelineScrub(positionMs: Long) {
@@ -84,13 +86,61 @@ internal fun PlayerScreenRuntime.onEndReported(isEnded: Boolean, playbackKey: Pl
     }
 }
 
+internal fun PlayerScreenRuntime.resetLiveEndReconnect() {
+    liveEndReconnectJob?.cancel()
+    liveEndReconnectJob = null
+    liveEndReconnectAttempts = 0
+    lastLiveEndReconnectMark = null
+}
+
+/**
+ * When a live stream hits EOF mid-broadcast (for example after a transient 503 playlist reload
+ * failure), reconnects cleanly at the live edge a bounded number of times instead of leaving the
+ * player frozen at the end of the cached buffer. Never runs for movies, series, or replays.
+ */
+internal fun PlayerScreenRuntime.tryReconnectLiveStreamAfterEnd(
+    playbackKey: PlaybackKey = activePlaybackKey,
+    reconnectDelayMs: Long = LiveEndReconnectDelayMs,
+): Boolean {
+    if (!isLiveStreamPlayback || !initialLoadCompleted || errorMessage != null) return false
+    if (isPartyControlLocked || isNetworkOffline()) return false
+    if (liveEndReconnectJob?.isActive == true) return true
+    if (lastLiveEndReconnectMark?.let { it.elapsedNow() > LiveEndReconnectResetWindow } == true) {
+        liveEndReconnectAttempts = 0
+    }
+    if (liveEndReconnectAttempts >= MaxLiveEndReconnectAttempts) return false
+
+    liveEndReconnectAttempts += 1
+    lastLiveEndReconnectMark = TimeSource.Monotonic.markNow()
+    val attempt = liveEndReconnectAttempts
+    endReportedFor = null
+    shouldPlay = true
+    InAppLogger.warn(
+        "Player/Live",
+        "Live stream reached EOF unexpectedly; reconnecting at live edge (attempt $attempt/$MaxLiveEndReconnectAttempts)",
+    )
+    liveEndReconnectJob = scope.launch {
+        delay(reconnectDelayMs)
+        if (activePlaybackKey != playbackKey || !shouldPlay || errorMessage != null || !isLiveStreamPlayback) {
+            return@launch
+        }
+        playbackSnapshot = playbackSnapshot.copy(isEnded = false, isLoading = true)
+        playerController?.retry()
+    }
+    return true
+}
+
+private const val MaxLiveEndReconnectAttempts = 2
+private const val LiveEndReconnectDelayMs = 1_500L
+private val LiveEndReconnectResetWindow = 120.seconds
+
 /**
  * Keeps [PlayerScreenRuntime.reachedPositionMs]. A failed stream ([isOpen] false) reports zero, and
  * right after the resume seek the old position is still reported, so neither may count.
  */
 private fun PlayerScreenRuntime.rememberReachedPosition(isOpen: Boolean) {
     val durationMs = playbackSnapshot.durationMs
-    if (!isOpen || !initialSeekApplied || isLiveTvPlayback || isShortPlaceholderDuration(durationMs)) return
+    if (!isOpen || !initialSeekApplied || isLiveStreamPlayback || isShortPlaceholderDuration(durationMs)) return
     // A place that was chosen but never showed is not progress, but it is where a replacement goes on.
     val isOnItsWay = playbackSnapshot.isLoading || playbackSnapshot.endedEarly
     val positionMs = if (isOnItsWay && !playbackSnapshot.discExtraPlaying) {
@@ -172,7 +222,7 @@ internal val PlayerScreenRuntime.activePlaybackIdentity: String
         ?: activeSourceUrl
 
 internal val PlayerScreenRuntime.shouldTrackWatchProgress: Boolean
-    get() = !isLiveTvPlayback && !parentMetaType.equals("live", ignoreCase = true) &&
+    get() = !isLiveStreamPlayback && !parentMetaType.equals("live", ignoreCase = true) &&
         !playerSettingsUiState.privateViewingEnabled && !playbackSnapshot.discExtraPlaying
 
 internal val PlayerScreenRuntime.activePlaybackKey: PlaybackKey
@@ -956,6 +1006,7 @@ internal fun PlayerScreenRuntime.switchPlaybackEngine() {
 internal fun PlayerScreenRuntime.maybeFailoverPlaybackEngine(
     resolvedAutoEngine: AndroidPlaybackEngine?,
 ): Boolean {
+    if (isIos) return false
     if (!playerSettingsUiState.autoSwitchPlaybackEngineOnError) return false
     if (engineFailoverDisarmed) return false
     val sourceIdentity = activePlaybackIdentity

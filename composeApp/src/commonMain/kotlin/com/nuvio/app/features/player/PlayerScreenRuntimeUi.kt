@@ -348,6 +348,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         selectedPlayerQualityId = null
         autoQualityFallbackUrl = null
         autoQualityStopped = false
+        resetLiveEndReconnect()
         autoSource.resetForSourceChange()
         val shouldInspectHls = activeTorrentInfoHash == null &&
             activeSourceAudioUrl == null &&
@@ -491,7 +492,19 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 onPinchZoomState = onPinchZoom,
             ),
     ) {
-        val playerSurfaceSourceUrl = if (isP2pPlaybackActive) p2pResolvedSourceUrl else activePlaybackSourceUrl
+        val sourceMatchesQualityState = playerQualityState.sourceUrl.trim() == activeSourceUrl.trim()
+        val playerSurfaceSourceUrl = if (isP2pPlaybackActive) {
+            p2pResolvedSourceUrl
+        } else if (sourceMatchesQualityState) {
+            activePlaybackSourceUrl
+        } else {
+            // Source switched on this composition frame before LaunchedEffect(activeSourceUrl) ran.
+            // Never mount the new surface with the previous source's playback URL.
+            val waitForQuality = activeSourceAudioUrl == null &&
+                isHlsSource(activeSourceUrl, activeStreamType) &&
+                !isLiveSource && !isLiveEventPlayback
+            if (waitForQuality) null else activeSourceUrl
+        }
         val activeStreamIsTorbox = activeStream?.let { stream ->
             stream.clientResolve?.service.equals(DebridProviders.TORBOX_ID, ignoreCase = true) ||
                 stream.debridCacheStatus?.providerId.equals(DebridProviders.TORBOX_ID, ignoreCase = true) ||
@@ -641,15 +654,15 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 PlatformPlayerSurface(
                     sourceUrl = playerSurfaceSourceUrl,
                     sourceAudioUrl = activeSourceAudioUrl,
-                    sourceHeaders = autoSource.activeOverrideHeaders ?: activeSourceHeaders,
-                    sourceResponseHeaders = autoSource.activeOverrideResponseHeaders ?: activeSourceResponseHeaders,
-                    clearKeys = (autoSource.activeOverrideStream ?: activeStream)?.behaviorHints?.clearKeys,
+                    sourceHeaders = autoSource.activeOverrideHeaders.takeIf { sourceMatchesQualityState } ?: activeSourceHeaders,
+                    sourceResponseHeaders = autoSource.activeOverrideResponseHeaders.takeIf { sourceMatchesQualityState } ?: activeSourceResponseHeaders,
+                    clearKeys = (autoSource.activeOverrideStream.takeIf { sourceMatchesQualityState } ?: activeStream)?.behaviorHints?.clearKeys,
                     externalSubtitles = externalSubtitles,
-                    streamType = autoSource.activeOverrideStreamType ?: activeStreamType,
+                    streamType = autoSource.activeOverrideStreamType.takeIf { sourceMatchesQualityState } ?: activeStreamType,
                     modifier = playerSurfaceModifier,
                     playWhenReady = shouldPlay,
-                    initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
-                    initialProgressFraction = activeInitialProgressFraction,
+                    initialPositionMs = activeInitialPositionMs.takeIf { it > 0L && !isLiveStreamPlayback },
+                    initialProgressFraction = activeInitialProgressFraction.takeUnless { isLiveStreamPlayback },
                     initialPositionRequestKey = initialPositionRequestKey,
                     resizeMode = surfaceResizeMode,
                     playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
@@ -657,7 +670,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     discPlaybackEnabled = !isLiveTvPlayback && !parentMetaType.equals("live", ignoreCase = true),
                     // On iOS this only decides about preloading to storage: a live event cannot be loaded
                     // ahead, and its file would grow by gigabytes until the end.
-                    liveStream = isLiveSource || (isIos && isLiveEventPlayback),
+                    liveStream = isLiveSource || (isIos && isLiveEventPlayback && !isLiveEventReplay),
                     trackTorboxUsage = trackTorboxPlaybackBytes,
                     trackPremiumizeUsage = trackPremiumizePlaybackBytes,
                     trackResolvedDebridUsage = trackResolvedDebridPlaybackBytes,
@@ -690,7 +703,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         refreshAudioTracksIfChanged()
                         if (!snapshot.isLoading) initialLoadCompleted = true
                         if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
-                        if (snapshot.isEnded && trySportsFallbackAfterEnd()) {
+                        if (snapshot.isEnded && (trySportsFallbackAfterEnd() || tryReconnectLiveStreamAfterEnd(playbackKey))) {
                             return@PlatformPlayerSurface
                         }
                         onEndReported(snapshot.isEnded, playbackKey)
@@ -902,6 +915,7 @@ private val PlayerScreenRuntime.activeAddonLogo: String?
     }
 
 private fun PlayerScreenRuntime.currentInitialPositionRequestKey(): String? {
+    if (isLiveStreamPlayback) return null
     val positionMs = activeInitialPositionMs.takeIf { it > 0L }
     val start = positionMs?.toString()
         ?: activeInitialProgressFraction?.takeIf { it > 0f }?.let { "f$it" }
@@ -924,7 +938,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val seekPreview = rememberSeekPreviewController(
         url = activePlaybackSourceUrl?.takeIf {
             playerSettingsUiState.seekPreviewEnabled &&
-                !isLiveTvPlayback &&
+                !isLiveStreamPlayback &&
                 activeTorrentInfoHash == null
         },
         headers = activeSourceHeaders,
