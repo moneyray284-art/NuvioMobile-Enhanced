@@ -653,4 +653,30 @@ class PlayerFilmGlideTest {
         assertEquals(rect, Path().apply { addSmoothCorners(rect, 0f) }.getBounds())
         assertTrue(Path().apply { addSmoothCorners(Rect(0f, 0f, 40f, 20f), 59f) }.getBounds().width <= 40.05f)
     }
+
+    @Test
+    fun theSmallFilmMarksItsReturnAsSoonAsThePanelCloses() {
+        start()
+        assertNull(small)
+
+        change { panel = "Sources" }
+        assertEquals(false, small?.isReturning)
+        untilItStands()
+        assertEquals(false, small?.isReturning)
+
+        change { panel = null }
+        assertTrue(glide.isMoving)
+        assertEquals(true, small?.isReturning)
+
+        // Opening another panel halfway back stops the return right away.
+        change { panel = "Audio" }
+        assertEquals(false, small?.isReturning)
+        untilItStands()
+
+        change { panel = null }
+        assertEquals(true, small?.isReturning)
+        untilItStands()
+        assertTrue(glide.isFull)
+        assertNull(small)
+    }
 }

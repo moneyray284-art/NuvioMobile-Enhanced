@@ -292,14 +292,16 @@ internal fun PlayerQualityPanel(
                                         bottom = tokens.spacing.cardPadding,
                                     ),
                                 ) {
-                                    item(key = "auto") {
-                                        QualityOptionRow(
-                                            title = state.labelFor(null)?.let { "Auto ($it)" } ?: "Auto",
-                                            subtitle = "Recommended compatible quality",
-                                            isSelected = selectedQualityId == null,
-                                            hasWarning = false,
-                                            onClick = { onQualitySelected(null) },
-                                        )
+                                    if (state.supportsAuto) {
+                                        item(key = "auto") {
+                                            QualityOptionRow(
+                                                title = state.labelFor(null)?.let { "Auto ($it)" } ?: "Auto",
+                                                subtitle = "Recommended compatible quality",
+                                                isSelected = selectedQualityId == null,
+                                                hasWarning = false,
+                                                onClick = { onQualitySelected(null) },
+                                            )
+                                        }
                                     }
                                     items(
                                         items = state.variants,
@@ -312,6 +314,19 @@ internal fun PlayerQualityPanel(
                                             hasWarning = !variant.isLikelyHardwareDecodable,
                                             onClick = { onQualitySelected(variant.id) },
                                         )
+                                    }
+                                    state.selectionFootnote?.takeIf { it.isNotBlank() }?.let { note ->
+                                        item(key = "footnote") {
+                                            Text(
+                                                text = note,
+                                                color = tokens.colors.textMuted,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                modifier = Modifier.padding(
+                                                    horizontal = NuvioTokens.Space.s6,
+                                                    vertical = NuvioTokens.Space.s4,
+                                                ),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -394,21 +409,23 @@ private fun ColumnScope.CinemaQualityContent(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
-                item(key = "auto") {
-                    val autoSelected = selectedQualityId == null
-                    CinemaQualityOptionRow(
-                        besideFilm = besideFilm,
-                        title = state.labelFor(null)?.let { "Auto ($it)" } ?: "Auto",
-                        subtitle = "Recommended compatible quality",
-                        isSelected = autoSelected,
-                        hasWarning = false,
-                        onClick = { onQualitySelected(null) },
-                    )
-                    if (!autoSelected && variants.isNotEmpty() && variants.first().id != selectedQualityId) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            color = Color.White.copy(alpha = 0.06f),
+                if (state.supportsAuto) {
+                    item(key = "auto") {
+                        val autoSelected = selectedQualityId == null
+                        CinemaQualityOptionRow(
+                            besideFilm = besideFilm,
+                            title = state.labelFor(null)?.let { "Auto ($it)" } ?: "Auto",
+                            subtitle = "Recommended compatible quality",
+                            isSelected = autoSelected,
+                            hasWarning = false,
+                            onClick = { onQualitySelected(null) },
                         )
+                        if (!autoSelected && variants.isNotEmpty() && variants.first().id != selectedQualityId) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                color = Color.White.copy(alpha = 0.06f),
+                            )
+                        }
                     }
                 }
                 itemsIndexed(
@@ -429,6 +446,17 @@ private fun ColumnScope.CinemaQualityContent(
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 10.dp),
                             color = Color.White.copy(alpha = 0.06f),
+                        )
+                    }
+                }
+                state.selectionFootnote?.takeIf { it.isNotBlank() }?.let { note ->
+                    item(key = "footnote") {
+                        Text(
+                            text = note,
+                            color = Color.White.copy(alpha = 0.62f),
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
                         )
                     }
                 }

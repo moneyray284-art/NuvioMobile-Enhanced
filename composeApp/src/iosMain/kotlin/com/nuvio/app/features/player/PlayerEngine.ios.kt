@@ -875,6 +875,7 @@ actual fun PlatformPlayerSurface(
                         red = smallFilm.behind.red.toDouble(),
                         green = smallFilm.behind.green.toDouble(),
                         blue = smallFilm.behind.blue.toDouble(),
+                        returning = smallFilm.isReturning,
                     )
                 }
             },

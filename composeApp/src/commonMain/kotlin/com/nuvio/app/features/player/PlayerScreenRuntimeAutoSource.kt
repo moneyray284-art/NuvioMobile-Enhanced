@@ -2,8 +2,10 @@ package com.nuvio.app.features.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.nuvio.app.core.logging.InAppLogger
-import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.streams.StreamBehaviorHints
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.StreamProxyHeaders
@@ -11,173 +13,313 @@ import com.nuvio.app.isIos
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.TimeSource
-import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.player_auto_stream_better
-import nuvio.composeapp.generated.resources.player_auto_stream_lighter
-import org.jetbrains.compose.resources.getString
 
 /*
- * Automatic quality for live events whose addon gives every quality as a stream of its own. A
- * stream like that has nothing to switch to inside it (see PlayerScreenRuntimeAutoQuality), so the
- * player moves to a lighter stream of the same event and back.
+ * Manual quality tiers for live events whose addon gives every quality as a separate stream.
+ * Automatic cross-feed switching is intentionally disabled so live sports playback never jumps to
+ * another broadcast, commentary language, or live-clock offset behind the user's back.
  */
 
-private const val SAMPLE_INTERVAL_MS = 250L
-
-/** The stream list is read once the stream plays, or after this long when it has trouble opening. */
-private const val LIST_STREAMS_AFTER_MS = 5_000L
+private const val LIST_STREAMS_AFTER_MS = 3_000L
+private const val LIST_STREAMS_POLL_MS = 250L
 private const val LIST_STREAMS_TIMEOUT_MS = 20_000L
-
-/** Another stream can be another channel, so it is left for a better one less eagerly than a quality. */
-private const val RAISE_HOLD_MS = 60_000L
-
-/** How long a stream has to play before a later error no longer counts as a failed switch. */
-private const val SWITCH_CONFIRMED_MS = 10_000L
 
 /** A live stream is as long as what has been loaded of it; a replay is longer. */
 private const val REPLAY_MIN_REMAINING_MS = 60_000L
 
 private val LIVE_EVENT_TYPES = setOf("sport", "sports", "event", "events", "channel", "tv")
 
-/** What automatic switching did to the event that plays. */
+/** State for manual live-event quality tiers and in-place feed switches. */
 internal class AutoSourceState {
-    /** The stream the user opened: the best one to go back up to. */
-    var chosen: StreamItem? = null
+    /** Deduplicated, match-filtered quality tiers (highest to lowest) for the active live event. */
+    var tiers by mutableStateOf<List<LiveQualityTier>>(emptyList())
 
-    /** The URL that was opened automatically; any other URL is the user's choice. */
-    var openedUrl: String? = null
+    /** True while fetching the event's streams to populate quality tiers. */
+    var isLoadingTiers by mutableStateOf(false)
 
-    /** What to go back to when the stream just opened does not play. */
-    var fallback: StreamItem? = null
+    /** Cached raw streams from the event's addon search so tiers can be recomputed after failures. */
+    var loadedStreams: List<StreamItem> = emptyList()
+
+    /** Active stream opened via the live Quality panel (null while on the user's original source). */
+    var activeOverrideStream by mutableStateOf<StreamItem?>(null)
+    var activeOverrideUrl by mutableStateOf<String?>(null)
+    var activeOverrideHeaders by mutableStateOf<Map<String, String>?>(null)
+    var activeOverrideResponseHeaders by mutableStateOf<Map<String, String>?>(null)
+    var activeOverrideStreamType by mutableStateOf<String?>(null)
+
+    /** Tier chosen manually in the Quality panel, plus rollback target if every candidate fails. */
+    var selectedTierId by mutableStateOf<String?>(null)
+    var fallbackStream: StreamItem? = null
+    var fallbackUrl: String? = null
     val failedUrls = mutableSetOf<String>()
 
-    /** Streams that were left for a lighter one. Opening one of them again means: stay on it. */
-    val leftUrls = mutableSetOf<String>()
+    fun resetForSourceChange() {
+        tiers = emptyList()
+        isLoadingTiers = false
+        loadedStreams = emptyList()
+        activeOverrideStream = null
+        activeOverrideUrl = null
+        activeOverrideHeaders = null
+        activeOverrideResponseHeaders = null
+        activeOverrideStreamType = null
+        selectedTierId = null
+        fallbackStream = null
+        fallbackUrl = null
+    }
 }
 
+internal fun isLiveEventType(
+    contentType: String?,
+    parentMetaType: String,
+    seasonNumber: Int?,
+): Boolean = contentType != "live" && seasonNumber == null &&
+    (contentType ?: parentMetaType).trim().lowercase() in LIVE_EVENT_TYPES
+
 internal val PlayerScreenRuntime.isLiveEventPlayback: Boolean
-    get() = !isLiveTvPlayback && activeSeasonNumber == null &&
-        (contentType ?: parentMetaType).trim().lowercase() in LIVE_EVENT_TYPES
+    get() = isLiveEventType(contentType, parentMetaType, activeSeasonNumber)
+
+internal fun PlayerScreenRuntime.currentLivePlaybackUrl(): String =
+    autoSource.activeOverrideUrl ?: activeSourceUrl
+
+internal fun PlayerScreenRuntime.currentLivePlaybackStream(): StreamItem =
+    autoSource.activeOverrideStream ?: activeStreamItem()
+
+internal fun PlayerScreenRuntime.currentLiveQualityTierId(): String? {
+    val tiers = autoSource.tiers
+    if (tiers.isEmpty()) return null
+    val currentUrl = currentLivePlaybackUrl()
+    tiers.firstOrNull { tier -> tier.candidates.any { it.url == currentUrl } }?.let { return it.id }
+    val height = normalizeQualityHeight(
+        streamLabelResolutionHeight(currentLivePlaybackStream().liveStreamLabel()) ?: playbackSnapshot.videoHeight,
+    )
+    if (height != null) {
+        tiers.firstOrNull { it.height == height }?.let { return it.id }
+    }
+    return autoSource.selectedTierId?.takeIf { id -> tiers.any { it.id == id } }
+}
+
+internal fun PlayerScreenRuntime.effectiveLiveQualityState(): PlayerQualitySelectionState? {
+    if (!isLiveEventPlayback || playerQualityState.hasSelectableQualities) return null
+    val isReplay = playbackSnapshot.durationMs - playbackSnapshot.bufferedPositionMs > REPLAY_MIN_REMAINING_MS
+    if (isReplay) return null
+    val tiers = autoSource.tiers
+    if (tiers.size < 2 && !autoSource.isLoadingTiers) return null
+    return PlayerQualitySelectionState(
+        isLoading = autoSource.isLoadingTiers && tiers.size < 2,
+        sourceUrl = currentLivePlaybackUrl(),
+        variants = tiers.map { tier ->
+            val primary = tier.candidates.first()
+            PlayerQualityVariant(
+                id = tier.id,
+                name = tier.label,
+                width = null,
+                height = tier.height,
+                bandwidth = null,
+                codecs = "",
+                audioGroupId = null,
+                absoluteUri = primary.url,
+                playbackUrl = primary.url,
+            )
+        },
+        recommendedVariantId = currentLiveQualityTierId(),
+        supportsAuto = false,
+        selectionFootnote = "Switches to another feed of this match at that quality.",
+    )
+}
 
 @Composable
 internal fun PlayerScreenRuntime.BindAutoSourceEffects() {
-    if (!isIos || !isLiveEventPlayback) return
-    LaunchedEffect(activeVideoId) {
-        autoSource = AutoSourceState()
-        while (true) adaptLiveSource()
+    if (!isLiveEventPlayback) return
+    LaunchedEffect(activeVideoId, activeSourceUrl, playerQualityState.hasSelectableQualities) {
+        if (playerQualityState.hasSelectableQualities) {
+            autoSource.tiers = emptyList()
+            autoSource.isLoadingTiers = false
+            return@LaunchedEffect
+        }
+        val sourceUrl = activeSourceUrl
+        var waitedMs = 0L
+        while (!initialLoadCompleted && !showQualityPanel && waitedMs < LIST_STREAMS_AFTER_MS) {
+            delay(LIST_STREAMS_POLL_MS)
+            waitedMs += LIST_STREAMS_POLL_MS
+            if (activeSourceUrl != sourceUrl) return@LaunchedEffect
+        }
+        loadLiveEventQualityTiers()
     }
+    LaunchedEffect(playbackSnapshot.videoHeight, autoSource.activeOverrideUrl) {
+        if (autoSource.loadedStreams.isNotEmpty() && !playerQualityState.hasSelectableQualities) {
+            recomputeLiveQualityTiers()
+        }
+    }
+    LaunchedEffect(autoSource.activeOverrideUrl, playbackSnapshot.isPlaying, playbackSnapshot.isLoading) {
+        if (autoSource.fallbackUrl != null && playbackSnapshot.isPlaying && !playbackSnapshot.isLoading) {
+            delay(10_000L)
+            if (playbackSnapshot.isPlaying && !playbackSnapshot.isLoading) {
+                autoSource.fallbackStream = null
+                autoSource.fallbackUrl = null
+            }
+        }
+    }
+}
+
+/** Loads the live event's addon streams and populates clean, filtered quality tiers. */
+internal suspend fun PlayerScreenRuntime.loadLiveEventQualityTiers(
+    listStreams: suspend () -> List<StreamItem> = { listLiveEventStreams() },
+) {
+    if (!isLiveEventPlayback || playerQualityState.hasSelectableQualities) return
+    val isReplay = playbackSnapshot.durationMs - playbackSnapshot.bufferedPositionMs > REPLAY_MIN_REMAINING_MS
+    if (isReplay) return
+    val sourceUrl = activeSourceUrl
+    autoSource.isLoadingTiers = true
+    val streams = try {
+        listStreams()
+    } finally {
+        if (activeSourceUrl == sourceUrl) autoSource.isLoadingTiers = false
+    }
+    if (activeSourceUrl != sourceUrl) return
+    autoSource.loadedStreams = streams
+    recomputeLiveQualityTiers()
+}
+
+internal fun PlayerScreenRuntime.recomputeLiveQualityTiers() {
+    val anchor = activeStreamItem()
+    val tiers = liveQualityTiers(
+        eventTitle = title,
+        currentStream = currentLivePlaybackStream(),
+        currentUrl = currentLivePlaybackUrl(),
+        currentVideoHeight = playbackSnapshot.videoHeight,
+        streams = autoSource.loadedStreams,
+        excludedUrls = autoSource.failedUrls,
+        anchorStream = anchor,
+        anchorUrl = activeSourceUrl,
+    )
+    autoSource.tiers = tiers
+    InAppLogger.info(
+        "Player/Quality",
+        "live quality tiers count=${tiers.size} labels=${tiers.joinToString(",") { it.label }}",
+    )
 }
 
 /**
- * Follows the connection with the streams of the live event that plays. Returns when another source
- * was opened by the user or after an error.
+ * Switches manually to a clean live-event quality tier (e.g. 1080p, 720p).
+ * Returns true if [qualityId] matched a live quality tier.
  */
-internal suspend fun PlayerScreenRuntime.adaptLiveSource(
-    timeSource: TimeSource = TimeSource.Monotonic,
-    listStreams: suspend () -> List<StreamItem> = { listLiveEventStreams() },
-    announce: suspend (isLighter: Boolean) -> Unit = ::announceAutoSource,
-) {
-    val state = autoSource
-    var currentUrl = activeSourceUrl
-    val playing = activeStreamItem()
-    val isUserChoice = currentUrl != state.openedUrl
-    if (isUserChoice) {
-        state.chosen = playing
-        state.fallback = null
+internal fun PlayerScreenRuntime.selectLiveQualityTier(qualityId: String?): Boolean {
+    if (qualityId.isNullOrBlank()) return false
+    val tier = autoSource.tiers.firstOrNull { it.id == qualityId } ?: return false
+    val option = tier.candidates.firstOrNull { it.url !in autoSource.failedUrls } ?: return false
+    showQualityPanel = false
+    showSpeedPanel = false
+    controlsVisible = true
+    val currentUrl = currentLivePlaybackUrl()
+    if (option.url == currentUrl && errorMessage == null) {
+        autoSource.selectedTierId = tier.id
+        return true
     }
-    val startedAt = timeSource.markNow()
-    fun nowMs() = startedAt.elapsedNow().inWholeMilliseconds
-    suspend fun awaitOtherSource() {
-        while (activeSourceUrl == currentUrl) delay(SAMPLE_INTERVAL_MS)
-    }
-    if (isUserChoice && currentUrl in state.leftUrls) return awaitOtherSource()
-
-    while (!initialLoadCompleted && nowMs() < LIST_STREAMS_AFTER_MS) {
-        delay(SAMPLE_INTERVAL_MS)
-        if (activeSourceUrl != currentUrl) return
-    }
-    val chosen = (state.chosen ?: playing).let { stream ->
-        stream.toLiveStreamOption() ?: playerQualityState.variants.singleOrNull()?.bandwidth
-            ?.takeIf { it > 0L && stream.url == currentUrl }
-            ?.let { LiveStreamOption(stream, currentUrl, it) }
-    }
-    val ladder = chosen?.let { liveStreamLadder(it, listStreams(), state.failedUrls) }.orEmpty()
-    if (activeSourceUrl != currentUrl) return
+    autoSource.fallbackStream = currentLivePlaybackStream()
+    autoSource.fallbackUrl = currentUrl
+    autoSource.selectedTierId = tier.id
+    applyLiveQualityOption(option)
     InAppLogger.info(
-        "Player/Source",
-        "auto stream needs=${chosen?.bandwidth ?: 0L} lighter=${(ladder.size - 1).coerceAtLeast(0)} " +
-            "steps=${ladder.joinToString(",") { it.bandwidth.toString() }}",
+        "Player/Quality",
+        "live quality selected tier=${tier.label} url=${InAppLogger.redactUrl(option.url)}",
     )
-    if (ladder.size < 2) return awaitOtherSource()
-
-    val policy = AutoQualityPolicy(
-        bandwidths = ladder.map { it.bandwidth },
-        startIndex = ladder.indexOfFirst { it.url == currentUrl }.takeIf { it >= 0 }
-            ?: ladder.indexOfLast { it.bandwidth <= (playing.toLiveStreamOption()?.bandwidth ?: 0L) }.coerceAtLeast(0),
-        raiseHoldMs = RAISE_HOLD_MS,
-    )
-    var playsSinceMs: Long? = null
-    while (true) {
-        delay(SAMPLE_INTERVAL_MS)
-        if (activeSourceUrl != currentUrl) return
-        val now = nowMs()
-        val snapshot = playbackSnapshot
-        if (snapshot.isOpening || errorMessage != null) {
-            playsSinceMs = null
-        } else {
-            val since = playsSinceMs ?: now.also { playsSinceMs = it }
-            if (now - since >= SWITCH_CONFIRMED_MS) state.fallback = null
-        }
-        val isReplay = snapshot.durationMs - snapshot.bufferedPositionMs > REPLAY_MIN_REMAINING_MS
-        if (errorMessage != null || isReplay || playerQualityState.hasSelectableQualities ||
-            isPartySynced || snapshot.castDeviceName != null
-        ) {
-            continue
-        }
-        val from = policy.index
-        val next = policy.onSample(
-            AutoQualitySample(
-                nowMs = now,
-                isOpening = snapshot.isOpening,
-                isStalled = snapshot.isLoading && !snapshot.isOpening,
-                isPaused = !shouldPlay || (!snapshot.isPlaying && !snapshot.isLoading),
-                positionMs = snapshot.positionMs,
-                bufferedPositionMs = snapshot.bufferedPositionMs,
-            ),
-        ) ?: continue
-        val option = ladder[next]
-        InAppLogger.info("Player/Source", "auto stream ${ladder[from].bandwidth} -> ${option.bandwidth}")
-        if (next < from) state.leftUrls += currentUrl
-        playsSinceMs = null
-        openAutoSource(option.stream, option.url, fallback = activeStreamItem())
-        currentUrl = option.url
-        announce(next < from)
-    }
+    return true
 }
 
-/** Plays [stream] in place of the current one, from where the broadcast is now. */
-internal fun PlayerScreenRuntime.openAutoSource(stream: StreamItem, url: String, fallback: StreamItem?) {
-    autoSource.openedUrl = url
-    autoSource.fallback = fallback
+private fun PlayerScreenRuntime.applyLiveQualityOption(option: LiveStreamOption) {
     flushWatchProgress()
-    setActiveSource(stream, url)
+    val stream = option.stream
+    if (option.url == activeSourceUrl) {
+        autoSource.activeOverrideStream = null
+        autoSource.activeOverrideUrl = null
+        autoSource.activeOverrideHeaders = null
+        autoSource.activeOverrideResponseHeaders = null
+        autoSource.activeOverrideStreamType = null
+    } else {
+        autoSource.activeOverrideStream = stream
+        autoSource.activeOverrideUrl = option.url
+        autoSource.activeOverrideHeaders = sanitizePlaybackHeaders(stream.behaviorHints.proxyHeaders?.request)
+        autoSource.activeOverrideResponseHeaders = sanitizePlaybackResponseHeaders(stream.behaviorHints.proxyHeaders?.response)
+        autoSource.activeOverrideStreamType = stream.streamType
+    }
+    activeStreamTitle = stream.streamLabel
+    activeStreamSubtitle = stream.streamSubtitle
+    activeProviderName = stream.addonName
+    activeProviderAddonId = stream.addonId
     activeInitialPositionMs = 0L
     activeInitialProgressFraction = null
+    errorMessage = null
+    shouldPlay = true
+    playbackSnapshot = playbackSnapshot.copy(
+        isLoading = true,
+        videoWidth = 0,
+        videoHeight = 0,
+        mediaInfoJson = "{}",
+    )
+    // On iOS, mpv swaps the stream in place via loadfile replace without recreating the surface or
+    // flashing the opening loading screen. On Android, bumping playbackReloadCount rebuilds cleanly.
+    activePlaybackSourceUrl = option.url
+    if (!isIos) {
+        playbackReloadCount += 1
+        initialLoadCompleted = false
+    }
+    recomputeLiveQualityTiers()
 }
 
 /**
- * When the stream that was just opened automatically does not play, goes back to the one before it
- * and does not try it again. Returns true when the error must not be shown.
+ * When a stream opened from the live Quality panel fails to play, tries the next verified backup
+ * in the same tier; if none remain, reverts cleanly to the previous working stream.
+ * Returns true when the error must not be shown.
  */
 internal fun PlayerScreenRuntime.tryUndoAutoSourceAfterError(message: String): Boolean {
     val state = autoSource
-    val fallback = state.fallback ?: return false
-    val fallbackUrl = fallback.playableDirectUrl ?: return false
-    if (activeSourceUrl != state.openedUrl || fallbackUrl == activeSourceUrl) return false
-    InAppLogger.warn("Player/Source", "auto stream failed, going back error=$message")
-    state.failedUrls += activeSourceUrl
-    openAutoSource(fallback, fallbackUrl, fallback = null)
+    val failedUrl = state.activeOverrideUrl ?: return false
+    if (failedUrl != activePlaybackSourceUrl) return false
+    state.failedUrls += failedUrl
+
+    val selectedTier = state.selectedTierId?.let { id -> state.tiers.firstOrNull { it.id == id } }
+    val nextBackup = selectedTier?.candidates?.firstOrNull { it.url !in state.failedUrls }
+    if (nextBackup != null) {
+        InAppLogger.warn("Player/Quality", "live quality feed failed, trying tier backup error=$message")
+        applyLiveQualityOption(nextBackup)
+        return true
+    }
+
+    val fallbackStream = state.fallbackStream ?: return false
+    val fallbackUrl = state.fallbackUrl ?: return false
+    if (fallbackUrl == failedUrl) return false
+    InAppLogger.warn("Player/Quality", "live quality tier failed, going back error=$message")
+    state.fallbackStream = null
+    state.fallbackUrl = null
+    state.selectedTierId = null
+    if (fallbackUrl == activeSourceUrl) {
+        state.activeOverrideStream = null
+        state.activeOverrideUrl = null
+        state.activeOverrideHeaders = null
+        state.activeOverrideResponseHeaders = null
+        state.activeOverrideStreamType = null
+        activeStreamTitle = fallbackStream.streamLabel
+        activeStreamSubtitle = fallbackStream.streamSubtitle
+        activeProviderName = fallbackStream.addonName
+        activeProviderAddonId = fallbackStream.addonId
+        errorMessage = null
+        shouldPlay = true
+        activePlaybackSourceUrl = activeSourceUrl
+        if (!isIos) {
+            playbackReloadCount += 1
+            initialLoadCompleted = false
+        }
+        recomputeLiveQualityTiers()
+    } else {
+        applyLiveQualityOption(
+            LiveStreamOption(
+                stream = fallbackStream,
+                url = fallbackUrl,
+                bandwidth = streamLabelBandwidth(fallbackStream.liveStreamLabel()) ?: 0L,
+                resolutionHeight = normalizeQualityHeight(streamLabelResolutionHeight(fallbackStream.liveStreamLabel())),
+            ),
+        )
+    }
     return true
 }
 
@@ -213,10 +355,4 @@ private suspend fun PlayerScreenRuntime.listLiveEventStreams(): List<StreamItem>
     // The sources panel may be open and still be loading the rest.
     if (!showSourcesPanel) PlayerStreamsRepository.stopSourcesLoading()
     return PlayerStreamsRepository.sourceState.value.groups.flatMap { it.streams }
-}
-
-private suspend fun announceAutoSource(isLighter: Boolean) {
-    NuvioToastController.show(
-        getString(if (isLighter) Res.string.player_auto_stream_lighter else Res.string.player_auto_stream_better),
-    )
 }

@@ -75,6 +75,8 @@ data class PlayerQualitySelectionState(
     val variants: List<PlayerQualityVariant> = emptyList(),
     val recommendedVariantId: String? = null,
     val errorMessage: String? = null,
+    val supportsAuto: Boolean = true,
+    val selectionFootnote: String? = null,
 ) {
     val hasSelectableQualities: Boolean
         get() = variants.size > 1
