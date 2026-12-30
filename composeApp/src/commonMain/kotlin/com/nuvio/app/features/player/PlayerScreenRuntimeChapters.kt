@@ -29,6 +29,7 @@ internal fun PlayerScreenRuntime.openChaptersPanel() {
     if (chapters.isEmpty()) return
     showChaptersPanel = true
     showCastPanel = false
+    showMatchPanel = false
     showSourcesPanel = false
     showEpisodesPanel = false
     showQualityPanel = false

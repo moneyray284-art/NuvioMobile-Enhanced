@@ -116,7 +116,13 @@ class PlayerSideStageTest {
 
     @Test
     fun `a button with nothing to do takes no room`() {
-        val movie = saved.fittedToDock(250.dp) { it != PlayerToolbarButton.NEXT_EPISODE && it != PlayerToolbarButton.CHAPTERS }
+        val unavailable = setOf(
+            PlayerToolbarButton.NEXT_EPISODE,
+            PlayerToolbarButton.LIVE_CHANNELS,
+            PlayerToolbarButton.MATCH_DETAILS,
+            PlayerToolbarButton.CHAPTERS,
+        )
+        val movie = saved.fittedToDock(250.dp) { it !in unavailable }
         assertEquals(saved.visibleButtons, movie.visibleButtons)
     }
 

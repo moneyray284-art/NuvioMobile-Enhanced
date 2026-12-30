@@ -109,12 +109,20 @@ private fun PlayerScreenRuntime.rememberReachedPosition(isOpen: Boolean) {
 private const val StartPositionToleranceMs = 30_000L
 
 /**
+ * Makes what replaces this playback go on from [positionMs], or leaves any pending resume
+ * position unchanged when [positionMs] is null.
+ */
+internal fun PlayerScreenRuntime.continueFrom(positionMs: Long?) {
+    activeInitialPositionMs = positionMs ?: return
+    activeInitialProgressFraction = null
+}
+
+/**
  * Makes what replaces this playback go on from where it got to. One that never opened, or was still
  * on its way to its start position, hands that start position on unchanged.
  */
 internal fun PlayerScreenRuntime.continueFromReachedPosition() {
-    activeInitialPositionMs = reachedPositionMs ?: return
-    activeInitialProgressFraction = null
+    continueFrom(reachedPositionMs)
 }
 
 private fun PlayerScreenRuntime.guardAbruptEnd(
@@ -139,7 +147,10 @@ private fun PlayerScreenRuntime.guardAbruptEnd(
             "Player",
             "Playback ended early in a ${durationMs}ms stream; keeping ${keptPositionMs}ms",
         )
-        scope.launch { errorMessage = getString(Res.string.player_error_stream_ended_early) }
+        scope.launch {
+            val message = getString(Res.string.player_error_stream_ended_early)
+            if (!trySportsFallbackAfterError(message)) errorMessage = message
+        }
     }
     val keptPositionMs = abruptEndPositionMs ?: return snapshot
     return snapshot.copy(

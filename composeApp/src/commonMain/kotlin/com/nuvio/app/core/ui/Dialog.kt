@@ -74,6 +74,7 @@ fun DialogSurface(
     }
     val dialogGlassReady = sheetBackdrop != null && sheetBackdrop.backdrop.isReady && isLiquidGlassSupported()
     BasicAlertDialog(onDismissRequest = onDismissRequest, properties = properties) {
+        RefreshPopupWindowSize()
         Surface(
             modifier = modifier
                 .fillMaxWidth()

@@ -314,7 +314,7 @@ private fun PlayerScreenRuntime.RenderSideStageDock(maxWidth: Dp, leaves: Boolea
             refreshTracks()
             showAudioModal = true
         },
-        onSourcesClick = if (activeVideoId != null) {
+        onSourcesClick = if ((!isLiveTvPlayback || sportsSession?.hasSources == true) && sourcesVideoId != null) {
             switching(PlayerToolbarButton.SOURCES) { openSourcesPanel() }
         } else null,
         onEpisodesClick = if (isSeries) {
@@ -324,6 +324,12 @@ private fun PlayerScreenRuntime.RenderSideStageDock(maxWidth: Dp, leaves: Boolea
             switching(PlayerToolbarButton.CHAPTERS) { openChaptersPanel() }
         } else null,
         onNextEpisodeClick = nextEpisodeAction()?.let(::leaving),
+        onLiveChannelsClick = if (isLiveTvPlayback) {
+            leaving { showLiveChannelsPanel = true }
+        } else null,
+        onMatchDetailsClick = if (sportsSession?.hasMatchDetails == true) {
+            switching(PlayerToolbarButton.MATCH_DETAILS) { openMatchPanel() }
+        } else null,
         onSpeedClick = { showSpeedPanel = !showSpeedPanel },
         speedPickerVisible = showSpeedPanel && !leaves,
         onSpeedSelected = { speed ->
@@ -389,6 +395,7 @@ internal fun PlayerScreenRuntime.openSideStageButton(): PlayerToolbarButton? = w
     showAudioModal -> PlayerToolbarButton.AUDIO
     showChaptersPanel && chapters.isNotEmpty() -> PlayerToolbarButton.CHAPTERS
     showCastPanel -> PlayerToolbarButton.CAST
+    showMatchPanel && sportsSession?.hasMatchDetails == true -> PlayerToolbarButton.MATCH_DETAILS
     showQualityPanel -> PlayerToolbarButton.QUALITY
     showVideoSettingsModal -> PlayerToolbarButton.VIDEO_SETTINGS
     showStreamInfoModal -> PlayerToolbarButton.PLAYBACK_INFO
@@ -407,7 +414,7 @@ internal val PlayerScreenRuntime.isPickerOverFilm: Boolean
     get() = showSubtitleModal || showAudioModal || showVideoSettingsModal || showSourcesPanel ||
         showEpisodesPanel || showQualityPanel || showStreamInfoModal || showUserRatingSheet ||
         showLiveChannelsPanel || showSubmitIntroModal || isPartyPanelOverVideo ||
-        showCastPanel || (showChaptersPanel && chapters.isNotEmpty()) || isDiscTitlesPanelOpen
+        showCastPanel || showMatchPanel || (showChaptersPanel && chapters.isNotEmpty()) || isDiscTitlesPanelOpen
 
 /** Any panel the film moves aside for, except the party. */
 internal fun PlayerScreenRuntime.isStagePanelOpen(): Boolean =
@@ -462,6 +469,7 @@ private fun PlayerScreenRuntime.closeOpenPanels() {
     showUserRatingSheet = false
     showSubmitIntroModal = false
     showDiscTitlesPanel = false
+    showMatchPanel = false
     showPartyPanel = false
     controlsVisible = true
     controlsActivityTick += 1

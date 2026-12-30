@@ -352,7 +352,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         val shouldInspectHls = activeTorrentInfoHash == null &&
             activeSourceAudioUrl == null &&
             isHlsSource(activeSourceUrl, activeStreamType)
-        val waitForQuality = shouldInspectHls && !isLiveTvPlayback && !isLiveEventPlayback
+        val waitForQuality = shouldInspectHls && !isLiveSource && !isLiveEventPlayback
         activePlaybackSourceUrl = if (waitForQuality) null else activeSourceUrl
         playerQualityState = PlayerQualitySelectionState(
             isLoading = waitForQuality,
@@ -396,7 +396,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             }
 
             val best = resolved.selectedVariantFor(null)
-            val isLive = isLiveTvPlayback || isLiveEventPlayback
+            val isLive = isLiveSource || isLiveEventPlayback
             if (isLive && isIos && best != null && canOpenSingleQuality(resolved)) {
                 playerQualityState = resolved
                 // mpv reads the start of every quality before it plays a master, which takes long
@@ -657,7 +657,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     discPlaybackEnabled = !isLiveTvPlayback && !parentMetaType.equals("live", ignoreCase = true),
                     // On iOS this only decides about preloading to storage: a live event cannot be loaded
                     // ahead, and its file would grow by gigabytes until the end.
-                    liveStream = isLiveTvPlayback || (isIos && isLiveEventPlayback),
+                    liveStream = isLiveSource || (isIos && isLiveEventPlayback),
                     trackTorboxUsage = trackTorboxPlaybackBytes,
                     trackPremiumizeUsage = trackPremiumizePlaybackBytes,
                     trackResolvedDebridUsage = trackResolvedDebridPlaybackBytes,
@@ -690,6 +690,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         refreshAudioTracksIfChanged()
                         if (!snapshot.isLoading) initialLoadCompleted = true
                         if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
+                        if (snapshot.isEnded && trySportsFallbackAfterEnd()) {
+                            return@PlatformPlayerSurface
+                        }
                         onEndReported(snapshot.isEnded, playbackKey)
                     },
                     onError = { message ->
@@ -698,6 +701,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                             return@PlatformPlayerSurface
                         }
                         if (message != null && tryUndoAutoSourceAfterError(message)) {
+                            return@PlatformPlayerSurface
+                        }
+                        if (message != null && initialLoadCompleted && trySportsFallbackAfterError(message)) {
                             return@PlatformPlayerSurface
                         }
                         if (message != null && tryRefreshExpiredLinkAfterError(message)) {
@@ -712,6 +718,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         // Engine failover is decided here, driven by its own player setting;
                         // the engine's own decoder/MIME retries have already been tried.
                         if (message != null && maybeFailoverPlaybackEngine(resolvedAutoEngine)) {
+                            return@PlatformPlayerSurface
+                        }
+                        if (message != null && trySportsFallbackAfterError(message)) {
                             return@PlatformPlayerSurface
                         }
                         errorMessage = message
@@ -1286,7 +1295,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             } else {
                 null
             },
-            onSourcesClick = if (!isLiveTvPlayback && activeVideoId != null) {
+            onSourcesClick = if ((!isLiveTvPlayback || sportsSession?.hasSources == true) && sourcesVideoId != null) {
                 {
                     openSourcesPanel()
                 }
@@ -1310,6 +1319,11 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             onLiveChannelsClick = if (isLiveTvPlayback) {
                 {
                     showLiveChannelsPanel = true
+                }
+            } else null,
+            onMatchDetailsClick = if (sportsSession?.hasMatchDetails == true) {
+                {
+                    openMatchPanel()
                 }
             } else null,
             qualityLabel = playerQualityControlLabel(),
@@ -1566,6 +1580,7 @@ internal fun PlayerScreenRuntime.openQualityPanel() {
     showQualityPanel = true
     showSourcesPanel = false
     showEpisodesPanel = false
+    showMatchPanel = false
     controlsVisible = false
 }
 
@@ -1656,6 +1671,16 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             controlsVisible = true
         },
     )
+    sportsSession?.takeIf { it.hasMatchDetails }?.let { session ->
+        PlayerMatchPanel(
+            visible = showMatchPanel,
+            session = session,
+            onDismiss = {
+                showMatchPanel = false
+                controlsVisible = true
+            },
+        )
+    }
     PlayerScreenModalHosts(
         pendingP2pSwitch = pendingP2pSwitch,
         onPendingP2pSwitchChanged = { pendingP2pSwitch = it },
@@ -1779,9 +1804,12 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             controlsVisible = true
         },
         onSourceFilterSelected = PlayerStreamsRepository::selectSourceFilter,
-        onSourceStreamSelected = { stream -> switchToSource(stream, picked = true) },
+        onSourceStreamSelected = { stream ->
+            resetSportsFallback()
+            switchToSource(stream, picked = true)
+        },
         onReloadSources = {
-            val vid = activeVideoId
+            val vid = sourcesVideoId
             if (vid != null) {
                 PlayerStreamsRepository.loadSources(
                     type = contentType ?: parentMetaType,

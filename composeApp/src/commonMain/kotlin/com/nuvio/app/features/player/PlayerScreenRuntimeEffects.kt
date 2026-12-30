@@ -182,6 +182,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         showChaptersPanel = false
         showCastPanel = false
         showDiscTitlesPanel = false
+        showMatchPanel = false
         chapters = emptyList()
         chaptersLoadedForSourceUrl = null
         clearChapterSkipState()
@@ -195,9 +196,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         val startupTimeoutSeconds = playerSettingsUiState.streamAutoPlayFallbackStartupTimeoutSeconds
         delay(startupTimeoutSeconds * 1_000L)
         if (!initialLoadCompleted && errorMessage == null) {
-            tryFallbackToNextSourceAfterError(
-                getString(Res.string.player_error_source_startup_timeout, startupTimeoutSeconds),
-            )
+            val message = getString(Res.string.player_error_source_startup_timeout, startupTimeoutSeconds)
+            if (!tryFallbackToNextSourceAfterError(message)) trySportsFallbackAfterError(message)
         }
     }
 
@@ -587,6 +587,8 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
             )
         }
     }
+
+    BindSportsFallbackEffects(isLoading = snapshotSignals.isLoading)
 
     LaunchedEffect(
         folded,
@@ -1239,6 +1241,7 @@ internal fun PlayerScreenRuntime.removeFailedStreamFromCache() {
  * Each failed URL is refreshed at most once.
  */
 internal fun PlayerScreenRuntime.tryRefreshExpiredLinkAfterError(message: String?): Boolean {
+    if (sportsSession != null) return false
     if (ServerStreams.isServerSourceId(activeProviderAddonId)) return retryServerSourceAfterError(message)
     if (credentialRefreshJob?.isActive == true) return true
     val failedUrl = activeSourceUrl
