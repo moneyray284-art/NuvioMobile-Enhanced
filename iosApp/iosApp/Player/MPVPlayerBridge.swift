@@ -716,11 +716,34 @@ final class MPVPlayerViewController: UIViewController {
 
     var audioTracks: [TrackInfo] = []
     static let baseDemuxerLavfOptions = "protocol_whitelist=[file,crypto,data,http,https,tcp,tls]"
-    /// FFmpeg reconnect options for live streams whose proxies close keep-alive sockets or stall between segments.
-    private static let liveNetworkReconnectOptions = "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5"
+    /// FFmpeg reconnect options for live streams.
+    /// Live HLS disables `http_persistent` (proxies often drop keep-alive sockets and return 400 on reuse),
+    /// retries transient network errors and 429/5xx playlist reloads, and omits `reconnect_streamed=1` so
+    /// FFmpeg does not misread normal HLS playlist EOFs. Continuous live streams (e.g. raw MPEG-TS) keep it.
+    private static let liveHlsReconnectOptions =
+        "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=[429,5xx],reconnect_delay_max=3"
+    private static let liveContinuousReconnectOptions =
+        "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_on_http_error=[429,5xx],reconnect_delay_max=3"
     private static let liveNetworkTimeoutSeconds = 15
     private static let defaultNetworkTimeoutSeconds = 60
     var demuxerLavfOptions = MPVPlayerViewController.baseDemuxerLavfOptions
+
+    static func isHlsLiveUrl(_ urlString: String) -> Bool {
+        let lowered = urlString.lowercased()
+        return lowered.contains(".m3u8") || lowered.contains("format=m3u8")
+    }
+
+    static func liveDemuxerLavfOptions(base: String, urlString: String) -> String {
+        let effectiveBase = base.isEmpty ? baseDemuxerLavfOptions : base
+        if isHlsLiveUrl(urlString) {
+            return "\(effectiveBase),http_persistent=0,\(liveHlsReconnectOptions)"
+        }
+        return "\(effectiveBase),\(liveContinuousReconnectOptions)"
+    }
+
+    static func liveStreamLavfOptions(urlString: String) -> String {
+        isHlsLiveUrl(urlString) ? liveHlsReconnectOptions : liveContinuousReconnectOptions
+    }
     private(set) var tracksGeneration: Int64 = 0
     var subtitleTracks: [TrackInfo] = []
     var isPlayerLoading: Bool = true
@@ -1388,25 +1411,38 @@ final class MPVPlayerViewController: UIViewController {
     private static let resumeSeconds = 1
     /// A stream that ran this long without stopping starts over with the shortest wait.
     private static let liveStopMemory: TimeInterval = 300
+    /// Reload a live stream if it remains stuck in `paused-for-cache` this long without recovering.
+    private static let liveStallReconnectTimeout: TimeInterval = 12
+    private static let liveStallMaxReconnects = 3
+    private static let liveStallResetWindow: TimeInterval = 120
     private var isLiveStream = false
     private var isWaitingForCache = false
     private var liveStopCount = 0
     private var lastLiveStopUptime: TimeInterval = 0
+    private var liveLoadGeneration: UInt64 = 0
+    private var liveStallWatchdogWorkItem: DispatchWorkItem?
+    private var liveStallReconnectAttempts = 0
+    private var lastLiveStallReconnectUptime: TimeInterval = 0
 
-    private func configureLiveResume(isLive: Bool) {
+    private func configureLiveResume(isLive: Bool, urlString: String) {
         isLiveStream = isLive
         isWaitingForCache = false
         liveStopCount = 0
+        cancelLiveStallWatchdog()
         setStringProperty("cache-pause-wait", "\(isLive ? Self.liveResumeSeconds[0] : Self.resumeSeconds)")
         setStringProperty("cache-pause-initial", isLive ? "yes" : "no")
-        setStringProperty("stream-lavf-o", isLive ? Self.liveNetworkReconnectOptions : "")
+        setStringProperty("stream-lavf-o", isLive ? Self.liveStreamLavfOptions(urlString: urlString) : "")
         setStringProperty("network-timeout", "\(isLive ? Self.liveNetworkTimeoutSeconds : Self.defaultNetworkTimeoutSeconds)")
     }
 
     private func handleWaitingForCache(_ isWaiting: Bool) {
         let hasStopped = isWaiting && !isWaitingForCache
         isWaitingForCache = isWaiting
-        guard hasStopped, isLiveStream, isFileLoaded else { return }
+        if !isWaiting {
+            cancelLiveStallWatchdog()
+            return
+        }
+        guard hasStopped, isLiveStream, isFileLoaded, !isEmbeddedPreviewMode else { return }
         let now = ProcessInfo.processInfo.systemUptime
         if now - lastLiveStopUptime > Self.liveStopMemory { liveStopCount = 0 }
         lastLiveStopUptime = now
@@ -1414,6 +1450,50 @@ final class MPVPlayerViewController: UIViewController {
         let seconds = Self.liveResumeSeconds[min(liveStopCount, Self.liveResumeSeconds.count) - 1]
         setStringProperty("cache-pause-wait", "\(seconds)")
         InAppLogBridge.shared.info(tag: "MPV/iOS", message: "Live stream ran dry, stop \(liveStopCount); goes on with \(seconds)s loaded")
+        scheduleLiveStallWatchdog()
+    }
+
+    private func scheduleLiveStallWatchdog() {
+        cancelLiveStallWatchdog()
+        guard isLiveStream, !isEmbeddedPreviewMode, !isPlayerDestroyed else { return }
+        let loadGeneration = liveLoadGeneration
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.liveStallWatchdogWorkItem = nil
+            guard self.liveLoadGeneration == loadGeneration,
+                  self.isLiveStream,
+                  self.isWaitingForCache,
+                  self.isFileLoaded,
+                  self.resumesOnForeground,
+                  !self.isPlayerDestroyed,
+                  !self.isPlayerEnded,
+                  self.mpv != nil else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - self.lastLiveStallReconnectUptime > Self.liveStallResetWindow {
+                self.liveStallReconnectAttempts = 0
+            }
+            guard self.liveStallReconnectAttempts < Self.liveStallMaxReconnects else {
+                InAppLogBridge.shared.warn(
+                    tag: "MPV/iOS",
+                    message: "Live stream still stalled in cache after \(Self.liveStallMaxReconnects) reconnect attempts"
+                )
+                return
+            }
+            self.liveStallReconnectAttempts += 1
+            self.lastLiveStallReconnectUptime = now
+            InAppLogBridge.shared.warn(
+                tag: "MPV/iOS",
+                message: "Live stream stalled in cache for \(Int(Self.liveStallReconnectTimeout))s; reconnecting at live edge (attempt \(self.liveStallReconnectAttempts)/\(Self.liveStallMaxReconnects))"
+            )
+            self.retryPlayback(preserveReconnectAttempts: true)
+        }
+        liveStallWatchdogWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.liveStallReconnectTimeout, execute: item)
+    }
+
+    private func cancelLiveStallWatchdog() {
+        liveStallWatchdogWorkItem?.cancel()
+        liveStallWatchdogWorkItem = nil
     }
 
     private func setSetupOption(_ name: String, _ value: String) {
@@ -1742,6 +1822,7 @@ final class MPVPlayerViewController: UIViewController {
         pendingLoadRequest = nil
         pendingLoadRetryWorkItem?.cancel()
         pendingLoadRetryWorkItem = nil
+        cancelLiveStallWatchdog()
         lastLoadRequest = request
         cancelPendingDeviceLossResume()
         hasGivenUpOnDeviceLossRecovery = false
@@ -1754,28 +1835,33 @@ final class MPVPlayerViewController: UIViewController {
         layoutPlayerSurfaces()
         clearPlaybackError()
         let sanitizedHeaders = sanitizeRequestHeaders(request.requestHeaders)
-        InAppLogBridge.shared.info(
-            tag: "MPV/iOS",
-            message: "loadfile url=\(redactedPlaybackUrlForLogs(request.urlString)) audio=\(!(request.audioUrl ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) subtitles=\(request.subtitles.count) headers=\(sanitizedHeaders.keys.sorted().joined(separator: ",")) start=\(request.startPosition ?? "none")"
-        )
-        activeRequestHeaders = sanitizedHeaders
-        applyRequestHeaders(sanitizedHeaders)
         // A single HLS quality is opened through a playlist file. mpv takes that for local media and
         // reads only about a second ahead, although the segments come from the network. Live streams
         // also keep cache enabled explicitly so short-window proxies do not stutter at the edge.
         let isLive = !request.preloadToStorage && !isEmbeddedPreviewMode
+        let startPosition = isLive
+            ? nil
+            : (isRecoveringFromDeviceLoss ? Self.mpvStart(atSeconds: deviceLossResumeSeconds) : request.startPosition)
+        InAppLogBridge.shared.info(
+            tag: "MPV/iOS",
+            message: "loadfile url=\(redactedPlaybackUrlForLogs(request.urlString)) audio=\(!(request.audioUrl ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) subtitles=\(request.subtitles.count) headers=\(sanitizedHeaders.keys.sorted().joined(separator: ",")) start=\(startPosition ?? "none") live=\(isLive)"
+        )
+        activeRequestHeaders = sanitizedHeaders
+        applyRequestHeaders(sanitizedHeaders)
         let opensPlaylistFile = request.urlString.hasPrefix("file://") && request.urlString.hasSuffix(".m3u8")
         setStringProperty("cache", (opensPlaylistFile || isLive) ? "yes" : "auto")
         let baseLavfOptions = request.lavfOptions.isEmpty
             ? MPVPlayerViewController.baseDemuxerLavfOptions
             : request.lavfOptions
         let effectiveLavfOptions = isLive
-            ? "\(baseLavfOptions),\(Self.liveNetworkReconnectOptions)"
+            ? Self.liveDemuxerLavfOptions(base: baseLavfOptions, urlString: request.urlString)
             : baseLavfOptions
         setStringProperty("demuxer-lavf-o", effectiveLavfOptions)
         configurePreload(toStorage: request.preloadToStorage && !isEmbeddedPreviewMode)
+        liveLoadGeneration &+= 1
+        liveStallReconnectAttempts = 0
         // Live streams are what is not preloaded, see PlayerEngine.ios.kt.
-        configureLiveResume(isLive: isLive)
+        configureLiveResume(isLive: isLive, urlString: request.urlString)
         isPlayerLoading = true
         isPlayerEnded = false
         playbackStateGeneration &+= 1
@@ -1788,9 +1874,6 @@ final class MPVPlayerViewController: UIViewController {
         }
         // Opens the file there instead of showing its beginning and seeking afterwards. The option stays
         // set for the files that follow, so each load gives its own value.
-        let startPosition = isRecoveringFromDeviceLoss
-            ? Self.mpvStart(atSeconds: deviceLossResumeSeconds)
-            : request.startPosition
         setStringProperty("start", startPosition ?? "none")
         command("loadfile", args: [request.urlString, "replace"])
         scheduleStartupWatchdog()
@@ -1865,6 +1948,7 @@ final class MPVPlayerViewController: UIViewController {
 
     func pausePlayback() {
         guard mpv != nil else { return }
+        cancelLiveStallWatchdog()
         setFlag("pause", true)
         resumesOnForeground = false
         isPlayerPlaying = false
@@ -2115,7 +2199,9 @@ final class MPVPlayerViewController: UIViewController {
         defer { isRecoveringFromDeviceLoss = false }
         guard mpv != nil else { return }
 
-        command("seek", args: [String(format: "%.3f", deviceLossResumeSeconds), "absolute"])
+        if !isLiveStream {
+            command("seek", args: [String(format: "%.3f", deviceLossResumeSeconds), "absolute"])
+        }
         if deviceLossResumePlayback {
             playPlayback()
         } else {
@@ -2124,13 +2210,14 @@ final class MPVPlayerViewController: UIViewController {
         clearDeviceLossLogLatch()
         InAppLogBridge.shared.info(
             tag: "MPV/iOS",
-            message: "mpv core rebuilt after device loss; resumed at \(deviceLossResumeSeconds)s"
+            message: "mpv core rebuilt after device loss; resumed at \(isLiveStream ? "live edge" : "\(deviceLossResumeSeconds)s")"
         )
     }
 
     private func teardownMpvCore(completion: (() -> Void)? = nil) {
         storagePreloadTimer?.cancel()
         storagePreloadTimer = nil
+        cancelLiveStallWatchdog()
         guard let ctx = mpv else {
             completion?()
             return
@@ -2234,23 +2321,38 @@ final class MPVPlayerViewController: UIViewController {
         if let subtitleUrl { pendingSubtitleUrl = subtitleUrl }
     }
 
-    func retryPlayback() {
+    func retryPlayback(preserveReconnectAttempts: Bool = false) {
         guard mpv != nil else { return }
+        cancelLiveStallWatchdog()
+        liveLoadGeneration &+= 1
+        if !preserveReconnectAttempts { liveStallReconnectAttempts = 0 }
         clearPlaybackError()
         applyRequestHeaders(activeRequestHeaders)
+        isPlayerLoading = true
+        isPlayerEnded = false
+        isWaitingForCache = false
         playbackStateGeneration &+= 1
         invalidateMediaInfoCache()
         isFileLoaded = false
         scheduleStartupWatchdog()
         let coreGeneration = mpvGeneration
+        let isLive = isLiveStream
+        resumesOnForeground = true
         // Where the file was asked to open, for one that never got that far.
         let requestedStart = lastLoadRequest?.startPosition
+        let fallbackPath = lastLoadRequest?.urlString
         mpvQueue.async { [weak self] in
             guard let self, self.mpvGeneration == coreGeneration else { return }
-            guard self.mpv != nil, let path = self.getString("path") else { return }
-            let start = Self.mpvStart(atSeconds: self.getDouble("time-pos")) ?? requestedStart
+            let activePath = self.getString("path")?.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard self.mpv != nil,
+                  let path = (activePath?.isEmpty == false ? activePath : fallbackPath),
+                  !path.isEmpty else { return }
+            let start = isLive
+                ? nil
+                : (Self.mpvStart(atSeconds: self.getDouble("time-pos")) ?? requestedStart)
             self.setStringProperty("start", start ?? "none")
             self.command("loadfile", args: [path, "replace"])
+            self.setFlag("pause", false)
         }
     }
 
@@ -2791,6 +2893,7 @@ final class MPVPlayerViewController: UIViewController {
         }
         pendingLoadRetryWorkItem?.cancel()
         pendingLoadRetryWorkItem = nil
+        cancelLiveStallWatchdog()
         deviceLossRecoveryProbeWorkItem?.cancel()
         deviceLossRecoveryProbeWorkItem = nil
         deviceLossResumeTimeoutWorkItem?.cancel()

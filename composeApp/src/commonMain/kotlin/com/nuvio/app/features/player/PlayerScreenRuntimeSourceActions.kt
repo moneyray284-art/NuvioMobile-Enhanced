@@ -407,6 +407,8 @@ internal fun PlayerScreenRuntime.switchToPreparedLiveChannel(channel: LiveTvChan
     if (shouldTrackWatchProgress) {
         flushWatchProgress()
     }
+    resetLiveEndReconnect()
+    autoSource.resetForSourceChange()
     stopActiveP2pStream()
     activeSourceUrl = channel.streamUrl
     activePlaybackSourceUrl = channel.streamUrl
@@ -516,6 +518,8 @@ internal fun PlayerScreenRuntime.switchToSource(
     }
     val targetPositionMs = sourceSwitchPositionMs(stream)
     flushWatchProgress()
+    resetLiveEndReconnect()
+    autoSource.resetForSourceChange()
     stopActiveP2pStream()
     // A newer engine session has already replaced it; otherwise the source it played is left.
     UsenetPlayback.release(activeSourceUrl)
@@ -543,6 +547,7 @@ internal fun PlayerScreenRuntime.switchToSource(
     currentStreamFilename = stream.behaviorHints.filename
     currentStreamInfoHash = stream.infoHash
     continueFrom(targetPositionMs)
+    if (isLiveStreamPlayback) initialSeekApplied = true
     showSourcesPanel = false
     controlsVisible = true
     InAppLogger.info(

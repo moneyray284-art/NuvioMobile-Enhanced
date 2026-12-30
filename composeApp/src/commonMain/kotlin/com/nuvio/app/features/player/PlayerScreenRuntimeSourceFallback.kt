@@ -42,6 +42,8 @@ internal fun PlayerScreenRuntime.playReplacementSource(stream: StreamItem, url: 
 
 /** Makes [stream] at [url] the source that plays, with everything that belongs to it. */
 internal fun PlayerScreenRuntime.setActiveSource(stream: StreamItem, url: String) {
+    resetLiveEndReconnect()
+    autoSource.resetForSourceChange()
     externalSubtitles = stream.externalSubtitles
     activeSourceUrl = url
     activeSourceAudioUrl = null
