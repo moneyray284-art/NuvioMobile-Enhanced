@@ -141,6 +141,7 @@ class PlayerSmallFilm(
     val isMoving: Boolean,
     val behind: Color,
     val frame: () -> DpRect,
+    val isReturning: Boolean = false,
 )
 
 @Composable

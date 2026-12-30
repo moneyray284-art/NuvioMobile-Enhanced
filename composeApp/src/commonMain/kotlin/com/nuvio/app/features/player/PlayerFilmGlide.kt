@@ -263,6 +263,7 @@ internal fun rememberSmallFilm(glide: FilmGlide, behind: Color): PlayerSmallFilm
             isMoving = isMoving,
             behind = behind,
             frame = { glide.frame(direction) },
+            isReturning = glide.goesBack,
         )
     }
 }

@@ -176,14 +176,24 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func syncVideoSurfaceLayout(width: Double, height: Double) {
         playerVC?.syncVideoSurfaceLayout(size: CGSize(width: width, height: height))
     }
-    func setSmallFilm(x: Double, y: Double, width: Double, height: Double, red: Double, green: Double, blue: Double) {
+    func setSmallFilm(
+        x: Double,
+        y: Double,
+        width: Double,
+        height: Double,
+        red: Double,
+        green: Double,
+        blue: Double,
+        returning: Bool
+    ) {
         hostVC?.setSmallFilm(
             CGRect(x: x, y: y, width: width, height: height),
-            behind: UIColor(red: red, green: green, blue: blue, alpha: 1)
+            behind: UIColor(red: red, green: green, blue: blue, alpha: 1),
+            returning: returning
         )
     }
     func clearSmallFilm() {
-        hostVC?.setSmallFilm(nil, behind: .black)
+        hostVC?.setSmallFilm(nil, behind: .black, returning: false)
     }
 
     // Audio tracks
@@ -512,6 +522,8 @@ final class MPVPlayerViewController: UIViewController {
     /// The size of the whole screen while the film has only a part of it. mpv goes on drawing for that size and only
     /// the layer is scaled. A new size for mpv would show a wrong picture until its next frame.
     private var smallFilmScreenSize: CGSize?
+    private var isReturningToFullFilm = false
+    private var appliedSubUseMargins: Bool?
     private var filtersOfFullFilm: (magnification: CALayerContentsFilter, minification: CALayerContentsFilter)?
     private var pendingLoadRequest: PendingLoadRequest?
     private var startupSubtitles: [PluginSubtitle] = []
@@ -979,7 +991,7 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     /// Shows the film in `frame`, a part of a screen of `screenSize`, or in all of it again.
-    func placeFilm(_ frame: CGRect, smallOn screenSize: CGSize?) {
+    func placeFilm(_ frame: CGRect, smallOn screenSize: CGSize?, returning: Bool = false) {
         guard isViewLoaded else { return }
         if (screenSize == nil) != (smallFilmScreenSize == nil) {
             if screenSize != nil {
@@ -993,19 +1005,55 @@ final class MPVPlayerViewController: UIViewController {
                 metalLayer.minificationFilter = filters.minification
                 filtersOfFullFilm = nil
             }
-            smallFilmScreenSize = screenSize
-            applySubtitleMargins()
         }
         smallFilmScreenSize = screenSize
+        isReturningToFullFilm = screenSize != nil && returning
+        applySubtitleMargins()
         if view.frame != frame { view.frame = frame }
         layoutPlayerSurfaces()
     }
 
     var isFilmSmall: Bool { smallFilmScreenSize != nil }
 
-    /// The bars above and below the picture are not part of the small film, so no subtitle may stand there.
-    private func applySubtitleMargins() {
-        setStringProperty("sub-use-margins", smallFilmScreenSize == nil ? "yes" : "no")
+    /// Whether mpv should allow subtitles to use screen margins. Zoomed and filled videos have no black bars
+    /// around the picture (zoomed margins are negative), so turning margins off drops subtitles below the bottom
+    /// edge of the small film. Returning to the full screen restores margins right away instead of waiting for
+    /// the glide to finish.
+    static func usesSubtitleMargins(isSmallFilm: Bool, isReturning: Bool, resizeMode: Int?, videoZoom: Double?) -> Bool {
+        guard isSmallFilm, !isReturning else { return true }
+        if let resizeMode, resizeMode != 0 { return true }
+        if let videoZoom, videoZoom > 1.001 { return true }
+        return false
+    }
+
+    /// The bars around a fitted picture are not part of the small film, so no subtitle may stand there.
+    private func applySubtitleMargins(force: Bool = false) {
+        let useMargins = Self.usesSubtitleMargins(
+            isSmallFilm: smallFilmScreenSize != nil,
+            isReturning: isReturningToFullFilm,
+            resizeMode: lastResizeMode,
+            videoZoom: lastVideoZoom
+        )
+        guard mpv != nil else { return }
+        if !force, appliedSubUseMargins == useMargins { return }
+        appliedSubUseMargins = useMargins
+        let value = useMargins ? "yes" : "no"
+        let subPos = appliedSubPos ?? currentSubtitlePos
+        let drawnByApp = styledSubtitleVisible
+        withMpvOnQueue { [weak self] ctx in
+            guard let self else { return }
+            self.checkError(mpv_set_property_string(ctx, "sub-use-margins", value))
+            // Force libass and vo=gpu-next to re-layout and repaint the active cue right away
+            // instead of leaving the cached subtitle in the old margin until the next line arrives.
+            if !drawnByApp, let shown = self.subtitlePlaces.shown {
+                let posProp = "\(shown.prefix)sub-pos"
+                var nudged = Int64(subPos >= 100 ? subPos - 1 : subPos + 1)
+                var restored = Int64(subPos)
+                mpv_set_property(ctx, posProp, MPV_FORMAT_INT64, &nudged)
+                mpv_set_property(ctx, posProp, MPV_FORMAT_INT64, &restored)
+            }
+            self.command("osd-overlay", args: ["1", "ass-events", ""], checkForErrors: false)
+        }
     }
 
     private func applyExternallyManagedViewSize(_ size: CGSize) {
@@ -1246,6 +1294,7 @@ final class MPVPlayerViewController: UIViewController {
         setSetupOption("demuxer-lavf-o", Self.baseDemuxerLavfOptions)
 
         checkError(mpv_initialize(mpv))
+        appliedSubUseMargins = true
         isNightModeFilterAttached = false
         applyNightModeFilter()
         asksForStartSubtitles = false
@@ -2378,6 +2427,7 @@ final class MPVPlayerViewController: UIViewController {
         lastVideoZoom = clamped
         guard mpv != nil else { return }
         setDoubleProperty("video-zoom", log2(clamped))
+        applySubtitleMargins()
     }
 
     func setResize(_ mode: Int) {
@@ -2395,6 +2445,7 @@ final class MPVPlayerViewController: UIViewController {
             setStringProperty("keepaspect", "yes")
             setStringProperty("panscan", "0.0")
         }
+        applySubtitleMargins()
     }
 
     // MARK: - Track selection
@@ -2676,6 +2727,7 @@ final class MPVPlayerViewController: UIViewController {
         appliedAssScale = 1.0
         appliedAssBold = nil
         appliedSubPos = nil
+        appliedSubUseMargins = true
     }
 
     private func updateStyledSubtitle() {
@@ -3937,6 +3989,7 @@ final class PlayerHostViewController: UIViewController {
     private let glassOverlay = PlayerGlassOverlayView()
     /// The film's place while it has only a part of the screen. This view always has all of it.
     private var smallFilm: CGRect?
+    private var isReturningToFullFilm = false
 
     init(player: MPVPlayerViewController) {
         self.player = player
@@ -3974,9 +4027,11 @@ final class PlayerHostViewController: UIViewController {
         }
     }
 
-    func setSmallFilm(_ frame: CGRect?, behind color: UIColor) {
-        guard smallFilm != frame || view.backgroundColor != color else { return }
+    func setSmallFilm(_ frame: CGRect?, behind color: UIColor, returning: Bool = false) {
+        let returningFlag = frame != nil && returning
+        guard smallFilm != frame || view.backgroundColor != color || isReturningToFullFilm != returningFlag else { return }
         smallFilm = frame
+        isReturningToFullFilm = returningFlag
         view.backgroundColor = color
         placeFilm()
     }
@@ -3986,9 +4041,9 @@ final class PlayerHostViewController: UIViewController {
         if let smallFilm {
             // One pixel further than what is drawn around the film, so that nothing shows between the two.
             let pixel = 1 / max(traitCollection.displayScale, 1)
-            player.placeFilm(smallFilm.insetBy(dx: -pixel, dy: -pixel), smallOn: view.bounds.size)
+            player.placeFilm(smallFilm.insetBy(dx: -pixel, dy: -pixel), smallOn: view.bounds.size, returning: isReturningToFullFilm)
         } else if playerView.frame != view.bounds || player.isFilmSmall {
-            player.placeFilm(view.bounds, smallOn: nil)
+            player.placeFilm(view.bounds, smallOn: nil, returning: false)
         }
     }
 

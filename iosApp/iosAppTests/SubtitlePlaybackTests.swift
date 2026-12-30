@@ -184,3 +184,33 @@ final class AddonSubtitleBeforeFileLoadTests: XCTestCase {
         XCTFail("Subtitle was never added after the file loaded: \(details)")
     }
 }
+
+@MainActor
+final class SideStageSubtitleMarginsTests: XCTestCase {
+    func testSubtitleMarginsStayEnabledForZoomedFilledAndReturningFilm() {
+        XCTAssertTrue(MPVPlayerViewController.usesSubtitleMargins(
+            isSmallFilm: false, isReturning: false, resizeMode: 0, videoZoom: 1.0
+        ))
+        XCTAssertFalse(MPVPlayerViewController.usesSubtitleMargins(
+            isSmallFilm: true, isReturning: false, resizeMode: 0, videoZoom: nil
+        ))
+        XCTAssertFalse(MPVPlayerViewController.usesSubtitleMargins(
+            isSmallFilm: true, isReturning: false, resizeMode: 0, videoZoom: 1.0
+        ))
+        XCTAssertFalse(MPVPlayerViewController.usesSubtitleMargins(
+            isSmallFilm: true, isReturning: false, resizeMode: 0, videoZoom: 0.85
+        ))
+        XCTAssertTrue(MPVPlayerViewController.usesSubtitleMargins(
+            isSmallFilm: true, isReturning: true, resizeMode: 0, videoZoom: 1.0
+        ))
+        XCTAssertTrue(MPVPlayerViewController.usesSubtitleMargins(
+            isSmallFilm: true, isReturning: false, resizeMode: 1, videoZoom: 1.0
+        ))
+        XCTAssertTrue(MPVPlayerViewController.usesSubtitleMargins(
+            isSmallFilm: true, isReturning: false, resizeMode: 2, videoZoom: 1.0
+        ))
+        XCTAssertTrue(MPVPlayerViewController.usesSubtitleMargins(
+            isSmallFilm: true, isReturning: false, resizeMode: 0, videoZoom: 1.25
+        ))
+    }
+}
