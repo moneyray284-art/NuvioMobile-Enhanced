@@ -961,7 +961,6 @@ internal object SettingsConfigTransfer {
 
     private fun exportThemeSettings(): JsonObject = buildJsonObject {
         ThemeSettingsStorage.loadSelectedTheme()?.let { put("selected_theme", encodeSyncString(it)) }
-        ThemeSettingsStorage.loadThemeGradientOpacity()?.let { put("theme_gradient_opacity", encodeSyncFloat(it)) }
         ThemeSettingsStorage.loadCustomThemeColors()?.let { put("custom_theme_colors", encodeSyncString(it)) }
         ThemeSettingsStorage.loadAmoledEnabled()?.let { put("amoled_enabled", encodeSyncBoolean(it)) }
         ThemeSettingsStorage.loadLiquidGlassNativeTabBarEnabled()?.let { put("liquid_glass_native_tab_bar_enabled", encodeSyncBoolean(it)) }
@@ -982,7 +981,6 @@ internal object SettingsConfigTransfer {
 
     private fun importThemeSettings(payload: JsonObject) {
         payload.decodeSyncString("selected_theme")?.let { ThemeSettingsStorage.saveSelectedTheme(it) }
-        payload.decodeSyncFloat("theme_gradient_opacity")?.let { ThemeSettingsStorage.saveThemeGradientOpacity(it) }
         payload.decodeSyncString("custom_theme_colors")?.let { ThemeSettingsStorage.saveCustomThemeColors(it) }
         payload.decodeSyncBoolean("amoled_enabled")?.let { ThemeSettingsStorage.saveAmoledEnabled(it) }
         payload.decodeSyncBoolean("liquid_glass_native_tab_bar_enabled")?.let { ThemeSettingsStorage.saveLiquidGlassNativeTabBarEnabled(it) }
