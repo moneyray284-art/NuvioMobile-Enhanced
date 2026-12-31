@@ -84,6 +84,7 @@ actual object PlayerSettingsStorage {
     private const val androidAnimeLineSharpenEnabledKey = "android_anime_line_sharpen_enabled"
     private const val animePresetIndexKey = "anime_preset_index"
     private const val androidAnimeSharpenModeKey = "android_anime_sharpen_mode"
+    private const val androidAnimeModeKey = "android_anime_mode"
     private const val animeAllMediaKey = "anime_all_media"
     private const val iosInterpolationAllMediaKey = "ios_interpolation_all_media"
     private const val androidPlaybackEngineKey = "android_playback_engine"
@@ -1207,6 +1208,23 @@ actual object PlayerSettingsStorage {
         preferences
             ?.edit()
             ?.putInt(ProfileScopedKey.of(androidAnimeSharpenModeKey), mode)
+            ?.apply()
+    }
+
+    actual fun loadAndroidAnimeMode(): Int? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(androidAnimeModeKey)
+            if (sharedPreferences.contains(key)) {
+                sharedPreferences.getInt(key, 0)
+            } else {
+                null
+            }
+        }
+
+    actual fun saveAndroidAnimeMode(mode: Int) {
+        preferences
+            ?.edit()
+            ?.putInt(ProfileScopedKey.of(androidAnimeModeKey), mode)
             ?.apply()
     }
 
