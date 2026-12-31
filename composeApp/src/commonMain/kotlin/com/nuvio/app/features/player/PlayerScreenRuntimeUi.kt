@@ -938,6 +938,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val seekPreview = rememberSeekPreviewController(
         url = activePlaybackSourceUrl?.takeIf {
             playerSettingsUiState.seekPreviewEnabled &&
+                allowsSeekPreview &&
                 !isLiveStreamPlayback &&
                 activeTorrentInfoHash == null
         },
@@ -952,6 +953,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 episode = activeEpisodeNumber,
             )
         },
+        preparesPictures = !isLiveTvOnDemandPlayback,
     )
     // The background pictures pause while the app isn't in front.
     val seekPreviewLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
